@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { enforceThaiBilateralSpacing, tr } from '../../data/i18n';
 import { pixelAudio } from '../../engine/audio';
-import { getClubDisplayName, resolveFixtureClub } from '../../engine/careerEngine';
+import { resolveFixtureClub } from '../../engine/careerEngine';
 import type {
   Club,
   ClubCrestShape,
@@ -15,7 +15,7 @@ import type {
 } from '../../engine/types';
 import { AnimatedNumber, usePixelFx } from '../PixelFx';
 import { PixelIcon } from '../PixelIcon';
-import { PixelClubCrest, PixelPortrait } from '../PixelPortrait';
+import { PixelPortrait } from '../PixelPortrait';
 import { TeamBanner } from '../TeamBanner';
 import { TrophyCabinetPanel } from '../TrophyCabinetPanel';
 

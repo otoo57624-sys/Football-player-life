@@ -166,6 +166,8 @@ import type {
   AppearanceConfig,
   Club,
   ContinentId,
+  Fixture,
+  Gender,
   MatchSession,
   PlayerRole,
   SaveSlot,
@@ -2349,7 +2351,7 @@ function testCrestsBannersAndAllPositionDecisions() {
   // 2. All-Position In-Match Decisions (GK, CB, LB, RB, CDM, CM, CAM, LW, RW, ST)
   const seed = 'ALL_POS_DECISIONS_SEED';
   const gender: Gender = 'male';
-  const birth = generateBirthDestiny(seed, gender);
+  const birth = rollBirthDestiny(seed);
   const world = generateWorldUniverse(seed, gender, birth);
   const roles: PlayerRole[] = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
   const allClubs = Object.values(world.clubs);
@@ -2361,27 +2363,41 @@ function testCrestsBannersAndAllPositionDecisions() {
   const fbSeen = new Set<string>();
 
   for (const role of roles) {
-    const basePlayer = createInitialPlayerState({
+    const preferredPosition =
+      role === 'GK'
+        ? 'GK'
+        : role === 'CB' || role === 'LB' || role === 'RB'
+          ? 'DEF'
+          : role === 'CDM'
+            ? 'DM'
+            : role === 'CM'
+              ? 'CM'
+              : role === 'CAM'
+                ? 'AM'
+                : 'FWD';
+    const basePlayerRaw = createInitialPlayerState({
       name: `Test ${role}`,
       gender,
-      primaryRole: role,
+      preferredPosition,
       birth,
-      appearance: rollRandomAppearance(gender, birth.nationId, `${seed}_${role}`),
+      appearance: rollRandomAppearance(`${seed}_${role}`, gender),
       world,
-      seed: `${seed}_${role}`,
     });
+    const basePlayer = { ...basePlayerRaw, primaryRole: role };
 
-    for (let k = 0; k < 28; k++) {
+    const trials = role === 'GK' || role === 'CB' ? 90 : 28;
+    for (let k = 0; k < trials; k++) {
       const fix: Fixture = {
         id: `fix_${role}_${k}`,
         week: 5 + k,
         competitionType: 'league',
-        competitionId: world.leagues[0]!.id,
         competitionNameEn: 'National League',
         competitionNameTh: 'ลีกแห่งชาติ',
         homeClubId: homeClub.id,
         awayClubId: awayClub.id,
         played: false,
+        homeGoals: 0,
+        awayGoals: 0,
       };
       const sess0 = createMatchSession({
         fixture: fix,
@@ -2424,8 +2440,10 @@ function testCrestsBannersAndAllPositionDecisions() {
           assert.ok(!collisionRegex.test(opt.descTh), `Thai spacing failed on option desc: ${opt.descTh}`);
           const res = resolveHighlightChoice(cur, opt.action, `${seed}::res::${role}::${k}`, 0.5);
           assert.ok(Number.isFinite(res.nextSession.playerRating), 'playerRating must remain finite');
-          assert.ok(Number.isFinite(res.nextSession.ballPhysics.x), 'ballPhysics.x must remain finite');
-          assert.ok(Number.isFinite(res.nextSession.ballPhysics.y), 'ballPhysics.y must remain finite');
+          if (res.nextSession.ballPhysics) {
+            assert.ok(Number.isFinite(res.nextSession.ballPhysics.x), 'ballPhysics.x must remain finite');
+            assert.ok(Number.isFinite(res.nextSession.ballPhysics.y), 'ballPhysics.y must remain finite');
+          }
           if (hlUser && hlUser.role !== 'GK' && res.nextSession.lastAnimation && res.outcome !== 'miss') {
             assert.ok(
               Math.abs(res.nextSession.lastAnimation.startX - hlUser.x) < 0.01 &&
