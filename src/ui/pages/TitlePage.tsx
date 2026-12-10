@@ -38,7 +38,7 @@ export function TitlePage({
             pixelAudio.playSfx('click');
             onToggleLanguage();
           }}
-          className="pixel-btn bg-slate-800 text-slate-100 px-3.5 py-2 text-xs font-bold flex items-center gap-2 min-h-[40px]"
+          className="pixel-btn pixel-btn-slate px-3.5 py-2 text-xs font-bold flex items-center gap-2 min-h-[40px]"
         >
           <PixelIcon id="globe" size={16} />
           <span>{language === 'th' ? 'TH / EN' : 'EN / TH'}</span>
@@ -48,32 +48,48 @@ export function TitlePage({
       {/* Main Hero Panel */}
       <main className="w-full space-y-6">
         <section className="pixel-panel p-5 sm:p-9 text-center space-y-5 relative overflow-hidden">
+          <div className="pixel-header-gradient h-2 -mx-5 sm:-mx-9 -mt-5 sm:-mt-9 mb-4 border-b-2 border-sky-400/30" />
+
           {/* Pixel stadium floodlight emblem header */}
           <div className="flex items-center justify-center gap-4">
-            <div className="pixel-panel-dark p-2">
+            <div className="pixel-panel-emerald p-2.5 animate-stagger-in" style={{ '--stagger': 0 } as CSSProperties}>
               <PixelIcon id="trophy" size={30} />
             </div>
-            <div className="pixel-panel-gold p-2.5">
-              <PixelIcon id="ball" size={38} />
+            <div className="pixel-panel-gold p-3 animate-float-bob">
+              <PixelIcon id="ball" size={40} />
             </div>
-            <div className="pixel-panel-dark p-2">
+            <div className="pixel-panel-dark border-sky-400/70 p-2.5 animate-stagger-in" style={{ '--stagger': 1 } as CSSProperties}>
               <PixelIcon id="boot" size={30} />
             </div>
           </div>
 
           <div className="space-y-2.5">
-            <p className="font-pixel text-[10px] sm:text-xs text-amber-400 tracking-wider">
+            <p className="font-pixel text-[10px] sm:text-xs text-amber-300 tracking-wider drop-shadow-[0_2px_0_rgba(0,0,0,0.85)]">
               16-BIT CHAMPIONSHIP CAREER SANDBOX
             </p>
-            <h1 className="text-2xl sm:text-4xl font-bold text-white leading-tight [text-wrap:balance]">
+            <h1 className="text-2xl sm:text-4xl font-bold text-white leading-tight [text-wrap:balance] drop-shadow-[0_3px_0_rgba(4,9,23,0.9)]">
               {tr(language, I18N.appTitle.en, I18N.appTitle.th)}
             </h1>
-            <p className="text-sm sm:text-base font-bold text-emerald-400">
+            <p className="text-sm sm:text-base font-bold text-emerald-300">
               {tr(language, I18N.appEdition.en, I18N.appEdition.th)}
             </p>
           </div>
 
-          <p className="text-xs sm:text-sm text-slate-300 max-w-2xl mx-auto leading-relaxed">
+          {/* Animated 16-bit Broadcast Marquee Ticker */}
+          <div className="pixel-ticker-viewport pixel-panel-dark border-cyan-500/40 py-1.5 px-2 text-[11px] font-bold text-cyan-200">
+            <div className="pixel-ticker-track">
+              <span>1 IN 8,000,000,000 FATE ORIGIN</span>
+              <span className="text-amber-300">60 FPS DYNAMIC 2D PIXEL MATCH</span>
+              <span className="text-emerald-300">20 NATIONS · 10 ROLES · 30 BADGES</span>
+              <span className="text-sky-300">64x64 ETHERIA PIXEL PORTRAIT STUDIO</span>
+              <span>1 IN 8,000,000,000 FATE ORIGIN</span>
+              <span className="text-amber-300">60 FPS DYNAMIC 2D PIXEL MATCH</span>
+              <span className="text-emerald-300">20 NATIONS · 10 ROLES · 30 BADGES</span>
+              <span className="text-sky-300">64x64 ETHERIA PIXEL PORTRAIT STUDIO</span>
+            </div>
+          </div>
+
+          <p className="text-xs sm:text-sm text-slate-200 max-w-2xl mx-auto leading-relaxed">
             {tr(
               language,
               'Every life begins with a random roll across 8 billion souls. Rise from dusty street pitches to World Cup glory, manage your off-pitch life, and forge an unforgettable football legacy.',
@@ -89,7 +105,7 @@ export function TitlePage({
                 pixelAudio.playSfx('whistle');
                 onStartNewCareer();
               }}
-              className="pixel-btn bg-emerald-600 hover:bg-emerald-500 text-white px-6 py-3 text-sm sm:text-base font-bold flex items-center gap-2 min-h-[48px]"
+              className="pixel-btn pixel-btn-emerald px-6 py-3 text-sm sm:text-base font-bold flex items-center gap-2 min-h-[48px]"
             >
               <PixelIcon id="play" size={18} />
               <span>{tr(language, I18N.newCareer.en, I18N.newCareer.th)}</span>
@@ -102,7 +118,7 @@ export function TitlePage({
                 pixelAudio.playSfx('swoosh');
                 onOpenHallOfFame();
               }}
-              className="pixel-btn bg-amber-600 hover:bg-amber-500 text-slate-950 px-5 py-3 text-sm font-bold flex items-center gap-2 min-h-[48px]"
+              className="pixel-btn pixel-btn-gold px-5 py-3 text-sm font-bold flex items-center gap-2 min-h-[48px]"
             >
               <PixelIcon id="crown" size={18} />
               <span>
@@ -115,7 +131,7 @@ export function TitlePage({
 
         {/* Save Slots Section */}
         <section className="pixel-panel p-4 sm:p-6 space-y-3.5">
-          <div className="flex items-center gap-2 border-b-2 border-slate-700 pb-2">
+          <div className="flex items-center gap-2 border-b border-sky-400/25 pb-2">
             <PixelIcon id="save" size={18} />
             <h2 className="text-sm sm:text-base font-bold text-amber-300">
               {tr(language, I18N.continueCareer.en, I18N.continueCareer.th)}
@@ -123,7 +139,7 @@ export function TitlePage({
           </div>
 
           {saveSlots.length === 0 ? (
-            <p className="text-xs sm:text-sm text-slate-400 py-3">
+            <p className="text-xs sm:text-sm text-slate-300 py-3">
               {tr(language, I18N.noEmptySaveSlots.en, I18N.noEmptySaveSlots.th)}
             </p>
           ) : (
@@ -142,17 +158,27 @@ export function TitlePage({
                         kitPrimary={club?.primaryColor}
                         kitSecondary={club?.secondaryColor}
                         kitAccent={club?.accentColor}
-                        size={56}
+                        size={58}
                       />
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-white truncate">
-                          {slot.player.name}
-                        </p>
-                        <p className="text-xs text-emerald-400 truncate">
-                          {club?.name ?? '-'} · {slot.player.primaryRole} · OVR{' '}
-                          <AnimatedNumber value={slot.player.ovr} />
-                        </p>
-                        <p className="text-[11px] text-slate-400">
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className="w-2.5 h-2.5 border border-white/60 shrink-0"
+                            style={{ backgroundColor: club?.primaryColor ?? '#10b981' }}
+                          />
+                          <p className="text-sm font-bold text-white truncate">
+                            {slot.player.name}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 text-xs text-emerald-300 font-bold">
+                          <span className="truncate">{club?.name ?? '-'}</span>
+                          <span className="text-slate-400">·</span>
+                          <span className="text-amber-300 tabular-nums shrink-0">
+                            {slot.player.primaryRole} · OVR{' '}
+                            <AnimatedNumber value={slot.player.ovr} />
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-sky-200/80">
                           {tr(
                             language,
                             `Season ${slot.world.season} · Age ${slot.player.age}`,
@@ -169,7 +195,7 @@ export function TitlePage({
                           pixelAudio.playSfx('swoosh');
                           onLoadSlot(slot);
                         }}
-                        className="pixel-btn bg-sky-700 text-white px-3.5 py-1.5 text-xs font-bold"
+                        className="pixel-btn pixel-btn-sapphire px-3.5 py-1.5 text-xs font-bold"
                       >
                         {tr(language, 'Load', 'โหลดเซฟ')}
                       </button>
@@ -179,7 +205,7 @@ export function TitlePage({
                           pixelAudio.playSfx('click');
                           onDeleteSlot(slot.slotId);
                         }}
-                        className="pixel-btn bg-rose-900 text-rose-100 px-3.5 py-1 text-[11px] font-bold"
+                        className="pixel-btn pixel-btn-crimson px-3.5 py-1 text-[11px] font-bold"
                       >
                         {tr(language, 'Delete', 'ลบ')}
                       </button>

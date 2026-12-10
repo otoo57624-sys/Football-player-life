@@ -208,15 +208,55 @@ function testFateDeterminismAndSimulation(): void {
 
   let safetyTicks = 0;
   let highlightsSolved = 0;
+  let prevSeq = session.ballPhysics?.seq ?? 0;
+  assert.ok(session.ballPhysics, 'Initial match session must initialize ballPhysics');
+
   while (session.phase !== 'fulltime' && safetyTicks < 200) {
     safetyTicks += 1;
+    const prevX = session.ballX;
+    const prevY = session.ballY;
+    const wasGoalFinishing =
+      session.lastAnimation?.type === 'goal' && session.lastAnimation.timer <= 1;
+
     session = stepMatchMinute(session, player);
+    assert.ok(session.ballPhysics, 'Every match tick must preserve ballPhysics');
+    assert.ok(
+      session.ballPhysics.seq >= prevSeq,
+      'ballPhysics.seq must never decrease',
+    );
+    prevSeq = session.ballPhysics.seq;
+
+    if (!wasGoalFinishing && session.lastAnimation?.type !== 'goal') {
+      const stepDist = Math.hypot(session.ballX - prevX, session.ballY - prevY);
+      assert.ok(
+        stepDist <= 28,
+        `Open-play ball displacement (${stepDist.toFixed(1)}) must remain continuous without teleporting`,
+      );
+    }
+
     if (session.phase === 'halftime') {
       session = { ...session, phase: 'playing' };
     }
     if (session.phase === 'highlight' && session.activeHighlight) {
       const opt = session.activeHighlight.options[0]!;
-      session = resolveHighlightChoice(session, opt.action, world.seed).nextSession;
+      const hlUser = session.entities.find((e) => e.isUser);
+      const res = resolveHighlightChoice(session, opt.action, world.seed);
+      session = res.nextSession;
+      assert.ok(session.ballPhysics && session.ballPhysics.seq > prevSeq);
+      assert.ok(
+        Number.isFinite(session.ballPhysics.vx) &&
+          Number.isFinite(session.ballPhysics.vy) &&
+          Number.isFinite(session.ballPhysics.vz),
+        'Highlight resolution must compute finite 3D ball velocity',
+      );
+      if (hlUser && hlUser.role !== 'GK' && session.lastAnimation && res.outcome !== 'miss') {
+        assert.ok(
+          Math.abs(session.lastAnimation.startX - hlUser.x) < 0.01 &&
+            Math.abs(session.lastAnimation.startY - hlUser.y) < 0.01,
+          'Highlight ball trajectory must launch from user entity position',
+        );
+      }
+      prevSeq = session.ballPhysics.seq;
       highlightsSolved += 1;
     }
   }
@@ -285,8 +325,27 @@ function testUiFxAndMotionModules(): void {
 
   const cssContent = fs.readFileSync('src/index.css', 'utf8');
   assert.ok(cssContent.includes('pixel-panel-gold'));
+  assert.ok(cssContent.includes('pixel-panel-emerald'));
+  assert.ok(cssContent.includes('pixel-panel-ivory'));
+  assert.ok(cssContent.includes('pixel-btn-emerald'));
+  assert.ok(cssContent.includes('pixel-btn-gold'));
+  assert.ok(cssContent.includes('pixel-btn-sapphire'));
+  assert.ok(cssContent.includes('pixel-btn-slate'));
+  assert.ok(cssContent.includes('pixel-btn-crimson'));
+  assert.ok(cssContent.includes('pixel-ripple-expand'));
+  assert.ok(cssContent.includes('pixel-ticker-track'));
+  assert.ok(cssContent.includes('animate-tab-glow'));
   assert.ok(cssContent.includes('pixel-spark-fly'));
   assert.ok(cssContent.includes('reduced-motion'));
+
+  const portraitSrc = fs.readFileSync('src/ui/PixelPortrait.tsx', 'utf8');
+  assert.ok(portraitSrc.includes('viewBox="0 0 64 64"'), 'PixelPortrait must use 64x64 grid');
+
+  const matchSrc = fs.readFileSync('src/engine/matchEngine.ts', 'utf8');
+  assert.ok(matchSrc.includes('possessionTeam'), 'Match engine must track team possession');
+  assert.ok(matchSrc.includes('carrierId'), 'Match engine must track active ball carrier');
+  assert.ok(matchSrc.includes('actionState'), 'Match engine must compute player action states');
+  assert.ok(matchSrc.includes('buildBallPhysics'), 'Match engine must compute continuous ballPhysics');
 
   const settingsSample: SettingsState = {
     language: 'th',
@@ -308,4 +367,4 @@ testThaiBilateralSpacing();
 testEtheriaCatalogAndContent();
 testFateDeterminismAndSimulation();
 testUiFxAndMotionModules();
-console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, Etheria 48x48 portrait layers, UI FX & motion system, and authentic sporting career simulation verified.');
+console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, refined multi-layered UI, continuous 3D ball physics, and authentic sporting career simulation verified.');

@@ -90,7 +90,7 @@ export function CreatePlayerPage({
   const handleRerollDestiny = (e: React.MouseEvent<HTMLButtonElement>) => {
     pixelAudio.playSfx('reroll');
     const rect = e.currentTarget.getBoundingClientRect();
-    emitSparks(rect.left + rect.width / 2, rect.top + rect.height / 2, 'gold', 12);
+    emitSparks(rect.left + rect.width / 2, rect.top + rect.height / 2, 'gold', 7);
     emitFloatingText(
       rect.left + rect.width / 2,
       rect.top,
@@ -105,7 +105,7 @@ export function CreatePlayerPage({
   const handleRandomizeLook = (e: React.MouseEvent<HTMLButtonElement>) => {
     pixelAudio.playSfx('reroll');
     const rect = e.currentTarget.getBoundingClientRect();
-    emitSparks(rect.left + rect.width / 2, rect.top + rect.height / 2, 'sky', 10);
+    emitSparks(rect.left + rect.width / 2, rect.top + rect.height / 2, 'sky', 6);
     const nextRoll = lookRolls + 1;
     setLookRolls(nextRoll);
     setAppearance(rollRandomAppearance(`${seed}::LOOK-${nextRoll}`, gender));
@@ -207,36 +207,40 @@ export function CreatePlayerPage({
   return (
     <div className="min-h-screen py-6 px-3 sm:px-6 max-w-6xl mx-auto space-y-5">
       {/* Header */}
-      <div className="flex items-center justify-between pr-24 sm:pr-32 gap-3">
+      <div className="pixel-panel px-4 py-3 pr-24 sm:pr-32 flex items-center justify-between gap-3 overflow-hidden">
         <button
           type="button"
           onClick={() => {
             pixelAudio.playSfx('click');
             onBack();
           }}
-          className="pixel-btn bg-slate-800 text-slate-100 px-3 py-2 text-xs font-bold flex items-center gap-1.5"
+          className="pixel-btn pixel-btn-slate px-3 py-2 text-xs font-bold flex items-center gap-1.5"
         >
           <PixelIcon id="arrow_left" size={14} />
           <span>{tr(language, 'Back', 'ย้อนกลับ')}</span>
         </button>
-        <h1 className="text-lg sm:text-2xl font-bold text-amber-300 truncate">
+        <h1 className="text-lg sm:text-2xl font-bold text-amber-300 truncate drop-shadow-[0_2px_0_rgba(4,9,23,0.9)]">
           {tr(language, I18N.createTitle.en, I18N.createTitle.th)}
         </h1>
       </div>
 
       {/* Prominent Gold-Bordered Focal Plaque */}
       <section className="pixel-panel-gold p-4 sm:p-5 text-center flex flex-col sm:flex-row items-center justify-center gap-3">
-        <PixelIcon id="plaque" size={28} />
-        <p className="text-sm sm:text-lg font-bold text-amber-200 leading-relaxed">
+        <span className="animate-float-bob shrink-0">
+          <PixelIcon id="plaque" size={28} />
+        </span>
+        <p className="text-sm sm:text-lg font-bold text-amber-100 leading-relaxed drop-shadow-[0_2px_0_rgba(0,0,0,0.65)]">
           {tr(language, I18N.birthrightPlaque.en, I18N.birthrightPlaque.th)}
         </p>
-        <PixelIcon id="star" size={24} />
+        <span className="animate-float-bob shrink-0">
+          <PixelIcon id="star" size={24} />
+        </span>
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Full Player Identity & Etheria 16-Bit Pixel Studio */}
-        <section className="lg:col-span-7 pixel-panel p-4 sm:p-5 space-y-5">
-          <div className="flex items-center justify-between gap-2 border-b-2 border-slate-700 pb-2">
+        <section className="lg:col-span-7 pixel-panel p-4 sm:p-5 space-y-5 overflow-hidden">
+          <div className="pixel-header-gradient -mx-4 sm:-mx-5 -mt-4 sm:-mt-5 px-4 sm:px-5 py-3 flex items-center justify-between gap-2 border-b border-sky-400/25">
             <div className="flex items-center gap-2">
               <PixelIcon id="user" size={18} />
               <h2 className="text-sm sm:text-base font-bold text-white">
@@ -246,7 +250,7 @@ export function CreatePlayerPage({
             <button
               type="button"
               onClick={handleRandomizeLook}
-              className="pixel-btn bg-sky-700 hover:bg-sky-600 text-white px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 shrink-0"
+              className="pixel-btn pixel-btn-sapphire px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 shrink-0"
             >
               <PixelIcon id="reroll" size={14} />
               <span>
@@ -286,8 +290,8 @@ export function CreatePlayerPage({
                     }}
                     className={`pixel-btn py-2 px-2 text-xs font-bold ${
                       gender === g
-                        ? 'bg-sky-600 text-white'
-                        : 'bg-slate-800 text-slate-300'
+                        ? 'pixel-btn-sapphire'
+                        : 'pixel-btn-slate'
                     }`}
                   >
                     {tr(language, I18N[g].en, I18N[g].th)}
@@ -313,8 +317,8 @@ export function CreatePlayerPage({
                   }}
                   className={`pixel-btn py-2 px-2 text-xs font-bold ${
                     preferredPosition === pos.id
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-slate-800 text-slate-300'
+                      ? 'pixel-btn-emerald'
+                      : 'pixel-btn-slate'
                   }`}
                 >
                   {tr(language, pos.en, pos.th)}
@@ -327,14 +331,14 @@ export function CreatePlayerPage({
                 <p className="font-bold text-emerald-300">
                   {tr(language, archetype.archetypeEn, archetype.archetypeTh)}
                 </p>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-slate-300">
                   {tr(language, archetype.dutyEn, archetype.dutyTh)}
                 </p>
               </div>
             </div>
           </div>
 
-          {/* Etheria 48x48 Portrait Bust + 11-Layer Studio Controls */}
+          {/* Etheria 64x64 Portrait Bust + 11-Layer Studio Controls */}
           <div className="pixel-panel-dark p-4 flex flex-col md:flex-row gap-4 items-center md:items-start">
             <div className="flex flex-col items-center gap-2.5 shrink-0">
               <PixelPortrait
@@ -343,12 +347,12 @@ export function CreatePlayerPage({
                 kitSecondary={nation.secondaryColor}
                 kitAccent={nation.accentColor}
                 mood={previewMood}
-                size={136}
+                size={140}
               />
               <span className="text-[11px] font-bold text-amber-300">
-                {tr(language, '48x48 Etheria Bust Preview', 'ตัวอย่างตัวละคร 48x48 Pixel')}
+                {tr(language, '64x64 Etheria Bust Preview', 'ตัวอย่างตัวละคร 64x64 Pixel')}
               </span>
-              <div className="flex flex-wrap justify-center gap-1 max-w-[152px]">
+              <div className="flex flex-wrap justify-center gap-1 max-w-[160px]">
                 {PREVIEW_MOODS.map((m) => (
                   <button
                     key={m.id}
@@ -357,10 +361,10 @@ export function CreatePlayerPage({
                       pixelAudio.playSfx('click');
                       setPreviewMood(m.id);
                     }}
-                    className={`pixel-btn px-1.5 py-0.5 text-[10px] font-bold ${
+                    className={`pixel-btn px-2 py-0.5 text-[10px] font-bold ${
                       previewMood === m.id
-                        ? 'bg-amber-500 text-slate-950'
-                        : 'bg-slate-800 text-slate-300'
+                        ? 'pixel-btn-gold'
+                        : 'pixel-btn-slate'
                     }`}
                   >
                     {tr(language, m.en, m.th)}
@@ -375,12 +379,12 @@ export function CreatePlayerPage({
                 return (
                   <div
                     key={ctrl.key}
-                    className="flex items-center justify-between bg-slate-900 border-2 border-slate-700 px-2.5 py-1.5 gap-2"
+                    className="pixel-panel-dark px-2.5 py-1.5 flex items-center justify-between gap-2"
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
                       {ctrl.swatch && (
                         <span
-                          className="w-3 h-3 border border-slate-300 shrink-0"
+                          className="w-3 h-3 border border-slate-200/70 shrink-0"
                           style={{ backgroundColor: ctrl.swatch }}
                         />
                       )}
@@ -392,7 +396,7 @@ export function CreatePlayerPage({
                       <button
                         type="button"
                         onClick={() => cycleField(ctrl.key, ctrl.max, -1)}
-                        className="pixel-btn bg-slate-700 hover:bg-slate-600 text-white px-2 py-0.5 text-xs font-bold"
+                        className="pixel-btn pixel-btn-slate px-2 py-0.5 text-xs font-bold"
                         aria-label={`Previous ${ctrl.label}`}
                       >
                         &lt;
@@ -403,7 +407,7 @@ export function CreatePlayerPage({
                       <button
                         type="button"
                         onClick={() => cycleField(ctrl.key, ctrl.max, 1)}
-                        className="pixel-btn bg-slate-700 hover:bg-slate-600 text-white px-2 py-0.5 text-xs font-bold"
+                        className="pixel-btn pixel-btn-slate px-2 py-0.5 text-xs font-bold"
                         aria-label={`Next ${ctrl.label}`}
                       >
                         &gt;
@@ -431,8 +435,8 @@ export function CreatePlayerPage({
         </section>
 
         {/* Right: Fate-Determined Origin (Strictly Non-Selectable + Unlimited Free Rerolls) */}
-        <section className="lg:col-span-5 pixel-panel p-4 sm:p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2 border-b-2 border-slate-700 pb-2">
+        <section className="lg:col-span-5 pixel-panel p-4 sm:p-5 space-y-4 overflow-hidden">
+          <div className="pixel-header-gradient -mx-4 sm:-mx-5 -mt-4 sm:-mt-5 px-4 sm:px-5 py-3 flex items-center justify-between gap-2 border-b-2 border-amber-400/35">
             <div className="flex items-center gap-2">
               <PixelIcon id="globe" size={18} />
               <h2 className="text-sm sm:text-base font-bold text-amber-300">
@@ -442,13 +446,13 @@ export function CreatePlayerPage({
             <PixelIcon id="lock" size={16} />
           </div>
 
-          <p className="text-xs text-slate-300 leading-relaxed">
+          <p className="text-xs text-sky-100/90 leading-relaxed">
             {tr(language, I18N.fateNotice.en, I18N.fateNotice.th)}
           </p>
 
           <div className="space-y-2.5 text-xs sm:text-sm">
             <div className="pixel-panel-dark p-3 flex items-center justify-between gap-2">
-              <span className="text-slate-400 font-bold">
+              <span className="text-slate-300 font-bold">
                 {tr(language, I18N.birthNation.en, I18N.birthNation.th)}
               </span>
               <span className="flex items-center gap-2 font-bold text-white">
@@ -458,16 +462,16 @@ export function CreatePlayerPage({
             </div>
 
             <div className="pixel-panel-dark p-3 flex items-center justify-between gap-2">
-              <span className="text-slate-400 font-bold">
+              <span className="text-slate-300 font-bold">
                 {tr(language, I18N.footballTier.en, I18N.footballTier.th)}
               </span>
-              <span className="font-bold text-sky-300">
+              <span className="font-bold text-cyan-300">
                 Tier {birth.regionTier}
               </span>
             </div>
 
             <div className="pixel-panel-dark p-3 flex items-center justify-between gap-2">
-              <span className="text-slate-400 font-bold">
+              <span className="text-slate-300 font-bold">
                 {tr(language, I18N.familyStanding.en, I18N.familyStanding.th)}
               </span>
               <span
@@ -486,7 +490,7 @@ export function CreatePlayerPage({
             </div>
 
             <div className="pixel-panel-dark p-3 flex items-center justify-between gap-2">
-              <span className="text-slate-400 font-bold">
+              <span className="text-slate-300 font-bold">
                 {tr(language, I18N.heightBuild.en, I18N.heightBuild.th)}
               </span>
               <span className="font-bold text-white tabular-nums">
@@ -495,14 +499,14 @@ export function CreatePlayerPage({
             </div>
 
             <div className="pixel-panel-dark p-3 flex items-center justify-between gap-2">
-              <span className="text-slate-400 font-bold">
+              <span className="text-slate-300 font-bold">
                 {tr(language, I18N.dominantFoot.en, I18N.dominantFoot.th)}
               </span>
               <span className="font-bold text-emerald-300">{footLabel}</span>
             </div>
 
             <div className="pixel-panel-dark p-3 flex items-center justify-between gap-2">
-              <span className="text-slate-400 font-bold">
+              <span className="text-slate-300 font-bold">
                 {tr(language, I18N.hiddenPotentialHint.en, I18N.hiddenPotentialHint.th)}
               </span>
               <span className="font-bold text-amber-300">
@@ -511,10 +515,10 @@ export function CreatePlayerPage({
             </div>
 
             <div className="pixel-panel-dark p-3 flex items-center justify-between gap-2">
-              <span className="text-slate-400 font-bold">
+              <span className="text-slate-300 font-bold">
                 {tr(language, 'Starting Pocket Funds', 'เงินทุนตั้งต้น')}
               </span>
-              <span className="font-bold text-amber-400 tabular-nums">
+              <span className="font-bold text-amber-300 tabular-nums">
                 $<AnimatedNumber value={birth.startingFunding} formatter={(n) => n.toLocaleString()} />
               </span>
             </div>
@@ -524,7 +528,7 @@ export function CreatePlayerPage({
           <button
             type="button"
             onClick={handleRerollDestiny}
-            className="w-full pixel-btn bg-amber-600 hover:bg-amber-500 text-slate-950 py-3 px-4 text-sm font-bold flex items-center justify-center gap-2 min-h-[46px]"
+            className="w-full pixel-btn pixel-btn-gold py-3 px-4 text-sm font-bold flex items-center justify-center gap-2 min-h-[46px]"
           >
             <PixelIcon id="reroll" size={18} />
             <span>{tr(language, I18N.rerollDestiny.en, I18N.rerollDestiny.th)}</span>
@@ -544,7 +548,7 @@ export function CreatePlayerPage({
                 birth,
               });
             }}
-            className="w-full pixel-btn bg-emerald-600 hover:bg-emerald-500 text-white py-3.5 px-4 text-base font-bold flex items-center justify-center gap-2 min-h-[50px]"
+            className="w-full pixel-btn pixel-btn-emerald py-3.5 px-4 text-base font-bold flex items-center justify-center gap-2 min-h-[50px]"
           >
             <PixelIcon id="play" size={18} />
             <span>{tr(language, I18N.beginCareer.en, I18N.beginCareer.th)}</span>

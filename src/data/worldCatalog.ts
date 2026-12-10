@@ -698,21 +698,21 @@ export const LIFESTYLE_ASSETS: LifestyleAsset[] = [
   },
 ];
 
-// 8 cel-shaded skin palettes (base, midShadow, deepShadow, highlight)
+// 8 hue-shifted cel-shaded skin palettes (warm golden highlight, mid rose/peach shadow, deep plum-umber shadow)
 export const SKIN_PALETTES: {
   base: string;
   mid: string;
   deep: string;
   high: string;
 }[] = [
-  { base: '#fde4d0', mid: '#e8bfa0', deep: '#c5926e', high: '#fff4eb' },
-  { base: '#f7cfa9', mid: '#d9a47a', deep: '#ad774f', high: '#ffe5cd' },
-  { base: '#e5b182', mid: '#c48657', deep: '#945b33', high: '#f6cca5' },
-  { base: '#cd8e5d', mid: '#a7683c', deep: '#7b4623', high: '#dfa87b' },
-  { base: '#ae6d40', mid: '#884d27', deep: '#5f3114', high: '#c38559' },
-  { base: '#8d532d', mid: '#6a391b', deep: '#49220d', high: '#a36841' },
-  { base: '#6b3b20', mid: '#4e2812', deep: '#331708', high: '#824f32' },
-  { base: '#4c2816', mid: '#35190b', deep: '#210d04', high: '#613823' },
+  { base: '#ffdfc4', mid: '#eaab8e', deep: '#ba7263', high: '#fff6e8' },
+  { base: '#f9cba1', mid: '#de956e', deep: '#a85e4b', high: '#ffead2' },
+  { base: '#e8ad78', mid: '#c67a4d', deep: '#914b34', high: '#ffd5a8' },
+  { base: '#cf8b58', mid: '#a75f39', deep: '#753927', high: '#ebb07f' },
+  { base: '#b0693b', mid: '#874426', deep: '#5c2619', high: '#ce8b5a' },
+  { base: '#8e4f2a', mid: '#6a321a', deep: '#451b11', high: '#ae6d43' },
+  { base: '#6b371d', mid: '#4d2211', deep: '#301109', high: '#894e32' },
+  { base: '#4c2514', mid: '#34160b', deep: '#1e0a05', high: '#683924' },
 ];
 
 export const SKIN_TONES = SKIN_PALETTES.map((p) => p.base);

@@ -1,0 +1,67 @@
+# MASTER PROMPT: VIBRANT MODERN 16-BIT COLOR OVERHAUL, ULTRA-DYNAMIC LIVE MATCH SIMULATION & MASSIVE FULL-GAME ANIMATIONS
+
+Act as a Principal UI/UX Art Director, 2D Sports Match Engine & Animation Engineer, Color & Lighting Designer, and Senior TypeScript/React Engineer. Deliver production-grade `TypeScript` + `React` code with zero shortcuts, zero stub logic, zero `any` type hacks, and 100% backward save-file compatibility.
+
+Inspect the entire repository first and read `PROGRESS.md` to understand the current codebase architecture. Preserve all existing career progression formulas, birth destiny rules, achievements, and save data while executing a massive visual, color, match-action, and animation upgrade across the entire game.
+
+---
+
+## 1. VIBRANT, MODERN & COLORFUL 16-BIT ART DIRECTION OVERHAUL
+
+**Rich Modern Color Palette & Visual Polish Mandate:**
+Transform the game from muted, dark, or flat tones into a **vibrant, luminous, modern 16-bit sports RPG aesthetic** bursting with rich contrast, energetic color-coding, and crisp lighting:
+
+1. **Lush Color Palette & Hue-Shifted Lighting:**
+   - Upgrade the global UI theme with vibrant emerald turf greens, sunlit championship golds, electric stadium floodlight cyans, crisp warm ivory cards, deep twilight royal blues, and vivid color-coded badges for attributes, training categories, match events, morale tiers, and rarity ranks.
+   - Apply **hue-shifted 16-bit shading** (`64x64` / `80x80` portrait grid and `24x32` on-pitch sprite grid) so skin tones, hair highlights, club kits, and stadium surfaces look warm, rich, and multidimensional rather than flat.
+2. **Modernized HUD, Cards & Animated Surfaces:**
+   - Upgrade panels, navigation tabs, stat gauges, league tables, and career hubs with crisp multi-layered pixel frames, subtle glowing accents, animated gradient headers, interactive hover elevations, and smooth state transitions across mobile, tablet, and desktop (`50%`–`150%` UI scale + smart auto-fit).
+   - Maintain **100% bespoke pixel-art icons** (`image-rendering: pixelated`, `shape-rendering="crispEdges"`) with **zero Unicode emojis anywhere**.
+
+---
+
+## 2. ULTRA-DYNAMIC & EXPRESSIVE LIVE 2D MATCH ENGINE (AUTONOMOUS PLAY OVERHAUL)
+
+**Alive, Cinematic 2D Pitch Action Mandate:**
+Make the autonomous live match simulation look thrilling, lively, and packed with readable football drama every second:
+
+1. **Expressive Multi-Frame Pixel Player Animations & Pitch Action:**
+   - Upgrade on-pitch `24x32` pixel players with smooth directional facing, multi-frame **running leg cycles**, **dribbling touches**, **sliding tackles with turf dust bursts**, **pass & shot wind-up animations**, **goalkeeper diving stretches**, and **knee-slide / fist-pump goal celebrations**.
+   - Render a **dynamic 3D-arc football sprite** with ground shadow scaling based on ball height (so lofted crosses, chips, headers, and top-corner rockets visually rise and dip), plus glowing speed trails on power shots and curve arcs on finesse kicks.
+2. **Intelligent Tactical Movement & Off-Ball Runs:**
+   - Make all 22 autonomous players move organically according to match flow: strikers making diagonal runs behind the defensive line, wingers hugging the touchline and cutting inside, midfielders forming passing triangles, fullbacks overlapping, and defenders shifting compactly as a unit.
+   - Highlight the player's controlled avatar clearly with a pulsing tactical ring, stamina arc, and directional sprint/pass indicator lines so the user can effortlessly follow their player's off-ball positioning and involvements during live play.
+3. **Living Stadium Atmosphere & Broadcast-Style Match Presentation:**
+   - Enrich the stadium backdrop with **animated cheering pixel crowds** (waving team-colored scarves and flags that erupt when goals are scored), fluttering corner flags, animated pitch-side LED sponsor boards, dynamic weather particles (sunbeams, rain streaks with turf splashes, drifting snow), and dramatic **Goal Celebration Banners, Card Popups, and Replay Flashes**.
+   - Keep **Interactive Key Highlight Moments** seamless, responsive, and visually dramatic with slow-motion anticipation frames, probability gauges, and immediate animated pitch execution.
+
+---
+
+## 3. MASSIVE FULL-GAME ANIMATIONS & TACTILE FEEDBACK EVERYWHERE
+
+**Every Screen & Interaction Alive Mandate:**
+Infuse every screen—from Title and Character Creation to Training, Transfers, News, Trophies, and Retirement—with fluid, high-FPS animations:
+
+1. **Choreographed Screen, Modal & Card Motion:**
+   - Add smooth staggered card entrances, crisp modal scale/slide animations, pulsing active-tab indicators, and animated news ticker banners.
+   - Animate all numeric values (money, wages, match ratings, stats, age/week counters, league points) with smooth count-up/count-down transitions and glowing progress-bar fills.
+2. **Global Pixel Particle & Floating Feedback Layer:**
+   - Trigger golden pixel sparks, celebration confetti bursts, and rising `+Stat` / `+Energy` / `+Morale` / `+Cash` floating pixel popups on button clicks, destiny rerolls, training sessions, contract signings, and match highlights, paired with synchronized procedural 16-bit Web Audio sound effects (and a reduced-motion toggle in Settings).
+
+---
+
+## 4. STRICT PRESERVATION OF CORE PROJECT STANDARDS
+
+1. **Core Rules Locked:**
+   - Keep `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) cleanly styled on the Title screen.
+   - Keep the persistent **Pixel Gear Settings Button** accessible on **every single screen and modal**.
+   - Keep non-selectable fate-determined birth origins with unlimited free rerolls and the prominent gold-bordered motto plaque (`"ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!"` / `"You don't need to be born with everything—building your legacy from nothing is far more thrilling!"`).
+   - Preserve 100% English/Thai bilingual parity, selectable Thai fonts, and **strict bilateral spaces around all numbers and English/Latin words inside Thai strings**.
+   - Preserve all existing gameplay mechanics, weekly progression, career events, and save-file compatibility intact.
+
+---
+
+## 5. VERIFICATION & HANDOVER
+
+1. Update and run automated tests verifying zero regressions in gameplay, save compatibility, zero Unicode emojis, strict Thai bilateral spacing, and clean execution of the upgraded match animation and UI systems.
+2. Verify `npm run build` compiles cleanly with zero TypeScript or bundling errors, and document all visual, match-engine, and animation upgrades in `PROGRESS.md` in both English and Thai.

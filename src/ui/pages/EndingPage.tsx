@@ -34,16 +34,20 @@ export function EndingPage({
 
   return (
     <div className="min-h-screen py-8 px-3 sm:px-6 max-w-4xl mx-auto space-y-6">
-      <div className="pixel-panel-gold p-6 sm:p-8 text-center space-y-5">
+      <div className="pixel-panel-gold p-6 sm:p-8 text-center space-y-5 overflow-hidden">
+        <div className="pixel-header-gradient -mx-6 sm:-mx-8 -mt-6 sm:-mt-8 h-2.5 border-b-2 border-amber-300/40" />
+
         <div className="flex justify-center">
-          <PixelIcon id={ending?.icon ?? 'trophy'} size={44} />
+          <span className="animate-float-bob">
+            <PixelIcon id={ending?.icon ?? 'trophy'} size={48} />
+          </span>
         </div>
 
-        <p className="font-pixel text-xs text-amber-300">
+        <p className="font-pixel text-xs text-amber-200 tracking-wider">
           {tr(language, 'CAREER LEGACY SEALED', 'ปิดฉากเส้นทางนักฟุตบอล')}
         </p>
 
-        <h1 className="text-xl sm:text-3xl font-bold text-white [text-wrap:balance]">
+        <h1 className="text-xl sm:text-3xl font-bold text-white [text-wrap:balance] drop-shadow-[0_2px_0_rgba(0,0,0,0.8)]">
           {ending
             ? tr(language, ending.titleEn, ending.titleTh)
             : tr(language, 'Football Legend', 'ตำนานลูกหนัง')}
@@ -57,37 +61,39 @@ export function EndingPage({
             kitAccent={club?.accentColor}
             captain={player.contract.squadRole === 'captain' || player.nationalCaptain}
             mood="confident"
-            size={112}
+            size={116}
           />
         </div>
 
-        <p className="text-sm sm:text-base text-slate-200 max-w-2xl mx-auto leading-relaxed">
-          {ending ? tr(language, ending.epilogueEn, ending.epilogueTh) : ''}
-        </p>
+        <div className="pixel-panel-ivory p-4 max-w-2xl mx-auto">
+          <p className="text-sm sm:text-base text-slate-900 font-bold leading-relaxed">
+            {ending ? tr(language, ending.epilogueEn, ending.epilogueTh) : ''}
+          </p>
+        </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
           <div className="pixel-panel-dark p-3">
-            <p className="text-xs text-slate-400">{tr(language, 'Appearances', 'ลงสนาม')}</p>
-            <p className="font-pixel text-sm text-white">
+            <p className="text-xs text-sky-200 font-bold">{tr(language, 'Appearances', 'ลงสนาม')}</p>
+            <p className="font-pixel text-sm text-white mt-1">
               <AnimatedNumber value={player.careerAppearances} />
             </p>
           </div>
           <div className="pixel-panel-dark p-3">
-            <p className="text-xs text-slate-400">{tr(language, 'Goals / Ast', 'ประตู / แอสซิสต์')}</p>
-            <p className="font-pixel text-sm text-emerald-400">
+            <p className="text-xs text-emerald-200 font-bold">{tr(language, 'Goals / Ast', 'ประตู / แอสซิสต์')}</p>
+            <p className="font-pixel text-sm text-emerald-300 mt-1">
               <AnimatedNumber value={player.careerGoals} /> /{' '}
               <AnimatedNumber value={player.careerAssists} />
             </p>
           </div>
           <div className="pixel-panel-dark p-3">
-            <p className="text-xs text-slate-400">{tr(language, 'Trophies', 'ถ้วยแชมป์')}</p>
-            <p className="font-pixel text-sm text-amber-300">
+            <p className="text-xs text-amber-200 font-bold">{tr(language, 'Trophies', 'ถ้วยแชมป์')}</p>
+            <p className="font-pixel text-sm text-amber-300 mt-1">
               <AnimatedNumber value={player.trophiesWon.length} />
             </p>
           </div>
           <div className="pixel-panel-dark p-3">
-            <p className="text-xs text-slate-400">{tr(language, 'Legacy Score', 'คะแนนตำนาน')}</p>
-            <p className="font-pixel text-sm text-sky-300">
+            <p className="text-xs text-cyan-200 font-bold">{tr(language, 'Legacy Score', 'คะแนนตำนาน')}</p>
+            <p className="font-pixel text-sm text-cyan-300 mt-1">
               <AnimatedNumber value={ending?.legacyScore ?? 0} />
             </p>
           </div>
@@ -100,7 +106,7 @@ export function EndingPage({
               pixelAudio.playSfx('stamp');
               onBecomeManager();
             }}
-            className="pixel-btn bg-emerald-600 text-white px-5 py-3 text-sm font-bold flex items-center gap-2"
+            className="pixel-btn pixel-btn-emerald px-5 py-3 text-sm font-bold flex items-center gap-2"
           >
             <PixelIcon id="tactics" size={18} />
             <span>
@@ -118,7 +124,7 @@ export function EndingPage({
               pixelAudio.playSfx('swoosh');
               onViewHallOfFame();
             }}
-            className="pixel-btn bg-amber-600 text-slate-950 px-5 py-3 text-sm font-bold flex items-center gap-2"
+            className="pixel-btn pixel-btn-gold px-5 py-3 text-sm font-bold flex items-center gap-2"
           >
             <PixelIcon id="crown" size={18} />
             <span>{tr(language, 'Hall of Fame', 'หอเกียรติยศ')}</span>
@@ -130,7 +136,7 @@ export function EndingPage({
               pixelAudio.playSfx('click');
               onReturnToTitle();
             }}
-            className="pixel-btn bg-slate-700 text-white px-5 py-3 text-sm font-bold"
+            className="pixel-btn pixel-btn-sapphire px-5 py-3 text-sm font-bold"
           >
             {tr(language, 'Return to Title', 'กลับหน้าแรก')}
           </button>

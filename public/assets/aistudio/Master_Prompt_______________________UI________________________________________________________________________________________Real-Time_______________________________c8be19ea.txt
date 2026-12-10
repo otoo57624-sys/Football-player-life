@@ -1,0 +1,65 @@
+# MASTER PROMPT: MODERN REFINED 16-BIT UI DESIGN (TACTILE & TASTEFUL MOTION) + REAL-TIME CONTINUOUS BALL PHYSICS & REALISTIC 2D MATCH ANIMATIONS
+
+Act as a Principal UI/UX Design Engineer, 2D Sports Match Physics & Animation Architect, and Senior TypeScript/React Engineer. Deliver production-grade `TypeScript` + `React` code with zero shortcuts, zero stub logic, zero `any` type hacks, and 100% backward save-file compatibility.
+
+Inspect the entire repository first and read `PROGRESS.md` to understand the current UI components and match simulation engine. Preserve all existing gameplay mechanics, career rules, events, and save data while executing two major visual and simulation upgrades.
+
+---
+
+## 1. MODERNIZED, REFINED UI & TASTEFUL TACTILE CLICK MICRO-ANIMATIONS (EVERY SCREEN)
+
+**Sleek Modern 16-Bit Craftsmanship Mandate:**
+Redesign **every single button, card, tab, badge, input, modal, and panel across the entire application** (not just primary buttons, and never flat solid-block buttons) so the whole interface looks sleek, modern, cohesive, and refined—with crisp, tasteful tactile feedback that never feels messy or overwhelming:
+
+1. **Modern Multi-Layered Button & Control Architecture (All Buttons Across Every Screen):**
+   - Replace flat, solid-colored rectangular buttons (such as plain green, orange, cyan, or red blocks) with **modern multi-layered 16-bit sports-broadcast & tactical RPG controls**:
+     - Crisp top highlight edge, subtle vertical micro-gradient fill, inner bevel border, soft ambient drop shadow, and high-contrast icon + label alignment.
+     - Distinct, harmonious modern semantic variants: **Primary Championship Emerald/Gold**, **Secondary Slate/Glass-Pixel**, **Accent Royal Sapphire**, **Tactical Amber**, and **Refined Crimson Danger**.
+   - Apply this unified modern styling across **100% of screens**: Title screen action buttons, Save Slot load/delete buttons, Character Creation reroll & customization controls, Main Career Hub tabs and weekly action cards, Training drills, Transfer/Contract negotiation buttons, Match Highlight choices, and Settings modals.
+2. **Tasteful, Crisp Tactile Click & Hover Micro-Animations (Clean & Controlled):**
+   - Give every button and interactive card smooth, snappy micro-interactions:
+     - **Hover:** Subtle `1px`–`2px` upward lift, crisp border illumination, and a clean single-pass light sheen across the button face.
+     - **Press (`active`):** Crisp tactile `2px` physical press-down with tightened shadow and an understated concentric pixel ripple or subtle edge flash.
+   - Keep particle effects **tasteful, crisp, and restrained**—never cluttering the screen or obscuring text—using subtle micro-sparks on major actions (such as destiny rerolls, contract signings, and goal celebrations) paired with clean, lightweight floating `+Stat` / `+Energy` / `+Money` indicators.
+3. **Modernized Cards, Typography & Layout Polish:**
+   - Upgrade all panels, save-slot cards, news tickers, stat bars, and league tables with clean dark-slate/navy layered surfaces, crisp `1px`–`2px` hairline pixel borders, balanced padding, clear visual hierarchy, and smooth `60fps` CSS/requestAnimationFrame transitions across mobile, tablet, and desktop (`50%`–`150%` UI scale + auto-fit).
+
+---
+
+## 2. REAL-TIME CONTINUOUS BALL TRAJECTORY & REALISTIC 2D MATCH ANIMATION OVERHAUL
+
+**Zero Ball Teleportation & Authentic Real-Time Pitch Physics Mandate:**
+Eliminate any instant teleportation or abrupt jumping of the football from midfield to the goalmouth during live matches. Make the match unfold smoothly in **continuous real time** with authentic ball physics, passing build-up, and expressive player animations:
+
+1. **Continuous Frame-by-Frame Ball Physics (Never Teleports):**
+   - Simulate the ball as a true physical entity (`x`, `y`, `z` height, `vx`, `vy`, `vz` velocity, spin/curve, and ground friction) updated smoothly every animation frame (`requestAnimationFrame` with delta-time interpolation):
+     - **Passes & Through-Balls:** The ball visibly travels across the grass from the passer's foot to the receiver's path with realistic ball spin, deceleration on turf, and interception checks along its flight path.
+     - **Crosses, Chips & Lofted Balls:** The ball rises along a smooth parabolic `z`-height arc while its ground shadow separates beneath it and scales dynamically with altitude before bouncing cleanly on the grass.
+     - **Shots, Saves & Goals:** Shots visibly streak from the shooter's boot toward the goal frame—either rippling the back of the net, deflecting off the goalkeeper's outstretched gloves for a rebound/corner, rattling off the goalpost/crossbar with realistic bounce physics, or flying wide into the stands.
+     - **Set Pieces & Kickoffs:** Throw-ins, corners, free kicks, goal kicks, and center-circle kickoffs physically place the ball at the spot and show the taker running up and kicking it into live play.
+2. **Smooth Real-Time Player Movement & Richer On-Pitch Animations:**
+   - Synchronize all 22 pixel players smoothly with the ball's real-time position:
+     - Attackers sprint into open channels ahead of the ball carrier, receivers check toward passes and cushion the ball with a first-touch animation, defenders track runners and step in for timed tackles, and goalkeepers shuffle across their line and launch full-stretch diving animations toward incoming shots.
+     - Add expressive multi-frame animations: smooth running stride cycles scaled to movement speed, kick wind-up and follow-through frames, sliding tackles with subtle turf-dust puffs, header jumps, referee arm signals for fouls/offsides/cards, and authentic team goal celebrations (scorer sprinting toward the corner flag while teammates run over to celebrate).
+3. **Enhanced Stadium Realism & Seamless Key Highlight Transitions:**
+   - Upgrade the stadium visuals with rich mowed grass stripes, crisp white pitch markings, 3D-depth goalposts with animated net mesh physics when a goal is scored, subtle stadium floodlight glow, lively animated crowd stands, and dynamic weather effects.
+   - When an **Interactive Key Highlight Moment** triggers, smoothly slow down time right as the pass reaches the player (never snapping or teleporting the ball), display clean tactical options with live success odds, and upon selection immediately animate the player executing that exact kick, dribble, pass, or tackle in continuous real time.
+
+---
+
+## 3. STRICT PRESERVATION OF CORE PROJECT STANDARDS
+
+1. **Core Rules Locked:**
+   - Keep `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) cleanly styled on the Title screen.
+   - Keep the persistent **Pixel Gear Settings Button** accessible on **every single screen and modal**.
+   - Keep non-selectable fate-determined birth origins with unlimited free rerolls and the prominent gold-bordered motto plaque (`"ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!"` / `"You don't need to be born with everything—building your legacy from nothing is far more thrilling!"`).
+   - Maintain **100% bespoke pixel-art icons** (`image-rendering: pixelated`, `shape-rendering="crispEdges"`) with **zero Unicode emojis anywhere**.
+   - Preserve 100% English/Thai bilingual parity, selectable Thai fonts, and **strict bilateral spaces around all numbers and English/Latin words inside Thai strings**.
+   - Preserve all existing career systems, weekly progression, portrait customization, achievements, and save-file compatibility intact.
+
+---
+
+## 4. VERIFICATION & HANDOVER
+
+1. Update and run automated tests verifying continuous ball-position interpolation (confirming zero abrupt coordinate teleports during passes, shots, and highlights), zero regressions in gameplay or save compatibility, zero Unicode emojis, and strict Thai bilateral spacing.
+2. Verify `npm run build` compiles cleanly with zero TypeScript or bundling errors, and document all UI and real-time match physics upgrades in `PROGRESS.md` in both English and Thai.

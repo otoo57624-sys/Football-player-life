@@ -64,7 +64,7 @@ export function GlobalSettingsButton({
           setOpen(true);
         }}
         aria-label={tr(lang, I18N.settings.en, I18N.settings.th)}
-        className="fixed top-3 right-3 z-50 pixel-btn bg-slate-800 hover:bg-slate-700 text-amber-300 px-3 py-2 flex items-center gap-2 text-xs font-bold min-h-[42px]"
+        className="fixed top-3 right-3 z-50 pixel-btn pixel-btn-slate text-amber-300 px-3 py-2 flex items-center gap-2 text-xs font-bold min-h-[42px]"
       >
         <PixelIcon id="gear" size={18} />
         <span className="hidden sm:inline">{tr(lang, I18N.settings.en, I18N.settings.th)}</span>
@@ -77,7 +77,7 @@ export function GlobalSettingsButton({
           aria-modal="true"
         >
           <div className="pixel-panel animate-modal-in w-full max-w-xl p-4 sm:p-5 text-slate-100 max-h-[92vh] overflow-y-auto space-y-4">
-            <div className="flex items-center justify-between border-b-2 border-slate-700 pb-3">
+            <div className="flex items-center justify-between border-b border-sky-400/25 pb-3">
               <div className="flex items-center gap-2">
                 <PixelIcon id="gear" size={22} />
                 <h2 className="text-base sm:text-lg font-bold text-amber-300">
@@ -90,7 +90,7 @@ export function GlobalSettingsButton({
                   pixelAudio.playSfx('click');
                   setOpen(false);
                 }}
-                className="pixel-btn bg-rose-700 text-white px-3 py-1.5 text-xs font-bold"
+                className="pixel-btn pixel-btn-crimson px-3 py-1.5 text-xs font-bold"
               >
                 {tr(lang, I18N.close.en, I18N.close.th)}
               </button>
@@ -107,8 +107,8 @@ export function GlobalSettingsButton({
                   onClick={() => setLang('th')}
                   className={`pixel-btn py-2 px-3 text-sm font-bold ${
                     settings.language === 'th'
-                      ? 'bg-emerald-700 text-white'
-                      : 'bg-slate-800 text-slate-300'
+                      ? 'pixel-btn-emerald'
+                      : 'pixel-btn-slate'
                   }`}
                 >
                   ภาษาไทย (TH)
@@ -118,8 +118,8 @@ export function GlobalSettingsButton({
                   onClick={() => setLang('en')}
                   className={`pixel-btn py-2 px-3 text-sm font-bold ${
                     settings.language === 'en'
-                      ? 'bg-emerald-700 text-white'
-                      : 'bg-slate-800 text-slate-300'
+                      ? 'pixel-btn-emerald'
+                      : 'pixel-btn-slate'
                   }`}
                 >
                   English (EN)
@@ -146,8 +146,8 @@ export function GlobalSettingsButton({
                     onClick={() => setFont(f.id)}
                     className={`pixel-btn py-2 px-2 text-xs font-bold ${
                       settings.thaiFont === f.id
-                        ? 'bg-amber-600 text-slate-950'
-                        : 'bg-slate-800 text-slate-200'
+                        ? 'pixel-btn-gold'
+                        : 'pixel-btn-slate'
                     }`}
                   >
                     {f.label}
@@ -201,8 +201,8 @@ export function GlobalSettingsButton({
                     onClick={() =>
                       onUpdate({ ...settings, bgmMuted: !settings.bgmMuted })
                     }
-                    className={`pixel-btn px-2 py-1 text-xs ${
-                      settings.bgmMuted ? 'bg-rose-800' : 'bg-emerald-800'
+                    className={`pixel-btn px-2.5 py-1 text-xs font-bold ${
+                      settings.bgmMuted ? 'pixel-btn-crimson' : 'pixel-btn-emerald'
                     }`}
                   >
                     {settings.bgmMuted
@@ -233,8 +233,8 @@ export function GlobalSettingsButton({
                     onClick={() =>
                       onUpdate({ ...settings, sfxMuted: !settings.sfxMuted })
                     }
-                    className={`pixel-btn px-2 py-1 text-xs ${
-                      settings.sfxMuted ? 'bg-rose-800' : 'bg-emerald-800'
+                    className={`pixel-btn px-2.5 py-1 text-xs font-bold ${
+                      settings.sfxMuted ? 'pixel-btn-crimson' : 'pixel-btn-emerald'
                     }`}
                   >
                     {settings.sfxMuted
@@ -272,8 +272,8 @@ export function GlobalSettingsButton({
                       }}
                       className={`pixel-btn py-1.5 text-xs font-bold ${
                         settings.matchSpeed === spd
-                          ? 'bg-sky-600 text-white'
-                          : 'bg-slate-800 text-slate-300'
+                          ? 'pixel-btn-sapphire'
+                          : 'pixel-btn-slate'
                       }`}
                     >
                       {spd}x
@@ -299,7 +299,7 @@ export function GlobalSettingsButton({
             </div>
 
             {/* Save & Navigation */}
-            <div className="border-t-2 border-slate-700 pt-3 flex flex-wrap gap-2">
+            <div className="border-t border-sky-400/25 pt-3 flex flex-wrap gap-2">
               {hasActiveGame && onSaveNow && (
                 <button
                   type="button"
@@ -308,7 +308,7 @@ export function GlobalSettingsButton({
                     onSaveNow();
                     setStatusMsg(tr(lang, 'Career saved locally.', 'บันทึกความคืบหน้าเรียบร้อยแล้ว'));
                   }}
-                  className="pixel-btn bg-emerald-700 text-white px-3 py-2 text-xs font-bold flex items-center gap-1.5"
+                  className="pixel-btn pixel-btn-emerald px-3 py-2 text-xs font-bold flex items-center gap-1.5"
                 >
                   <PixelIcon id="save" size={14} />
                   {tr(lang, 'Save Career', 'บันทึกเกม')}
@@ -322,7 +322,7 @@ export function GlobalSettingsButton({
                     pixelAudio.playSfx('click');
                     onExportJson();
                   }}
-                  className="pixel-btn bg-slate-700 text-white px-3 py-2 text-xs font-bold flex items-center gap-1.5"
+                  className="pixel-btn pixel-btn-slate px-3 py-2 text-xs font-bold flex items-center gap-1.5"
                 >
                   <PixelIcon id="folder" size={14} />
                   {tr(lang, I18N.exportSave.en, I18N.exportSave.th)}
@@ -341,7 +341,7 @@ export function GlobalSettingsButton({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="pixel-btn bg-slate-700 text-white px-3 py-2 text-xs font-bold flex items-center gap-1.5"
+                    className="pixel-btn pixel-btn-slate px-3 py-2 text-xs font-bold flex items-center gap-1.5"
                   >
                     <PixelIcon id="folder" size={14} />
                     {tr(lang, I18N.importSave.en, I18N.importSave.th)}
@@ -357,7 +357,7 @@ export function GlobalSettingsButton({
                     setOpen(false);
                     onReturnToTitle();
                   }}
-                  className="pixel-btn bg-amber-700 text-white px-3 py-2 text-xs font-bold ml-auto"
+                  className="pixel-btn pixel-btn-gold px-3 py-2 text-xs font-bold ml-auto"
                 >
                   {tr(lang, I18N.backToTitle.en, I18N.backToTitle.th)}
                 </button>

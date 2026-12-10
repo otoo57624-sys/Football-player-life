@@ -466,6 +466,51 @@ export type HighlightMoment = {
   options: HighlightOption[];
 };
 
+export type PitchPlayerActionState =
+  | 'idle'
+  | 'run'
+  | 'dribble'
+  | 'pass'
+  | 'control'
+  | 'kick'
+  | 'header'
+  | 'shoot'
+  | 'slide'
+  | 'dive'
+  | 'celebrate';
+
+export type BallEventKind =
+  | 'kickoff'
+  | 'pass'
+  | 'through_ball'
+  | 'cross'
+  | 'chip'
+  | 'dribble'
+  | 'shot_power'
+  | 'shot_finesse'
+  | 'clearance'
+  | 'set_piece'
+  | 'save_deflect'
+  | 'post_rebound'
+  | 'goal_net';
+
+export type BallPhysicsState = {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  spin: number;
+  fromX: number;
+  fromY: number;
+  targetX: number;
+  targetY: number;
+  kind: BallEventKind;
+  seq: number;
+  durationSec: number;
+};
+
 export type PitchPlayerEntity = {
   id: string;
   isUser: boolean;
@@ -476,6 +521,8 @@ export type PitchPlayerEntity = {
   targetX: number;
   targetY: number;
   shirtNumber: number;
+  facing?: 1 | -1;
+  actionState?: PitchPlayerActionState;
 };
 
 export type MatchCommentaryLine = {
@@ -495,6 +542,7 @@ export type MatchOutcomeAnimation = {
   timer: number;
   bannerEn: string;
   bannerTh: string;
+  actionKind?: 'power' | 'finesse' | 'chip' | 'pass' | 'tackle' | 'save' | 'foul';
 };
 
 export type MatchSession = {
@@ -513,7 +561,12 @@ export type MatchSession = {
   ballY: number;
   ballTargetX: number;
   ballTargetY: number;
+  ballPhysics?: BallPhysicsState;
+  refereeSignal?: 'none' | 'goal' | 'foul' | 'yellow' | 'red' | 'kickoff' | 'offside';
+  goalCelebrationTicks?: number;
   possessionHome: number;
+  possessionTeam?: 'home' | 'away';
+  carrierId?: string;
   entities: PitchPlayerEntity[];
   playerStamina: number;
   playerRating: number;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type CSSProperties } from 'react';
 import { ACHIEVEMENTS, LIFE_EVENTS } from '../../data/eventsAndAchievements';
 import { I18N, tr } from '../../data/i18n';
 import {
@@ -55,16 +55,30 @@ const TRAINING_OPTIONS: {
   en: string;
   th: string;
   icon: Parameters<typeof PixelIcon>[0]['id'];
+  btnClass: string;
 }[] = [
-  { id: 'shooting', en: 'Shooting & Finishing', th: 'ฝึกซ้อมยิงประตู', icon: 'ball' },
-  { id: 'passing', en: 'Passing & Vision', th: 'ฝึกจ่ายบอลและวิสัยทัศน์', icon: 'tactics' },
-  { id: 'dribbling', en: 'Dribbling & Agility', th: 'ฝึกเลี้ยงบอลและความคล่องตัว', icon: 'boot' },
-  { id: 'defending', en: 'Defending & Positioning', th: 'ฝึกเกมรับและการยืนตำแหน่ง', icon: 'shield' },
-  { id: 'physical', en: 'Gym & Stamina', th: 'ฟิตเนสและความแข็งแกร่ง', icon: 'dumbbell' },
-  { id: 'goalkeeping', en: 'Goalkeeping Reflexes', th: 'ฝึกปฏิกิริยาผู้รักษาประตู', icon: 'star' },
-  { id: 'tactics', en: 'Tactical Intelligence', th: 'ศึกษาแท็กติกทีม', icon: 'chart' },
-  { id: 'video_analysis', en: 'Video & Match Analysis', th: 'วิเคราะห์วิดีโอการแข่ง', icon: 'tactics' },
-  { id: 'recovery', en: 'Rest & Physio Rehab', th: 'พักฟื้นและกายภาพบำบัด', icon: 'medical' },
+  { id: 'shooting', en: 'Shooting & Finishing', th: 'ฝึกซ้อมยิงประตู', icon: 'ball', btnClass: 'pixel-btn-crimson' },
+  { id: 'passing', en: 'Passing & Vision', th: 'ฝึกจ่ายบอลและวิสัยทัศน์', icon: 'tactics', btnClass: 'pixel-btn-sapphire' },
+  { id: 'dribbling', en: 'Dribbling & Agility', th: 'ฝึกเลี้ยงบอลและความคล่องตัว', icon: 'boot', btnClass: 'pixel-btn-emerald' },
+  { id: 'defending', en: 'Defending & Positioning', th: 'ฝึกเกมรับและการยืนตำแหน่ง', icon: 'shield', btnClass: 'pixel-btn-indigo' },
+  { id: 'physical', en: 'Gym & Stamina', th: 'ฟิตเนสและความแข็งแกร่ง', icon: 'dumbbell', btnClass: 'pixel-btn-gold' },
+  { id: 'goalkeeping', en: 'Goalkeeping Reflexes', th: 'ฝึกปฏิกิริยาผู้รักษาประตู', icon: 'star', btnClass: 'pixel-btn-violet' },
+  { id: 'tactics', en: 'Tactical Intelligence', th: 'ศึกษาแท็กติกทีม', icon: 'chart', btnClass: 'pixel-btn-teal' },
+  { id: 'video_analysis', en: 'Video & Match Analysis', th: 'วิเคราะห์วิดีโอการแข่ง', icon: 'tactics', btnClass: 'pixel-btn-teal' },
+  { id: 'recovery', en: 'Rest & Physio Rehab', th: 'พักฟื้นและกายภาพบำบัด', icon: 'medical', btnClass: 'pixel-btn-emerald' },
+];
+
+const TAB_CONFIG: {
+  id: CareerTab;
+  icon: Parameters<typeof PixelIcon>[0]['id'];
+  activeClass: string;
+}[] = [
+  { id: 'overview', icon: 'kit', activeClass: 'pixel-btn-gold animate-tab-glow' },
+  { id: 'training', icon: 'dumbbell', activeClass: 'pixel-btn-emerald animate-tab-glow' },
+  { id: 'world', icon: 'globe', activeClass: 'pixel-btn-sapphire animate-tab-glow' },
+  { id: 'transfers', icon: 'contract', activeClass: 'pixel-btn-teal animate-tab-glow' },
+  { id: 'life', icon: 'home', activeClass: 'pixel-btn-violet animate-tab-glow' },
+  { id: 'legacy', icon: 'trophy', activeClass: 'pixel-btn-gold animate-tab-glow' },
 ];
 
 export function CareerHubPage({
@@ -155,7 +169,7 @@ export function CareerHubPage({
     if (unlockedTrait) {
       emitConfetti(rect.left + rect.width / 2, rect.top);
     } else {
-      emitSparks(rect.left + rect.width / 2, rect.top + rect.height / 2, 'emerald', 10);
+      emitSparks(rect.left + rect.width / 2, rect.top + rect.height / 2, 'emerald', 6);
     }
     emitFloatingText(
       rect.left + rect.width / 2,
@@ -264,7 +278,8 @@ export function CareerHubPage({
     const mgrClub = world.clubs[managerMode.clubId] ?? club;
     return (
       <div className="min-h-screen py-5 px-3 sm:px-6 max-w-5xl mx-auto space-y-4">
-        <div className="pixel-panel-gold p-5 pr-24 sm:pr-32 flex flex-wrap items-center justify-between gap-4">
+        <div className="pixel-panel-gold p-5 pr-24 sm:pr-32 flex flex-wrap items-center justify-between gap-4 overflow-hidden">
+          <div className="pixel-header-gradient -mx-5 -mt-5 w-[calc(100%+7rem)] h-2 mb-1 border-b border-amber-300/30" />
           <div className="flex items-center gap-4">
             <PixelPortrait
               appearance={{ ...player.appearance, kitStyle: 5 }}
@@ -279,9 +294,9 @@ export function CareerHubPage({
                 {tr(language, 'MANAGER MODE', 'โหมดผู้จัดการทีม')}
               </p>
               <h1 className="text-xl font-bold text-white">{player.name}</h1>
-              <p className="text-xs text-emerald-300">
-                {mgrClub.name} · {tr(language, 'Season', 'ฤดูกาล')} {world.season} ·{' '}
-                {tr(language, 'Week', 'สัปดาห์')} {world.week}
+              <p className="text-xs text-emerald-300 font-bold">
+                {mgrClub.name} · {tr(language, 'Season', 'ฤดูกาล')} <AnimatedNumber value={world.season} /> ·{' '}
+                {tr(language, 'Week', 'สัปดาห์')} <AnimatedNumber value={world.week} />
               </p>
             </div>
           </div>
@@ -293,7 +308,7 @@ export function CareerHubPage({
               setFeedbackBanner(tr(language, res.summaryEn, res.summaryTh));
               onUpdateState(player, res.world, res.manager);
             }}
-            className="pixel-btn bg-emerald-600 text-white px-5 py-3 text-sm font-bold flex items-center gap-2"
+            className="pixel-btn pixel-btn-emerald px-5 py-3 text-sm font-bold flex items-center gap-2"
           >
             <PixelIcon id="play" size={16} />
             <span>{tr(language, 'Manage Next Match', 'คุมทีมลงแข่งนัดถัดไป')}</span>
@@ -301,23 +316,27 @@ export function CareerHubPage({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="pixel-panel p-3 text-center">
-            <p className="text-xs text-slate-400">{tr(language, 'Record (W-D-L)', 'สถิติ (ชนะ-เสมอ-แพ้)')}</p>
-            <p className="font-pixel text-sm text-white">
-              {managerMode.wins}-{managerMode.draws}-{managerMode.losses}
+          <div className="pixel-panel border-sky-400/50 p-3 text-center">
+            <p className="text-xs text-sky-200 font-bold">{tr(language, 'Record (W-D-L)', 'สถิติ (ชนะ-เสมอ-แพ้)')}</p>
+            <p className="font-pixel text-sm text-white mt-1">
+              <AnimatedNumber value={managerMode.wins} />-<AnimatedNumber value={managerMode.draws} />-<AnimatedNumber value={managerMode.losses} />
             </p>
           </div>
-          <div className="pixel-panel p-3 text-center">
-            <p className="text-xs text-slate-400">{tr(language, 'Board Trust', 'ความไว้ใจบอร์ด')}</p>
-            <p className="font-pixel text-sm text-emerald-400">{managerMode.boardConfidence}%</p>
+          <div className="pixel-panel-emerald p-3 text-center">
+            <p className="text-xs text-emerald-200 font-bold">{tr(language, 'Board Trust', 'ความไว้ใจบอร์ด')}</p>
+            <p className="font-pixel text-sm text-emerald-300 mt-1">
+              <AnimatedNumber value={managerMode.boardConfidence} />%
+            </p>
           </div>
-          <div className="pixel-panel p-3 text-center">
-            <p className="text-xs text-slate-400">{tr(language, 'Tactic', 'แท็กติกหลัก')}</p>
-            <p className="font-bold text-sm text-amber-300">{managerMode.tacticalStyle}</p>
+          <div className="pixel-panel-gold p-3 text-center">
+            <p className="text-xs text-amber-200 font-bold">{tr(language, 'Tactic', 'แท็กติกหลัก')}</p>
+            <p className="font-bold text-sm text-amber-300 mt-1">{managerMode.tacticalStyle}</p>
           </div>
-          <div className="pixel-panel p-3 text-center">
-            <p className="text-xs text-slate-400">{tr(language, 'Player Legacy', 'ตำนานสมัยค้าแข้ง')}</p>
-            <p className="font-pixel text-sm text-sky-300">{player.ending?.legacyScore ?? 0}</p>
+          <div className="pixel-panel border-cyan-400/50 p-3 text-center">
+            <p className="text-xs text-cyan-200 font-bold">{tr(language, 'Player Legacy', 'ตำนานสมัยค้าแข้ง')}</p>
+            <p className="font-pixel text-sm text-cyan-300 mt-1">
+              <AnimatedNumber value={player.ending?.legacyScore ?? 0} />
+            </p>
           </div>
         </div>
 
@@ -337,8 +356,8 @@ export function CareerHubPage({
                   }}
                   className={`pixel-btn px-3 py-2 text-xs font-bold ${
                     managerMode.tacticalStyle === tac
-                      ? 'bg-amber-500 text-slate-950'
-                      : 'bg-slate-800 text-slate-200'
+                      ? 'pixel-btn-gold'
+                      : 'pixel-btn-slate'
                   }`}
                 >
                   {tac}
@@ -359,127 +378,159 @@ export function CareerHubPage({
   return (
     <div className="min-h-screen py-4 px-3 sm:px-6 max-w-6xl mx-auto space-y-4">
       {/* Persistent Top Career Banner */}
-      <header className="pixel-panel p-4 pr-16 sm:pr-32 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <PixelPortrait
-            appearance={player.appearance}
-            kitPrimary={club.primaryColor}
-            kitSecondary={club.secondaryColor}
-            kitAccent={club.accentColor}
-            injured={Boolean(player.injury)}
-            tired={player.energy < 35}
-            captain={player.contract.squadRole === 'captain' || player.nationalCaptain}
-            mood={
-              player.morale >= 80
-                ? 'confident'
-                : player.morale >= 60
-                  ? 'determined'
-                  : player.morale < 40
-                    ? 'tense'
-                    : 'stoic'
-            }
-            size={84}
-          />
-          <div className="min-w-0 space-y-1">
+      <header className="pixel-panel p-4 pr-16 sm:pr-32 space-y-3 overflow-hidden">
+        <div className="pixel-header-gradient -mx-4 -mr-16 sm:-mr-32 -mt-4 h-2 border-b border-sky-400/30" />
+
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-3.5 min-w-0">
+            <PixelPortrait
+              appearance={player.appearance}
+              kitPrimary={club.primaryColor}
+              kitSecondary={club.secondaryColor}
+              kitAccent={club.accentColor}
+              injured={Boolean(player.injury)}
+              tired={player.energy < 35}
+              captain={player.contract.squadRole === 'captain' || player.nationalCaptain}
+              mood={
+                player.morale >= 80
+                  ? 'confident'
+                  : player.morale >= 60
+                    ? 'determined'
+                    : player.morale < 40
+                      ? 'tense'
+                      : 'stoic'
+              }
+              size={84}
+            />
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <PixelNationCrest nation={nation} size={18} />
+                <h1 className="text-base sm:text-xl font-bold text-white truncate">
+                  {player.name}
+                </h1>
+                <span className="font-pixel text-[11px] bg-amber-400 text-slate-950 px-2 py-0.5 shadow-[0_2px_0_#050a18]">
+                  {player.primaryRole} · OVR <AnimatedNumber value={player.ovr} />
+                </span>
+              </div>
+              <p className="text-xs text-emerald-300 font-bold truncate">
+                {club.name} · {tr(language, activeLeague.nameEn, activeLeague.nameTh)}
+              </p>
+              <p className="text-xs text-sky-100/90 tabular-nums">
+                {tr(language, I18N.seasonLabel.en, I18N.seasonLabel.th)}{' '}
+                <AnimatedNumber value={world.season} /> ·{' '}
+                {tr(language, I18N.weekLabel.en, I18N.weekLabel.th)}{' '}
+                <AnimatedNumber value={world.week} />/40 ·{' '}
+                {tr(language, I18N.ageLabel.en, I18N.ageLabel.th)}{' '}
+                <AnimatedNumber value={player.age} />
+              </p>
+            </div>
+          </div>
+
+          {/* Core Status Bars & Primary CTAs */}
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center min-w-[270px]">
+              <div className="pixel-panel-dark px-2.5 py-1.5 space-y-1">
+                <p className="text-[10px] text-emerald-200 font-bold">
+                  {tr(language, I18N.energyLabel.en, I18N.energyLabel.th)}
+                </p>
+                <p className="text-xs font-bold text-emerald-300 tabular-nums">
+                  <AnimatedNumber value={player.energy} />%
+                </p>
+                <PixelStatBar value={player.energy} color="emerald" heightClass="h-1.5" />
+              </div>
+              <div className="pixel-panel-dark px-2.5 py-1.5 space-y-1">
+                <p className="text-[10px] text-cyan-200 font-bold">
+                  {tr(language, I18N.moraleLabel.en, I18N.moraleLabel.th)}
+                </p>
+                <p className="text-xs font-bold text-cyan-300 tabular-nums">
+                  <AnimatedNumber value={player.morale} />%
+                </p>
+                <PixelStatBar value={player.morale} color="cyan" heightClass="h-1.5" />
+              </div>
+              <div className="pixel-panel-dark px-2.5 py-1.5 space-y-1">
+                <p className="text-[10px] text-amber-200 font-bold">
+                  {tr(language, I18N.sharpnessLabel.en, I18N.sharpnessLabel.th)}
+                </p>
+                <p className="text-xs font-bold text-amber-300 tabular-nums">
+                  <AnimatedNumber value={player.sharpness} />%
+                </p>
+                <PixelStatBar value={player.sharpness} color="amber" heightClass="h-1.5" />
+              </div>
+              <div className="pixel-panel-gold px-2.5 py-1.5 flex flex-col justify-center">
+                <p className="text-[10px] text-amber-200 font-bold">
+                  {tr(language, I18N.fundsLabel.en, I18N.fundsLabel.th)}
+                </p>
+                <p className="text-xs font-bold text-amber-300 tabular-nums mt-0.5">
+                  $<AnimatedNumber value={player.money} formatter={(n) => n.toLocaleString()} />
+                </p>
+              </div>
+            </div>
+
             <div className="flex items-center gap-2 flex-wrap">
-              <PixelNationCrest nation={nation} size={18} />
-              <h1 className="text-base sm:text-xl font-bold text-white truncate">
-                {player.name}
-              </h1>
-              <span className="font-pixel text-[11px] bg-amber-500 text-slate-950 px-1.5 py-0.5">
-                {player.primaryRole} · OVR <AnimatedNumber value={player.ovr} />
-              </span>
-            </div>
-            <p className="text-xs text-emerald-300 font-bold truncate">
-              {club.name} · {tr(language, activeLeague.nameEn, activeLeague.nameTh)}
-            </p>
-            <p className="text-xs text-slate-300 tabular-nums">
-              {tr(language, I18N.seasonLabel.en, I18N.seasonLabel.th)}{' '}
-              <AnimatedNumber value={world.season} /> ·{' '}
-              {tr(language, I18N.weekLabel.en, I18N.weekLabel.th)}{' '}
-              <AnimatedNumber value={world.week} />/40 ·{' '}
-              {tr(language, I18N.ageLabel.en, I18N.ageLabel.th)}{' '}
-              <AnimatedNumber value={player.age} />
-            </p>
-          </div>
-        </div>
+              {matchDueNow && nextFixture ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    pixelAudio.playSfx('whistle');
+                    onPlayMatch(nextFixture);
+                  }}
+                  className="pixel-btn pixel-btn-emerald px-4 py-2.5 text-xs sm:text-sm font-bold flex items-center gap-1.5"
+                >
+                  <PixelIcon id="ball" size={16} />
+                  <span>{tr(language, I18N.playMatch.en, I18N.playMatch.th)}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleAdvanceWeek}
+                  className="pixel-btn pixel-btn-sapphire px-4 py-2.5 text-xs sm:text-sm font-bold flex items-center gap-1.5"
+                >
+                  <PixelIcon id="fast_forward" size={16} />
+                  <span>{tr(language, I18N.advanceWeek.en, I18N.advanceWeek.th)}</span>
+                </button>
+              )}
 
-        {/* Core Status Bars & Primary CTAs */}
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="grid grid-cols-4 gap-2 text-center">
-            <div className="pixel-panel-dark px-2.5 py-1.5">
-              <p className="text-[10px] text-slate-400">
-                {tr(language, I18N.energyLabel.en, I18N.energyLabel.th)}
-              </p>
-              <p className="text-xs font-bold text-emerald-400 tabular-nums">
-                <AnimatedNumber value={player.energy} />%
-              </p>
+              {(player.age >= 26 || player.longTermWear >= 60) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    pixelAudio.playSfx('click');
+                    onRetire();
+                  }}
+                  className="pixel-btn pixel-btn-gold px-3 py-2.5 text-xs font-bold"
+                >
+                  {tr(language, I18N.retirePlayer.en, I18N.retirePlayer.th)}
+                </button>
+              )}
             </div>
-            <div className="pixel-panel-dark px-2.5 py-1.5">
-              <p className="text-[10px] text-slate-400">
-                {tr(language, I18N.moraleLabel.en, I18N.moraleLabel.th)}
-              </p>
-              <p className="text-xs font-bold text-sky-400 tabular-nums">
-                <AnimatedNumber value={player.morale} />%
-              </p>
-            </div>
-            <div className="pixel-panel-dark px-2.5 py-1.5">
-              <p className="text-[10px] text-slate-400">
-                {tr(language, I18N.sharpnessLabel.en, I18N.sharpnessLabel.th)}
-              </p>
-              <p className="text-xs font-bold text-amber-300 tabular-nums">
-                <AnimatedNumber value={player.sharpness} />%
-              </p>
-            </div>
-            <div className="pixel-panel-dark px-2.5 py-1.5">
-              <p className="text-[10px] text-slate-400">
-                {tr(language, I18N.fundsLabel.en, I18N.fundsLabel.th)}
-              </p>
-              <p className="text-xs font-bold text-amber-400 tabular-nums">
-                $<AnimatedNumber value={player.money} formatter={(n) => n.toLocaleString()} />
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            {matchDueNow && nextFixture ? (
-              <button
-                type="button"
-                onClick={() => {
-                  pixelAudio.playSfx('whistle');
-                  onPlayMatch(nextFixture);
-                }}
-                className="pixel-btn bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2.5 text-xs sm:text-sm font-bold flex items-center gap-1.5"
-              >
-                <PixelIcon id="ball" size={16} />
-                <span>{tr(language, I18N.playMatch.en, I18N.playMatch.th)}</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={handleAdvanceWeek}
-                className="pixel-btn bg-sky-600 hover:bg-sky-500 text-white px-4 py-2.5 text-xs sm:text-sm font-bold flex items-center gap-1.5"
-              >
-                <PixelIcon id="fast_forward" size={16} />
-                <span>{tr(language, I18N.advanceWeek.en, I18N.advanceWeek.th)}</span>
-              </button>
-            )}
-
-            {(player.age >= 26 || player.longTermWear >= 60) && (
-              <button
-                type="button"
-                onClick={() => {
-                  pixelAudio.playSfx('click');
-                  onRetire();
-                }}
-                className="pixel-btn bg-amber-700 hover:bg-amber-600 text-white px-3 py-2.5 text-xs font-bold"
-              >
-                {tr(language, I18N.retirePlayer.en, I18N.retirePlayer.th)}
-              </button>
-            )}
           </div>
         </div>
       </header>
+
+      {/* Live World News Scrolling Ticker */}
+      {world.newsFeed.length > 0 && (
+        <div className="pixel-panel-dark border-cyan-500/45 px-3 py-1.5 flex items-center gap-2.5">
+          <span className="font-pixel text-[9px] bg-cyan-400 text-slate-950 px-1.5 py-0.5 shrink-0">
+            LIVE
+          </span>
+          <div className="pixel-ticker-viewport flex-1 text-xs font-bold text-sky-100">
+            <div className="pixel-ticker-track">
+              {world.newsFeed.slice(0, 6).map((n) => (
+                <span key={`a-${n.id}`}>
+                  <span className="text-amber-300 mr-1.5">[S{n.season} W{n.week}]</span>
+                  {tr(language, n.textEn, n.textTh)}
+                </span>
+              ))}
+              {world.newsFeed.slice(0, 6).map((n) => (
+                <span key={`b-${n.id}`}>
+                  <span className="text-amber-300 mr-1.5">[S{n.season} W{n.week}]</span>
+                  {tr(language, n.textEn, n.textTh)}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Injury Alert Strip */}
       {player.injury && (
@@ -507,7 +558,7 @@ export function CareerHubPage({
                 ),
               );
             }}
-            className="pixel-btn bg-rose-700 text-white px-3 py-1.5 text-xs font-bold"
+            className="pixel-btn pixel-btn-crimson px-3 py-1.5 text-xs font-bold"
           >
             {tr(language, 'Risk Painkiller Shot (+Wear)', 'เสี่ยงฉีดยาแก้ปวดลงแข่ง')}
           </button>
@@ -529,16 +580,7 @@ export function CareerHubPage({
 
       {/* Navigation Tabs */}
       <nav className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-        {(
-          [
-            { id: 'overview', icon: 'kit' },
-            { id: 'training', icon: 'dumbbell' },
-            { id: 'world', icon: 'globe' },
-            { id: 'transfers', icon: 'contract' },
-            { id: 'life', icon: 'home' },
-            { id: 'legacy', icon: 'trophy' },
-          ] as const
-        ).map((item) => (
+        {TAB_CONFIG.map((item) => (
           <button
             key={item.id}
             type="button"
@@ -547,9 +589,7 @@ export function CareerHubPage({
               setTab(item.id);
             }}
             className={`pixel-btn py-2.5 px-2 text-xs font-bold flex items-center justify-center gap-1.5 ${
-              tab === item.id
-                ? 'bg-amber-500 text-slate-950'
-                : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+              tab === item.id ? item.activeClass : 'pixel-btn-slate'
             }`}
           >
             <PixelIcon id={item.icon} size={15} />
@@ -596,7 +636,7 @@ export function CareerHubPage({
                         pixelAudio.playSfx('whistle');
                         onPlayMatch(nextFixture);
                       }}
-                      className="pixel-btn bg-emerald-600 text-white px-4 py-2 text-xs font-bold"
+                      className="pixel-btn pixel-btn-emerald px-4 py-2 text-xs font-bold"
                     >
                       {tr(language, I18N.playMatch.en, I18N.playMatch.th)}
                     </button>
@@ -734,7 +774,7 @@ export function CareerHubPage({
       {/* TAB 2: TRAINING & HEALTH */}
       {tab === 'training' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <section className="lg:col-span-5 pixel-panel p-4 space-y-3">
+          <section className="lg:col-span-5 pixel-panel p-4 space-y-3 animate-stagger-in" style={{ '--stagger': 0 } as CSSProperties}>
             <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
               <PixelIcon id="dumbbell" size={16} />
               <span>{tr(language, 'Weekly Training Drills (-14 Energy)', 'ตารางซ้อมประจำสัปดาห์ (- 14 พลังงาน)')}</span>
@@ -745,10 +785,10 @@ export function CareerHubPage({
                   key={opt.id}
                   type="button"
                   onClick={(e) => handleTrain(opt.id, e)}
-                  className="pixel-btn bg-slate-800 hover:bg-slate-700 text-left p-3 flex items-center gap-2.5"
+                  className={`pixel-btn ${opt.btnClass} text-left p-3 flex items-center gap-2.5`}
                 >
                   <PixelIcon id={opt.icon} size={18} />
-                  <span className="text-xs font-bold text-white">
+                  <span className="text-xs font-bold">
                     {tr(language, opt.en, opt.th)}
                   </span>
                 </button>
@@ -780,7 +820,7 @@ export function CareerHubPage({
                           <p className="text-xs font-bold text-white truncate">
                             {tr(language, trait.nameEn, trait.nameTh)}
                           </p>
-                          <p className="text-[11px] text-slate-400">
+                          <p className="text-[11px] text-slate-300">
                             {tr(language, trait.descEn, trait.descTh)}
                           </p>
                         </div>
@@ -790,7 +830,7 @@ export function CareerHubPage({
                           type="button"
                           onClick={() => handleToggleTrait(trait.id)}
                           className={`pixel-btn px-2.5 py-1 text-[11px] font-bold shrink-0 ${
-                            equipped ? 'bg-emerald-600 text-white' : 'bg-slate-700 text-slate-200'
+                            equipped ? 'pixel-btn-emerald' : 'pixel-btn-slate'
                           }`}
                         >
                           {equipped
@@ -805,28 +845,38 @@ export function CareerHubPage({
             </div>
           </section>
 
-          <section className="lg:col-span-7 pixel-panel p-4 space-y-3">
+          <section className="lg:col-span-7 pixel-panel p-4 space-y-3 animate-stagger-in" style={{ '--stagger': 1 } as CSSProperties}>
             <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
               <PixelIcon id="chart" size={16} />
               <span>{tr(language, '22 Granular Player Attributes', 'ค่าพลังละเอียด 22 ด้าน')}</span>
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {(Object.keys(player.attributes) as (keyof Attributes)[]).map((statKey) => {
+              {(Object.keys(player.attributes) as (keyof Attributes)[]).map((statKey, sIdx) => {
                 const val = player.attributes[statKey];
+                const barColor = val >= 80 ? 'emerald' : val >= 65 ? 'amber' : 'sky';
                 return (
-                  <div key={statKey} className="pixel-panel-dark p-2.5 flex items-center justify-between">
-                    <span className="text-xs text-slate-300 capitalize">{statKey}</span>
-                    <span
-                      className={`font-pixel text-xs tabular-nums ${
-                        val >= 80
-                          ? 'text-emerald-400'
-                          : val >= 65
-                            ? 'text-amber-300'
-                            : 'text-slate-200'
-                      }`}
-                    >
-                      {val}
-                    </span>
+                  <div
+                    key={statKey}
+                    style={{ '--stagger': Math.min(8, Math.floor(sIdx / 3)) } as CSSProperties}
+                    className="pixel-panel-dark animate-stagger-in p-2.5 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-xs text-slate-200 font-bold capitalize truncate">
+                        {statKey}
+                      </span>
+                      <span
+                        className={`font-pixel text-xs tabular-nums ${
+                          val >= 80
+                            ? 'text-emerald-300'
+                            : val >= 65
+                              ? 'text-amber-300'
+                              : 'text-sky-300'
+                        }`}
+                      >
+                        <AnimatedNumber value={val} />
+                      </span>
+                    </div>
+                    <PixelStatBar value={val} color={barColor} heightClass="h-1.5" />
                   </div>
                 );
               })}
@@ -895,14 +945,29 @@ export function CareerHubPage({
                 {activeLeague.standings.map((row, idx) => {
                   const rowClub = world.clubs[row.clubId]!;
                   const isMine = row.clubId === club.id;
+                  const totalRows = activeLeague.standings.length;
+                  const rankBadge =
+                    idx === 0
+                      ? 'bg-amber-400 text-slate-950'
+                      : idx <= 2
+                        ? 'bg-emerald-500 text-slate-950'
+                        : idx >= totalRows - 2
+                          ? 'bg-rose-600 text-white'
+                          : 'bg-slate-800 text-slate-200';
                   return (
                     <tr
                       key={row.clubId}
-                      className={`border-b border-slate-800 ${
-                        isMine ? 'bg-emerald-950/60 text-amber-300 font-bold' : 'text-slate-200'
+                      className={`border-b border-slate-800/80 ${
+                        isMine
+                          ? 'bg-emerald-900/55 text-amber-300 font-bold'
+                          : 'text-slate-200 hover:bg-slate-800/40'
                       }`}
                     >
-                      <td className="py-2 px-2 tabular-nums">{idx + 1}</td>
+                      <td className="py-2 px-2 tabular-nums">
+                        <span className={`inline-block min-w-[24px] text-center px-1 py-0.5 text-[11px] font-bold ${rankBadge}`}>
+                          {idx + 1}
+                        </span>
+                      </td>
                       <td className="py-2 px-2">{rowClub.name}</td>
                       <td className="py-2 px-2 text-center tabular-nums">{row.played}</td>
                       <td className="py-2 px-2 text-center tabular-nums">{row.won}</td>
@@ -973,7 +1038,7 @@ export function CareerHubPage({
                         onUpdateState({ ...player, agentId: ag.id }, world);
                       }}
                       className={`pixel-btn px-2.5 py-1 text-[11px] font-bold shrink-0 ${
-                        isMine ? 'bg-emerald-700 text-white' : 'bg-sky-700 text-white'
+                        isMine ? 'pixel-btn-emerald' : 'pixel-btn-sapphire'
                       }`}
                     >
                       {isMine
@@ -996,7 +1061,7 @@ export function CareerHubPage({
               <button
                 type="button"
                 onClick={handleRequestTransfers}
-                className="pixel-btn bg-sky-600 text-white px-3 py-1.5 text-xs font-bold"
+                className="pixel-btn pixel-btn-sapphire px-3 py-1.5 text-xs font-bold"
               >
                 {tr(language, 'Scout Offers', 'ให้เอเย่นต์หาข้อเสนอ')}
               </button>
@@ -1041,7 +1106,7 @@ export function CareerHubPage({
                       <button
                         type="button"
                         onClick={(e) => handleAcceptOffer(offer, e)}
-                        className="pixel-btn bg-emerald-600 text-white px-3.5 py-2 text-xs font-bold"
+                        className="pixel-btn pixel-btn-emerald px-3.5 py-2 text-xs font-bold"
                       >
                         {tr(language, 'Sign Contract', 'เซ็นสัญญา')}
                       </button>
@@ -1081,7 +1146,7 @@ export function CareerHubPage({
               type="button"
               onClick={handleSendFamilySupport}
               disabled={player.money < 1000}
-              className="w-full pixel-btn bg-emerald-700 text-white py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-2"
+              className="w-full pixel-btn pixel-btn-emerald py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-2"
             >
               <PixelIcon id="home" size={15} />
               <span>
@@ -1096,7 +1161,7 @@ export function CareerHubPage({
                 const idx = (world.week + player.careerAppearances) % LIFE_EVENTS.length;
                 setActiveEvent(LIFE_EVENTS[idx]!);
               }}
-              className="w-full pixel-btn bg-amber-600 text-slate-950 py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-2"
+              className="w-full pixel-btn pixel-btn-gold py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-2"
             >
               <PixelIcon id="mic" size={15} />
               <span>{tr(language, 'Handle Off-Pitch Event', 'จัดการเหตุการณ์นอกสนาม')}</span>
@@ -1139,7 +1204,7 @@ export function CareerHubPage({
                         disabled={owned || player.money < asset.cost}
                         onClick={(e) => handleBuyAsset(asset.id, e)}
                         className={`pixel-btn px-3 py-1 text-xs font-bold ${
-                          owned ? 'bg-emerald-700 text-white' : 'bg-sky-700 text-white'
+                          owned ? 'pixel-btn-emerald' : 'pixel-btn-sapphire'
                         }`}
                       >
                         {owned
@@ -1305,13 +1370,13 @@ export function CareerHubPage({
                         'gold',
                       );
                     } else {
-                      emitSparks(rect.left + rect.width / 2, rect.top, 'emerald', 10);
+                      emitSparks(rect.left + rect.width / 2, rect.top, 'emerald', 6);
                     }
                     setFeedbackBanner(tr(language, choice.resultEn, choice.resultTh));
                     onUpdateState(updated, world);
                     setActiveEvent(null);
                   }}
-                  className="w-full pixel-btn bg-slate-800 hover:bg-slate-700 text-left p-3 text-xs sm:text-sm font-bold text-white"
+                  className="w-full pixel-btn pixel-btn-slate text-left p-3 text-xs sm:text-sm font-bold"
                 >
                   {tr(language, choice.labelEn, choice.labelTh)}
                 </button>
