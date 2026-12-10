@@ -113,6 +113,7 @@ import type {
 import { AnimatedNumber, PixelStatBar, usePixelFx } from '../PixelFx';
 import { PixelIcon } from '../PixelIcon';
 import { PixelClubCrest, PixelNationCrest, PixelPortrait } from '../PixelPortrait';
+import { MatchVsBanner, TeamBanner } from '../TeamBanner';
 import { TrophyCabinetPanel } from '../TrophyCabinetPanel';
 
 type CareerTab = 'overview' | 'training' | 'world' | 'transfers' | 'life' | 'legacy';
@@ -823,27 +824,24 @@ export function CareerHubPage({
                 <PixelIcon id="ball" size={16} />
                 <span>{tr(language, 'Next Fixture & Dressing Room Talk', 'แมตช์ถัดไปและคำพูดปลุกใจก่อนเกม')}</span>
               </h2>
-              <div className="pixel-panel-dark p-3 space-y-2">
-                <p className="text-[11px] font-bold text-sky-300">
-                  {tr(language, nextMgrFixture.competitionNameEn, nextMgrFixture.competitionNameTh)} ·{' '}
-                  {tr(language, `Week ${nextMgrFixture.week}`, enforceThaiBilateralSpacing(`สัปดาห์ ${nextMgrFixture.week}`))}
-                </p>
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <PixelClubCrest club={homeOpp} size={24} />
-                    <span className="text-xs sm:text-sm font-bold text-white truncate">
-                      {getClubDisplayName(homeOpp, language)}
-                    </span>
-                  </div>
-                  <span className="font-pixel text-[10px] text-amber-300">VS</span>
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-xs sm:text-sm font-bold text-white truncate">
-                      {getClubDisplayName(awayOpp, language)}
-                    </span>
-                    <PixelClubCrest club={awayOpp} size={24} />
-                  </div>
-                </div>
-              </div>
+              <MatchVsBanner
+                homeClub={homeOpp}
+                awayClub={awayOpp}
+                language={language}
+                competitionTitle={tr(
+                  language,
+                  nextMgrFixture.competitionNameEn,
+                  nextMgrFixture.competitionNameTh,
+                )}
+                weekLabel={tr(
+                  language,
+                  `Week ${nextMgrFixture.week}`,
+                  enforceThaiBilateralSpacing(`สัปดาห์ ${nextMgrFixture.week}`),
+                )}
+                isDerby={nextMgrFixture.isDerby}
+                isNationalTeam={nextMgrFixture.isNationalTeam}
+                compact
+              />
 
               <div className="space-y-2">
                 <p className="text-xs font-bold text-emerald-300">
@@ -2670,11 +2668,13 @@ export function CareerHubPage({
                 <PixelIcon id="contract" size={16} />
                 <span>{tr(language, 'Current Contract & Agent', 'สัญญาปัจจุบันและเอเย่นต์')}</span>
               </h2>
+              <TeamBanner
+                club={club}
+                language={language}
+                compact
+                badgeLabel={tr(language, 'CURRENT CLUB', 'สโมสรปัจจุบัน')}
+              />
               <div className="pixel-panel-dark p-3 space-y-1.5 text-xs">
-                <div className="flex items-center gap-2">
-                  <PixelClubCrest club={club} size={20} />
-                  <p className="text-white font-bold">{getClubDisplayName(club, language)}</p>
-                </div>
                 <p className="text-emerald-300 tabular-nums">
                   {tr(language, 'Weekly Wage', 'ค่าเหนื่อยรายสัปดาห์')}: ${player.contract.weeklyWage.toLocaleString()}
                 </p>
@@ -2835,8 +2835,14 @@ export function CareerHubPage({
                     return (
                       <div
                         key={entry.clubId}
-                        className="pixel-panel-dark p-2.5 space-y-1.5 text-xs"
+                        className="pixel-panel-dark p-2.5 space-y-1.5 text-xs relative overflow-hidden"
                       >
+                        <div
+                          className="h-1 -mx-2.5 -mt-2.5 mb-1.5"
+                          style={{
+                            background: `linear-gradient(90deg, ${scoutClub.primaryColor}, ${scoutClub.accentColor})`,
+                          }}
+                        />
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2 min-w-0">
                             <PixelClubCrest club={scoutClub} size={20} className="shrink-0" />

@@ -16,6 +16,7 @@ import type {
 import { AnimatedNumber, usePixelFx } from '../PixelFx';
 import { PixelIcon } from '../PixelIcon';
 import { PixelClubCrest, PixelPortrait } from '../PixelPortrait';
+import { TeamBanner } from '../TeamBanner';
 import { TrophyCabinetPanel } from '../TrophyCabinetPanel';
 
 type EndingPageProps = {
@@ -160,9 +161,13 @@ export function EndingPage({
             size={116}
           />
           {club && (
-            <div className="pixel-panel-dark px-3 py-1 inline-flex items-center gap-2 text-xs font-bold text-emerald-300">
-              <PixelClubCrest club={club} size={18} />
-              <span>{getClubDisplayName(club, language)}</span>
+            <div className="w-full max-w-md text-left">
+              <TeamBanner
+                club={club}
+                language={language}
+                compact
+                badgeLabel={tr(language, 'FINAL CLUB', 'สโมสรสุดท้าย')}
+              />
             </div>
           )}
         </div>
@@ -281,22 +286,13 @@ export function EndingPage({
 
           {selectedPath === 'custom_club' && (
             <div className="pixel-panel-dark p-3.5 space-y-3 border border-emerald-400/50">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <PixelClubCrest club={previewClub} size={42} />
-                  <div>
-                    <p className="text-xs font-bold text-amber-300">
-                      {tr(language, previewClub.name, previewClub.nameTh ?? previewClub.name)} ({previewClub.shortCode})
-                    </p>
-                    <p className="text-[11px] text-slate-300">
-                      {tr(language, customDraft.stadiumNameEn, customDraft.stadiumNameTh)}
-                    </p>
-                  </div>
-                </div>
-                <span className="text-[11px] font-bold text-emerald-300">
-                  {tr(language, 'Owner-Manager Live Crest Preview', 'ตัวอย่างโลโก้สโมสรของคุณ')}
-                </span>
-              </div>
+              <TeamBanner
+                club={previewClub}
+                language={language}
+                compact
+                badgeLabel={tr(language, 'LIVE BANNER PREVIEW', 'ตัวอย่างปกสโมสรสด')}
+                subtitle={`${tr(language, customDraft.stadiumNameEn, customDraft.stadiumNameTh)} (${previewClub.stadiumCapacity.toLocaleString()})`}
+              />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                 <label className="space-y-1">

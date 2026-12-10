@@ -2328,6 +2328,130 @@ function testManagerCareerAndTrophyCompendium(): void {
   assert.equal(upgradedSigs.size, 3, 'Legacy generic Tier 0 save slots must upgrade to distinct club crests');
 }
 
+function testCrestsBannersAndAllPositionDecisions() {
+  // 1. 48x48 Pixel Club Crest Renderer & TeamBanner / MatchVsBanner checks
+  const crestSrc = fs.readFileSync('src/ui/clubCrestRenderer.tsx', 'utf8');
+  assert.ok(crestSrc.includes('viewBox="0 0 48 48"'), 'ClubCrestRenderer must render at crisp 48x48 pixel art');
+  assert.ok(crestSrc.includes('shapeRendering="crispEdges"'), 'ClubCrestRenderer must use crispEdges');
+
+  const bannerSrc = fs.readFileSync('src/ui/TeamBanner.tsx', 'utf8');
+  assert.ok(bannerSrc.includes('export function TeamBanner'), 'TeamBanner component must exist');
+  assert.ok(bannerSrc.includes('export function MatchVsBanner'), 'MatchVsBanner component must exist');
+  assert.ok(bannerSrc.includes('shapeRendering="crispEdges"'), 'TeamBanner must use crispEdges');
+
+  const hubSrc = fs.readFileSync('src/ui/pages/CareerHubPage.tsx', 'utf8');
+  const matchSrc = fs.readFileSync('src/ui/pages/MatchPage.tsx', 'utf8');
+  const endingSrc = fs.readFileSync('src/ui/pages/EndingPage.tsx', 'utf8');
+  assert.ok(hubSrc.includes('MatchVsBanner') && hubSrc.includes('TeamBanner'), 'CareerHubPage must integrate TeamBanner & MatchVsBanner');
+  assert.ok(matchSrc.includes('MatchVsBanner') && matchSrc.includes('GK DECISION') && matchSrc.includes('DEFENSIVE DUEL'), 'MatchPage must integrate MatchVsBanner & GK/DEF highlight badges');
+  assert.ok(endingSrc.includes('TeamBanner'), 'EndingPage must integrate TeamBanner');
+
+  // 2. All-Position In-Match Decisions (GK, CB, LB, RB, CDM, CM, CAM, LW, RW, ST)
+  const seed = 'ALL_POS_DECISIONS_SEED';
+  const gender: Gender = 'male';
+  const birth = generateBirthDestiny(seed, gender);
+  const world = generateWorldUniverse(seed, gender, birth);
+  const roles: PlayerRole[] = ['GK', 'CB', 'LB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
+  const allClubs = Object.values(world.clubs);
+  const homeClub = allClubs[0]!;
+  const awayClub = allClubs[1]!;
+
+  const gkSeen = new Set<string>();
+  const cbSeen = new Set<string>();
+  const fbSeen = new Set<string>();
+
+  for (const role of roles) {
+    const basePlayer = createInitialPlayerState({
+      name: `Test ${role}`,
+      gender,
+      primaryRole: role,
+      birth,
+      appearance: rollRandomAppearance(gender, birth.nationId, `${seed}_${role}`),
+      world,
+      seed: `${seed}_${role}`,
+    });
+
+    for (let k = 0; k < 28; k++) {
+      const fix: Fixture = {
+        id: `fix_${role}_${k}`,
+        week: 5 + k,
+        competitionType: 'league',
+        competitionId: world.leagues[0]!.id,
+        competitionNameEn: 'National League',
+        competitionNameTh: 'ลีกแห่งชาติ',
+        homeClubId: homeClub.id,
+        awayClubId: awayClub.id,
+        played: false,
+      };
+      const sess0 = createMatchSession({
+        fixture: fix,
+        homeClub,
+        awayClub,
+        player: { ...basePlayer, contract: { ...basePlayer.contract, clubId: homeClub.id } },
+        seed: `${seed}::${role}::${k}`,
+      });
+      sess0.phase = 'playing';
+      sess0.highlightsRemaining = [22 + (k % 55)];
+      let cur = sess0;
+      for (let m = 0; m < 82; m++) {
+        cur = stepMatchMinute(cur, basePlayer);
+        if (cur.phase === 'highlight' && cur.activeHighlight) break;
+      }
+      if (cur.phase === 'highlight' && cur.activeHighlight) {
+        const hl = cur.activeHighlight;
+        assert.equal(hl.options.length, 4, `${role} highlight must have 4 options`);
+        if (role === 'GK') {
+          gkSeen.add(hl.scenario);
+          assert.notEqual(hl.scenario, 'one_on_one', 'GK must never receive striker one_on_one');
+          assert.notEqual(hl.scenario, 'penalty_kick', 'GK must never receive attacker penalty_kick');
+        } else if (role === 'CB') {
+          cbSeen.add(hl.scenario);
+          assert.notEqual(hl.scenario, 'one_on_one', 'CB must never receive striker one_on_one');
+          assert.notEqual(hl.scenario, 'penalty_kick', 'CB must never receive penalty_kick');
+        } else if (role === 'LB' || role === 'RB') {
+          fbSeen.add(hl.scenario);
+          assert.notEqual(hl.scenario, 'penalty_kick', 'Fullbacks must not default to penalty_kick');
+        }
+
+        // Every option resolves cleanly without NaN/Infinity & honors Thai bilateral spacing
+        const collisionRegex = /([\u0E00-\u0E7F][A-Za-z0-9])|([A-Za-z0-9][\u0E00-\u0E7F])/;
+        assert.ok(!collisionRegex.test(hl.titleTh), `Thai spacing failed on highlight title: ${hl.titleTh}`);
+        assert.ok(!collisionRegex.test(hl.promptTh), `Thai spacing failed on highlight prompt: ${hl.promptTh}`);
+
+        const hlUser = cur.entities.find((e) => e.isUser);
+        for (const opt of hl.options) {
+          assert.ok(!collisionRegex.test(opt.labelTh), `Thai spacing failed on option label: ${opt.labelTh}`);
+          assert.ok(!collisionRegex.test(opt.descTh), `Thai spacing failed on option desc: ${opt.descTh}`);
+          const res = resolveHighlightChoice(cur, opt.action, `${seed}::res::${role}::${k}`, 0.5);
+          assert.ok(Number.isFinite(res.nextSession.playerRating), 'playerRating must remain finite');
+          assert.ok(Number.isFinite(res.nextSession.ballPhysics.x), 'ballPhysics.x must remain finite');
+          assert.ok(Number.isFinite(res.nextSession.ballPhysics.y), 'ballPhysics.y must remain finite');
+          if (hlUser && hlUser.role !== 'GK' && res.nextSession.lastAnimation && res.outcome !== 'miss') {
+            assert.ok(
+              Math.abs(res.nextSession.lastAnimation.startX - hlUser.x) < 0.01 &&
+                Math.abs(res.nextSession.lastAnimation.startY - hlUser.y) < 0.01,
+              `Outfield action ${opt.action} start coordinates must originate from active user player`,
+            );
+          }
+        }
+      }
+    }
+  }
+
+  assert.ok(
+    gkSeen.has('gk_sweeper_rush') && gkSeen.has('gk_distribution_launch') && gkSeen.has('gk_corner_command'),
+    `Expected GK to experience all new GK scenarios across trials, saw: ${[...gkSeen].join(', ')}`,
+  );
+  assert.ok(
+    cbSeen.has('def_recovery_channel') && cbSeen.has('def_tactical_duel') && cbSeen.has('def_build_up_press') && cbSeen.has('def_set_piece_marking'),
+    `Expected CB to experience all new DEF scenarios across trials, saw: ${[...cbSeen].join(', ')}`,
+  );
+  assert.ok(
+    fbSeen.has('def_recovery_channel') && fbSeen.has('def_tactical_duel') && fbSeen.has('def_build_up_press'),
+    `Expected Fullbacks to experience defensive recovery/duel/build-up scenarios, saw: ${[...fbSeen].join(', ')}`,
+  );
+}
+
 testZeroUnicodeEmojis();
 testThaiBilateralSpacing();
 testEtheriaCatalogAndContent();
@@ -2341,5 +2465,6 @@ testAaaSystemsIntegration();
 testMassiveStudioAudioAndBirthTalents();
 testEpicExpansionSystems();
 testManagerCareerAndTrophyCompendium();
-console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, Global Trophy Compendium + 16-bit Pixel Trophies, Deep Manager Career + Live 2D Touchline Coaching, and World AI verified.');
+testCrestsBannersAndAllPositionDecisions();
+console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, 48x48 Pixel Club Crests & Team Banners, All-Position GK/DEF Match Decisions, Trophy Compendium, Manager Career, and World AI verified.');
 

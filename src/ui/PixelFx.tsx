@@ -356,13 +356,13 @@ export function PixelFxProvider({
 }
 
 const STARS = [
-  { left: '7%', top: '8%', delay: '0s' },
-  { left: '16%', top: '14%', delay: '1.1s' },
-  { left: '28%', top: '6%', delay: '2.2s' },
-  { left: '44%', top: '11%', delay: '0.6s' },
-  { left: '62%', top: '7%', delay: '1.7s' },
-  { left: '76%', top: '13%', delay: '2.5s' },
-  { left: '89%', top: '9%', delay: '0.9s' },
+  { left: '7%', top: '8%', delay: '0s', cross: true },
+  { left: '16%', top: '14%', delay: '1.1s', cross: false },
+  { left: '28%', top: '6%', delay: '2.2s', cross: true },
+  { left: '44%', top: '11%', delay: '0.6s', cross: false },
+  { left: '62%', top: '7%', delay: '1.7s', cross: true },
+  { left: '76%', top: '13%', delay: '2.5s', cross: false },
+  { left: '89%', top: '9%', delay: '0.9s', cross: true },
 ];
 
 const MOTES = [
@@ -379,20 +379,38 @@ export function StadiumAtmosphere({ reducedMotion }: { reducedMotion: boolean })
       className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
       aria-hidden="true"
     >
-      {/* Night-Sky Twinkling Pixel Stars */}
-      {STARS.map((star, idx) => (
-        <span
-          key={idx}
-          className={`absolute w-1 h-1 ${
-            idx % 2 === 0 ? 'bg-amber-200/85' : 'bg-sky-200/85'
-          } ${reducedMotion ? '' : 'animate-star-twinkle'}`}
-          style={{
-            left: star.left,
-            top: star.top,
-            animationDelay: star.delay,
-          }}
-        />
-      ))}
+      {/* Night-Sky Crisp Pixel Cross & Spark Stars */}
+      {STARS.map((star, idx) =>
+        star.cross ? (
+          <svg
+            key={idx}
+            viewBox="0 0 6 6"
+            shapeRendering="crispEdges"
+            className={`absolute w-2 h-2 pixelated ${reducedMotion ? '' : 'animate-star-twinkle'}`}
+            style={{
+              left: star.left,
+              top: star.top,
+              animationDelay: star.delay,
+            }}
+          >
+            <rect x={2} y={0} width={2} height={6} fill={idx % 2 === 0 ? '#fde68a' : '#bae6fd'} opacity={0.75} />
+            <rect x={0} y={2} width={6} height={2} fill={idx % 2 === 0 ? '#fde68a' : '#bae6fd'} opacity={0.75} />
+            <rect x={2} y={2} width={2} height={2} fill="#ffffff" />
+          </svg>
+        ) : (
+          <span
+            key={idx}
+            className={`absolute w-1 h-1 ${
+              idx % 2 === 0 ? 'bg-amber-200/80' : 'bg-sky-200/80'
+            } ${reducedMotion ? '' : 'animate-star-twinkle'}`}
+            style={{
+              left: star.left,
+              top: star.top,
+              animationDelay: star.delay,
+            }}
+          />
+        ),
+      )}
 
       {/* Luminous Electric Stadium Spotlight Beams */}
       <div
@@ -407,12 +425,12 @@ export function StadiumAtmosphere({ reducedMotion }: { reducedMotion: boolean })
         style={{ animationDelay: '-4.2s' }}
       />
 
-      {/* Rising Golden & Cyan Dust Motes */}
+      {/* Rising Golden & Cyan Pixel Dust Motes */}
       {!reducedMotion &&
         MOTES.map((mote, idx) => (
           <span
             key={idx}
-            className={`absolute w-1.5 h-1.5 animate-mote-rise ${
+            className={`absolute w-1.5 h-1.5 shadow-[0_0_0_1px_rgba(5,9,17,0.4)] animate-mote-rise ${
               idx % 2 === 0 ? 'bg-amber-300/70' : 'bg-sky-300/65'
             }`}
             style={{
@@ -423,8 +441,41 @@ export function StadiumAtmosphere({ reducedMotion }: { reducedMotion: boolean })
           />
         ))}
 
+      {/* Subtle 16-Bit Pixel Stadium Horizon Silhouette & Floodlight Gantries */}
+      <svg
+        viewBox="0 0 320 48"
+        preserveAspectRatio="none"
+        shapeRendering="crispEdges"
+        className="absolute bottom-0 inset-x-0 w-full h-24 opacity-60 pixelated"
+      >
+        {/* Left & Right Floodlight Pylons */}
+        <rect x={16} y={2} width={3} height={32} fill="#0f172a" />
+        <rect x={12} y={0} width={11} height={5} fill="#1e293b" />
+        <rect x={13} y={1} width={2} height={1} fill="#bae6fd" />
+        <rect x={17} y={1} width={2} height={1} fill="#ffffff" />
+        <rect x={20} y={1} width={2} height={1} fill="#bae6fd" />
+        <rect x={13} y={3} width={2} height={1} fill="#7dd3fc" />
+        <rect x={20} y={3} width={2} height={1} fill="#7dd3fc" />
+
+        <rect x={301} y={2} width={3} height={32} fill="#0f172a" />
+        <rect x={297} y={0} width={11} height={5} fill="#1e293b" />
+        <rect x={298} y={1} width={2} height={1} fill="#fef08a" />
+        <rect x={302} y={1} width={2} height={1} fill="#ffffff" />
+        <rect x={305} y={1} width={2} height={1} fill="#fef08a" />
+        <rect x={298} y={3} width={2} height={1} fill="#fde047" />
+        <rect x={305} y={3} width={2} height={1} fill="#fde047" />
+
+        {/* Stepped Stadium Roofline & Bowl */}
+        <rect x={28} y={16} width={264} height={4} fill="#0b1529" />
+        <rect x={24} y={20} width={272} height={8} fill="#091121" />
+        <rect x={0} y={28} width={320} height={8} fill="#062118" />
+        <rect x={0} y={36} width={320} height={12} fill="#073123" />
+        <rect x={0} y={35} width={320} height={1} fill="#10b981" opacity={0.25} />
+        <rect x={28} y={16} width={264} height={1} fill="#38bdf8" opacity={0.2} />
+      </svg>
+
       {/* Vibrant Emerald Turf Horizon Glow */}
-      <div className="absolute bottom-0 inset-x-0 h-24 bg-gradient-to-t from-emerald-900/45 via-emerald-950/20 to-transparent border-t border-emerald-400/15" />
+      <div className="absolute bottom-0 inset-x-0 h-20 bg-gradient-to-t from-emerald-950/55 via-emerald-950/15 to-transparent" />
     </div>
   );
 }
@@ -506,15 +557,20 @@ export function PixelStatBar({
 
   return (
     <div
-      className={`w-full ${heightClass} bg-slate-950 border-2 border-slate-600 relative overflow-hidden`}
+      className={`w-full ${heightClass} bg-slate-950 border-2 border-slate-600 shadow-[inset_0_1px_0_rgba(0,0,0,0.65)] relative overflow-hidden`}
     >
       <div
         className={`h-full ${fillClass} transition-[width] duration-300 ease-out relative`}
         style={{ width: `${pct}%` }}
       >
         <span className="absolute inset-x-0 top-0 h-0.5 bg-white/45 animate-bar-pulse" />
-        <span className="absolute right-0 top-0 bottom-0 w-0.5 bg-white/80" />
+        <span className="absolute inset-x-0 bottom-0 h-0.5 bg-black/25" />
+        <span className="absolute right-0 top-0 bottom-0 w-0.5 bg-white/85" />
       </div>
+      {/* Crisp 16-bit Pixel Quarter Ticks */}
+      <span className="pointer-events-none absolute inset-y-0 left-1/4 w-px bg-slate-950/45" />
+      <span className="pointer-events-none absolute inset-y-0 left-2/4 w-px bg-slate-950/45" />
+      <span className="pointer-events-none absolute inset-y-0 left-3/4 w-px bg-slate-950/45" />
     </div>
   );
 }

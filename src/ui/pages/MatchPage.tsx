@@ -47,6 +47,7 @@ import { AnimatedNumber, PixelStatBar, usePixelFx } from '../PixelFx';
 import { PixelIcon } from '../PixelIcon';
 import { PixelClubCrest } from '../PixelPortrait';
 import { PitchCanvas } from '../PitchCanvas';
+import { MatchVsBanner } from '../TeamBanner';
 
 type MatchPageProps = {
   language: Language;
@@ -917,6 +918,19 @@ export function MatchPage({
           {/* Pre-Match Opposition Scouting Report & Gameplan (Solo Player Mode) */}
           {!session.isManagerMatch && session.phase === 'pre_match' && session.scoutingReport && (
             <div className="pixel-panel-gold p-3.5 space-y-3">
+              <MatchVsBanner
+                homeClub={session.homeClub}
+                awayClub={session.awayClub}
+                language={language}
+                competitionTitle={tr(
+                  language,
+                  session.fixture.competitionNameEn,
+                  session.fixture.competitionNameTh,
+                )}
+                isDerby={session.fixture.isDerby}
+                isNationalTeam={session.fixture.isNationalTeam}
+                compact
+              />
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-400/35 pb-2">
                 <h3 className="text-xs sm:text-sm font-bold text-amber-200 flex items-center gap-1.5">
                   <PixelIcon id="eye" size={16} />
@@ -1006,6 +1020,21 @@ export function MatchPage({
           {/* Halftime Dressing Room Tactical Adjustments (Solo Player Mode) */}
           {!session.isManagerMatch && session.phase === 'halftime' && (
             <div className="pixel-panel-emerald p-3.5 space-y-3">
+              <MatchVsBanner
+                homeClub={session.homeClub}
+                awayClub={session.awayClub}
+                language={language}
+                competitionTitle={tr(
+                  language,
+                  session.fixture.competitionNameEn,
+                  session.fixture.competitionNameTh,
+                )}
+                isDerby={session.fixture.isDerby}
+                isNationalTeam={session.fixture.isNationalTeam}
+                homeGoals={session.homeGoals}
+                awayGoals={session.awayGoals}
+                compact
+              />
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-400/35 pb-2">
                 <h3 className="text-xs sm:text-sm font-bold text-emerald-200 flex items-center gap-1.5">
                   <PixelIcon id="tactics" size={16} />
@@ -1104,18 +1133,55 @@ export function MatchPage({
             </div>
 
             <div className="grid grid-cols-3 gap-2 text-center pt-1">
-              <div className="pixel-panel-dark p-2">
-                <p className="text-[11px] text-slate-300">{tr(language, 'Goals', 'ประตู')}</p>
-                <p className="font-bold text-emerald-300 tabular-nums">
-                  <AnimatedNumber value={session.playerGoals} />
-                </p>
-              </div>
-              <div className="pixel-panel-dark p-2">
-                <p className="text-[11px] text-slate-300">{tr(language, 'Assists', 'แอสซิสต์')}</p>
-                <p className="font-bold text-amber-300 tabular-nums">
-                  <AnimatedNumber value={session.playerAssists} />
-                </p>
-              </div>
+              {player.primaryRole === 'GK' ? (
+                <>
+                  <div className="pixel-panel-dark p-2">
+                    <p className="text-[11px] text-slate-300">{tr(language, 'Saves', 'เซฟ')}</p>
+                    <p className="font-bold text-cyan-300 tabular-nums">
+                      <AnimatedNumber value={session.playerSaves} />
+                    </p>
+                  </div>
+                  <div className="pixel-panel-dark p-2">
+                    <p className="text-[11px] text-slate-300">{tr(language, 'Key Pass', 'เปิดเกม')}</p>
+                    <p className="font-bold text-amber-300 tabular-nums">
+                      <AnimatedNumber value={session.playerKeyPasses} />
+                    </p>
+                  </div>
+                </>
+              ) : player.primaryRole === 'CB' ||
+                player.primaryRole === 'LB' ||
+                player.primaryRole === 'RB' ||
+                player.primaryRole === 'CDM' ? (
+                <>
+                  <div className="pixel-panel-dark p-2">
+                    <p className="text-[11px] text-slate-300">{tr(language, 'Tackles', 'สกัดบอล')}</p>
+                    <p className="font-bold text-emerald-300 tabular-nums">
+                      <AnimatedNumber value={session.playerTacklesWon} />
+                    </p>
+                  </div>
+                  <div className="pixel-panel-dark p-2">
+                    <p className="text-[11px] text-slate-300">{tr(language, 'Key Pass', 'จ่ายสำคัญ')}</p>
+                    <p className="font-bold text-amber-300 tabular-nums">
+                      <AnimatedNumber value={session.playerKeyPasses} />
+                    </p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="pixel-panel-dark p-2">
+                    <p className="text-[11px] text-slate-300">{tr(language, 'Goals', 'ประตู')}</p>
+                    <p className="font-bold text-emerald-300 tabular-nums">
+                      <AnimatedNumber value={session.playerGoals} />
+                    </p>
+                  </div>
+                  <div className="pixel-panel-dark p-2">
+                    <p className="text-[11px] text-slate-300">{tr(language, 'Assists', 'แอสซิสต์')}</p>
+                    <p className="font-bold text-amber-300 tabular-nums">
+                      <AnimatedNumber value={session.playerAssists} />
+                    </p>
+                  </div>
+                </>
+              )}
               <div className="pixel-panel-dark p-2">
                 <p className="text-[11px] text-slate-300">{tr(language, 'Poss.', 'ครองบอล')}</p>
                 <p className="font-bold text-sky-300 tabular-nums">
@@ -1184,6 +1250,31 @@ export function MatchPage({
               ).includes(session.activeHighlight.scenario as never) ? (
                 <span className="bg-fuchsia-900 border border-fuchsia-400/60 px-1.5 py-0.5 text-[10px] font-bold text-fuchsia-100 whitespace-nowrap">
                   {tr(language, 'PSYCHOLOGY / DRAMA', 'จิตวิทยาและดราม่า')}
+                </span>
+              ) : (
+                  [
+                    'gk_one_on_one',
+                    'gk_penalty_faceoff',
+                    'gk_sweeper_rush',
+                    'gk_distribution_launch',
+                    'gk_corner_command',
+                  ] as const
+                ).includes(session.activeHighlight.scenario as never) ? (
+                <span className="bg-cyan-900 border border-cyan-400/70 px-1.5 py-0.5 text-[10px] font-bold text-cyan-100 whitespace-nowrap">
+                  {tr(language, 'GK DECISION', 'จังหวะผู้รักษาประตู')}
+                </span>
+              ) : (
+                  [
+                    'def_recovery_channel',
+                    'def_tactical_duel',
+                    'def_build_up_press',
+                    'def_set_piece_marking',
+                    'last_man_defense',
+                    'aerial_corner',
+                  ] as const
+                ).includes(session.activeHighlight.scenario as never) ? (
+                <span className="bg-emerald-900 border border-emerald-400/70 px-1.5 py-0.5 text-[10px] font-bold text-emerald-100 whitespace-nowrap">
+                  {tr(language, 'DEFENSIVE DUEL', 'ดวลเกมรับสำคัญ')}
                 </span>
               ) : (
                 <span className="pixel-panel-dark px-1.5 py-0.5 text-[10px] font-bold text-sky-300 whitespace-nowrap hidden sm:inline-block">

@@ -28,6 +28,24 @@ function r(x: number, y: number, w: number, h: number, fill: string, key: string
   return <rect key={key} x={x} y={y} width={w} height={h} fill={fill} />;
 }
 
+function PixelTelstarBall({ x, y, prefix }: { x: number; y: number; prefix: string }) {
+  return (
+    <g>
+      {r(x + 1, y, 5, 1, OUTLINE, `${prefix}_t`)}
+      {r(x + 1, y + 6, 5, 1, OUTLINE, `${prefix}_b`)}
+      {r(x, y + 1, 1, 5, OUTLINE, `${prefix}_l`)}
+      {r(x + 6, y + 1, 1, 5, OUTLINE, `${prefix}_r`)}
+      {r(x + 1, y + 1, 5, 5, '#f8fafc', `${prefix}_f`)}
+      {r(x + 2, y + 1, 2, 2, '#ffffff', `${prefix}_hi`)}
+      {r(x + 1, y + 4, 5, 2, '#cbd5e1', `${prefix}_sh`)}
+      {r(x + 3, y + 2, 2, 2, '#0f172a', `${prefix}_p1`)}
+      {r(x + 1, y + 3, 1, 1, '#1e293b', `${prefix}_p2`)}
+      {r(x + 5, y + 3, 1, 1, '#1e293b', `${prefix}_p3`)}
+      {r(x + 3, y + 5, 1, 1, '#1e293b', `${prefix}_p4`)}
+    </g>
+  );
+}
+
 type PixelHeroFigureProps = {
   x: number;
   y: number;
@@ -88,8 +106,17 @@ function PixelHeroFigure({
 
   return (
     <g transform={`translate(${x}, ${y}) scale(${scale})`}>
-      {/* Ground shadow */}
-      {pose !== 'goal_leap' && r(4, 48, 16, 3, 'rgba(2, 6, 23, 0.55)', `${prefix}_sh`)}
+      {/* Ground shadow (dithered oval) */}
+      {pose !== 'goal_leap' ? (
+        <>
+          {r(4, 48, 16, 2, 'rgba(2, 6, 23, 0.52)', `${prefix}_sh1`)}
+          {r(6, 47, 12, 1, 'rgba(2, 6, 23, 0.3)', `${prefix}_sh2`)}
+        </>
+      ) : (
+        <>
+          {r(6, 51, 12, 2, 'rgba(2, 6, 23, 0.38)', `${prefix}_sh_air`)}
+        </>
+      )}
 
       {/* Back Hair Layer */}
       {(hairStyle === 3 ||
@@ -103,6 +130,7 @@ function PixelHeroFigure({
           {r(headX - 2, 3, headW + 4, 15, OUTLINE, `${prefix}_bho`)}
           {r(headX - 1, 4, headW + 2, 13, hair.shadow, `${prefix}_bhs`)}
           {r(headX, 5, headW, 10, hair.base, `${prefix}_bhb`)}
+          {r(headX + 1, 6, 2, 7, hair.high, `${prefix}_bhh`)}
           {hairHighlight === 3 && r(headX - 1, 13, headW + 2, 3, hiColor.base, `${prefix}_bhom`)}
         </>
       )}
@@ -110,6 +138,7 @@ function PixelHeroFigure({
         <>
           {r(headX + headW - 2, 1, 5, 9, OUTLINE, `${prefix}_pto`)}
           {r(headX + headW - 1, 2, 3, 7, hairHighlight > 0 ? hiColor.base : hair.base, `${prefix}_ptb`)}
+          {r(headX + headW, 3, 1, 4, hairHighlight > 0 ? hiColor.high : hair.high, `${prefix}_pth`)}
         </>
       )}
       {(hairStyle === 8 || hairStyle === 20 || hairStyle === 31) && (
@@ -118,6 +147,8 @@ function PixelHeroFigure({
           {r(headX + headW - 1, 7, 3, 12, OUTLINE, `${prefix}_tbo2`)}
           {r(headX - 1, 8, 2, 10, hair.base, `${prefix}_tbb1`)}
           {r(headX + headW - 1, 8, 2, 10, hairHighlight === 5 ? hiColor.base : hair.base, `${prefix}_tbb2`)}
+          {r(headX - 1, 15, 2, 2, jerseyAccent, `${prefix}_tbt1`)}
+          {r(headX + headW - 1, 15, 2, 2, jerseyAccent, `${prefix}_tbt2`)}
         </>
       )}
       {(hairStyle === 9 || hairStyle === 30) && (
@@ -125,6 +156,7 @@ function PixelHeroFigure({
           {r(headX - 3, 0, headW + 6, 13, OUTLINE, `${prefix}_afo`)}
           {r(headX - 2, 1, headW + 4, 11, hair.shadow, `${prefix}_afs`)}
           {r(headX - 1, 2, headW + 2, 8, hair.base, `${prefix}_afb`)}
+          {r(headX + 1, 2, headW - 4, 2, hair.high, `${prefix}_afh`)}
           {hairHighlight === 5 && r(headX + Math.floor(headW / 2), 2, Math.ceil(headW / 2) + 1, 7, hiColor.base, `${prefix}_afsp`)}
         </>
       )}
@@ -137,88 +169,126 @@ function PixelHeroFigure({
         </>
       )}
 
-      {/* Legs & Boots */}
+      {/* Legs, Socks (with cuff stripe), & Cleated Boots */}
       {pose === 'goal_leap' ? (
         <>
-          {/* Bent celebrating knee + extended kick-jump leg */}
+          {/* Left raised bent knee */}
           {r(5, 34, 6, 9, OUTLINE, `${prefix}_ll_o`)}
-          {r(6, 35, 4, 5, skin.base, `${prefix}_ll_s`)}
+          {r(6, 35, 4, 4, skin.base, `${prefix}_ll_s`)}
+          {r(6, 35, 1, 4, skin.mid, `${prefix}_ll_sh`)}
+          {r(6, 38, 4, 1, jerseyAccent, `${prefix}_ll_cuff`)}
           {r(6, 39, 4, 3, jerseyTrim, `${prefix}_ll_sk`)}
-          {r(4, 41, 6, 3, OUTLINE, `${prefix}_bl_o`)}
+          {r(4, 41, 6, 4, OUTLINE, `${prefix}_bl_o`)}
           {r(5, 42, 4, 2, jerseyAccent, `${prefix}_bl_b`)}
+          {r(5, 42, 2, 1, '#f8fafc', `${prefix}_bl_hi`)}
+          {r(5, 44, 1, 1, '#94a3b8', `${prefix}_bl_st1`)}
+          {r(8, 44, 1, 1, '#94a3b8', `${prefix}_bl_st2`)}
 
+          {/* Right kicked-back dynamic leg */}
           {r(13, 33, 7, 8, OUTLINE, `${prefix}_rl_o`)}
-          {r(14, 34, 5, 4, skin.base, `${prefix}_rl_s`)}
-          {r(15, 37, 5, 4, jerseyAccent, `${prefix}_br_b`)}
+          {r(14, 34, 5, 3, skin.base, `${prefix}_rl_s`)}
+          {r(14, 36, 5, 1, jerseyAccent, `${prefix}_rl_cuff`)}
+          {r(15, 37, 4, 2, jerseyTrim, `${prefix}_rl_sk`)}
+          {r(15, 38, 5, 3, jerseyAccent, `${prefix}_br_b`)}
+          {r(17, 38, 2, 1, '#f8fafc', `${prefix}_br_hi`)}
         </>
       ) : (
         <>
+          {/* Left standing leg */}
           {r(6, 35, 5, 11, OUTLINE, `${prefix}_ll_o`)}
-          {r(7, 36, 3, 5, skin.base, `${prefix}_ll_s`)}
+          {r(7, 36, 3, 4, skin.base, `${prefix}_ll_s`)}
+          {r(7, 36, 1, 4, skin.mid, `${prefix}_ll_sh`)}
+          {r(7, 40, 3, 1, jerseyAccent, `${prefix}_ll_cuff`)}
           {r(7, 41, 3, 4, jerseyTrim, `${prefix}_ll_sk`)}
           {r(5, 45, 6, 3, OUTLINE, `${prefix}_bl_o`)}
-          {r(6, 46, 4, 2, jerseyAccent, `${prefix}_bl_b`)}
+          {r(6, 46, 4, 1, jerseyAccent, `${prefix}_bl_b`)}
+          {r(6, 46, 1, 1, '#ffffff', `${prefix}_bl_hi`)}
+          {r(6, 47, 4, 1, '#334155', `${prefix}_bl_sole`)}
 
+          {/* Right standing leg */}
           {r(13, 35, 5, 11, OUTLINE, `${prefix}_rl_o`)}
-          {r(14, 36, 3, 5, skin.base, `${prefix}_rl_s`)}
+          {r(14, 36, 3, 4, skin.base, `${prefix}_rl_s`)}
+          {r(14, 36, 1, 4, skin.mid, `${prefix}_rl_sh`)}
+          {r(14, 40, 3, 1, jerseyAccent, `${prefix}_rl_cuff`)}
           {r(14, 41, 3, 4, jerseyTrim, `${prefix}_rl_sk`)}
           {r(13, 45, 6, 3, OUTLINE, `${prefix}_br_o`)}
-          {r(14, 46, 4, 2, jerseyAccent, `${prefix}_br_b`)}
+          {r(14, 46, 4, 1, jerseyAccent, `${prefix}_br_b`)}
+          {r(17, 46, 1, 1, '#ffffff', `${prefix}_br_hi`)}
+          {r(14, 47, 4, 1, '#334155', `${prefix}_br_sole`)}
         </>
       )}
 
-      {/* Shorts */}
+      {/* Shorts with hem piping & inner shadow */}
       {r(5, 30, 14, 7, OUTLINE, `${prefix}_sho`)}
       {r(6, 31, 12, 5, isGkSave ? '#0f172a' : jerseyTrim, `${prefix}_shb`)}
-      {r(6, 31, 12, 1, jerseyAccent, `${prefix}_sht`)}
+      {r(11, 33, 2, 3, 'rgba(9,14,28,0.35)', `${prefix}_sh_split`)}
+      {r(6, 31, 12, 1, 'rgba(9,14,28,0.22)', `${prefix}_sh_top`)}
+      {r(6, 35, 5, 1, jerseyAccent, `${prefix}_sht_l`)}
+      {r(13, 35, 5, 1, jerseyAccent, `${prefix}_sht_r`)}
 
-      {/* Arms (Dynamic Hero Poses) */}
+      {/* Arms (Dynamic Hero Poses with sleeves & shading) */}
       {pose === 'goal_leap' && (
         <>
-          {r(1, 22, 4, 9, OUTLINE, `${prefix}_la_o`)}
+          {r(1, 21, 4, 10, OUTLINE, `${prefix}_la_o`)}
+          {r(2, 20, 3, 3, jerseyMain, `${prefix}_la_sl`)}
           {r(2, 23, 2, 7, skin.base, `${prefix}_la_s`)}
+          {r(2, 26, 1, 4, skin.mid, `${prefix}_la_sh`)}
           {r(18, 9, 5, 13, OUTLINE, `${prefix}_ra_o`)}
-          {r(19, 10, 3, 11, skin.base, `${prefix}_ra_s`)}
+          {r(18, 19, 4, 3, jerseyMain, `${prefix}_ra_sl`)}
+          {r(19, 10, 3, 10, skin.base, `${prefix}_ra_s`)}
+          {r(19, 12, 1, 7, skin.mid, `${prefix}_ra_sh`)}
           {wristGear > 0 && r(19, 13, 3, 2, wristGear === 5 ? '#facc15' : '#f8fafc', `${prefix}_wg_gl`)}
           {r(18, 8, 5, 4, skin.high, `${prefix}_ra_fist`)}
+          {r(19, 9, 3, 1, skin.mid, `${prefix}_ra_knuck`)}
         </>
       )}
       {pose === 'assist_point' && (
         <>
-          {r(1, 21, 4, 8, OUTLINE, `${prefix}_la_o`)}
-          {r(2, 22, 2, 6, skin.base, `${prefix}_la_s`)}
-          {r(18, 20, 10, 4, OUTLINE, `${prefix}_ra_o`)}
-          {r(19, 21, 8, 2, skin.base, `${prefix}_ra_s`)}
-          {wristGear > 0 && r(24, 21, 2, 2, wristGear === 5 ? '#facc15' : '#f8fafc', `${prefix}_wg_as`)}
+          {r(1, 20, 4, 9, OUTLINE, `${prefix}_la_o`)}
+          {r(2, 20, 3, 3, jerseyMain, `${prefix}_la_sl`)}
+          {r(2, 23, 2, 5, skin.base, `${prefix}_la_s`)}
+          {r(18, 19, 11, 5, OUTLINE, `${prefix}_ra_o`)}
+          {r(18, 19, 3, 4, jerseyMain, `${prefix}_ra_sl`)}
+          {r(21, 20, 7, 3, skin.base, `${prefix}_ra_s`)}
+          {r(21, 22, 6, 1, skin.mid, `${prefix}_ra_sh`)}
+          {r(27, 20, 2, 1, skin.high, `${prefix}_ra_pt`)}
+          {wristGear > 0 && r(24, 20, 2, 3, wristGear === 5 ? '#facc15' : '#f8fafc', `${prefix}_wg_as`)}
         </>
       )}
       {pose === 'save_clutch' && (
         <>
-          {r(0, 21, 5, 9, OUTLINE, `${prefix}_la_o`)}
-          {r(1, 22, 3, 7, skin.base, `${prefix}_la_s`)}
+          {r(0, 20, 5, 10, OUTLINE, `${prefix}_la_o`)}
+          {r(1, 20, 4, 3, jerseyMain, `${prefix}_la_sl`)}
+          {r(1, 23, 3, 6, skin.base, `${prefix}_la_s`)}
           {r(0, 25, 5, 4, '#f8fafc', `${prefix}_gk_gl_l`)}
-          {r(1, 21, 7, 7, OUTLINE, `${prefix}_ball_o`)}
-          {r(2, 22, 5, 5, '#ffffff', `${prefix}_ball_w`)}
-          {r(3, 23, 2, 2, '#0f172a', `${prefix}_ball_p1`)}
-          {r(5, 25, 1, 1, '#0f172a', `${prefix}_ball_p2`)}
+          {r(1, 26, 3, 1, jerseyAccent, `${prefix}_gk_gl_lt`)}
+          <PixelTelstarBall x={1} y={20} prefix={`${prefix}_svball`} />
           {r(18, 10, 5, 12, OUTLINE, `${prefix}_ra_o`)}
-          {r(19, 11, 3, 10, skin.base, `${prefix}_ra_s`)}
-          {r(18, 9, 5, 4, '#f8fafc', `${prefix}_gk_gl_r`)}
+          {r(18, 19, 4, 3, jerseyMain, `${prefix}_ra_sl`)}
+          {r(19, 11, 3, 9, skin.base, `${prefix}_ra_s`)}
+          {r(18, 8, 5, 5, '#f8fafc', `${prefix}_gk_gl_r`)}
+          {r(19, 11, 3, 1, jerseyAccent, `${prefix}_gk_gl_rt`)}
+          {r(19, 9, 3, 1, '#cbd5e1', `${prefix}_gk_gl_rf`)}
         </>
       )}
       {pose === 'teammate_cheer' && (
         <>
-          {r(1, 12, 4, 11, OUTLINE, `${prefix}_la_o`)}
-          {r(2, 13, 2, 9, skin.base, `${prefix}_la_s`)}
-          {r(19, 12, 4, 11, OUTLINE, `${prefix}_ra_o`)}
-          {r(20, 13, 2, 9, skin.base, `${prefix}_ra_s`)}
+          {r(1, 11, 4, 12, OUTLINE, `${prefix}_la_o`)}
+          {r(2, 19, 3, 3, jerseyMain, `${prefix}_la_sl`)}
+          {r(2, 12, 2, 8, skin.base, `${prefix}_la_s`)}
+          {r(2, 11, 2, 2, skin.high, `${prefix}_la_fi`)}
+          {r(19, 11, 4, 12, OUTLINE, `${prefix}_ra_o`)}
+          {r(19, 19, 3, 3, jerseyMain, `${prefix}_ra_sl`)}
+          {r(20, 12, 2, 8, skin.base, `${prefix}_ra_s`)}
+          {r(20, 11, 2, 2, skin.high, `${prefix}_ra_fi`)}
         </>
       )}
 
-      {/* Torso / Jersey + Dynamic Kit Style + Crest */}
+      {/* Torso / Jersey + Cel Shading + Kit Patterns + Detailed Crest */}
       {r(4, 18, 16, 13, OUTLINE, `${prefix}_tor_o`)}
       {r(5, 19, 14, 11, jerseyMain, `${prefix}_tor_b`)}
-      {r(6, 19, 12, 2, 'rgba(255,255,255,0.2)', `${prefix}_tor_sp`)}
+      {r(5, 19, 14, 2, 'rgba(255,255,255,0.22)', `${prefix}_tor_sp`)}
+      {r(5, 28, 14, 2, 'rgba(9,14,28,0.24)', `${prefix}_tor_bot`)}
 
       {kitStyle === 1 && (
         <>
@@ -251,8 +321,11 @@ function PixelHeroFigure({
       )}
       {kitStyle === 0 && r(8, 19, 8, 2, jerseyAccent, `${prefix}_ks0`)}
 
-      {/* Collar & Crest */}
+      {/* Side torso shadow & Ribbed V-Collar & Club Badge */}
+      {r(5, 20, 1, 10, 'rgba(9,14,28,0.22)', `${prefix}_tor_ls`)}
       {r(9, 19, 6, 2, jerseyAccent, `${prefix}_col`)}
+      {r(11, 21, 2, 1, jerseyTrim, `${prefix}_col_v`)}
+      {r(14, 22, 3, 3, OUTLINE, `${prefix}_cro`)}
       {r(14, 22, 3, 3, jerseyAccent, `${prefix}_cr`)}
       {r(15, 23, 1, 1, jerseyTrim, `${prefix}_cri`)}
 
@@ -261,28 +334,34 @@ function PixelHeroFigure({
         <>
           {r(4, 21, 3, 3, OUTLINE, `${prefix}_capo`)}
           {r(5, 22, 2, 2, '#facc15', `${prefix}_capg`)}
+          {r(5, 22, 1, 1, '#fef08a', `${prefix}_caph`)}
         </>
       )}
 
-      {/* Neck & Ears */}
+      {/* Neck & Ears (with inner ear shadow) */}
       {r(9, 15, 6, 4, OUTLINE, `${prefix}_nko`)}
       {r(10, 16, 4, 3, skin.deep, `${prefix}_nks`)}
       {r(headX - 1, 9, 2, 4, OUTLINE, `${prefix}_el_o`)}
+      {r(headX - 1, 10, 1, 2, skin.mid, `${prefix}_el_i`)}
       {r(headX + headW - 1, 9, 2, 4, OUTLINE, `${prefix}_er_o`)}
+      {r(headX + headW, 10, 1, 2, skin.base, `${prefix}_er_i`)}
 
-      {/* Head & Cel-Shaded Face */}
+      {/* Head & Sculpted Cel-Shaded Face */}
       {r(headX, 4, headW, 13, OUTLINE, `${prefix}_hdo`)}
       {r(headX + 1, 5, headW - 2, 11, skin.base, `${prefix}_hdb`)}
       {r(headX + 1, 5, 2, 10, skin.mid, `${prefix}_hds1`)}
       {r(headX + 2, 14, headW - 4, 2, skin.mid, `${prefix}_hds2`)}
       {r(headX + 4, 11, 2, 1, skin.high, `${prefix}_chk1`)}
       {r(headX + headW - 6, 11, 2, 1, skin.high, `${prefix}_chk2`)}
+      {r(headX + Math.floor(headW / 2), 11, 1, 1, skin.mid, `${prefix}_nose`)}
 
-      {/* Expressive Eyes & Brows */}
+      {/* Expressive Eyes & Determined Brows */}
       {r(headX + 3, 8, 3, 1, hair.shadow, `${prefix}_brl`)}
       {r(headX + headW - 6, 8, 3, 1, hair.shadow, `${prefix}_brr`)}
       {r(headX + 3, 9, 3, eyeShape === 2 ? 2 : 3, '#f8fafc', `${prefix}_eyl`)}
       {r(headX + headW - 6, 9, 3, eyeShape === 2 ? 2 : 3, '#f8fafc', `${prefix}_eyr`)}
+      {r(headX + 3, 9, 3, 1, '#cbd5e1', `${prefix}_eyl_sh`)}
+      {r(headX + headW - 6, 9, 3, 1, '#cbd5e1', `${prefix}_eyr_sh`)}
       {r(headX + 4, 9, 2, 2, eyeColor, `${prefix}_irl`)}
       {r(headX + headW - 5, 9, 2, 2, eyeColor, `${prefix}_irr`)}
       {r(headX + 5, 9, 1, 1, '#ffffff', `${prefix}_spl`)}
@@ -335,13 +414,14 @@ function PixelHeroFigure({
         </>
       )}
 
-      {/* Front Hair */}
+      {/* Front Hair with 3-tier highlights */}
       {hairStyle === 17 ? (
         r(headX + 5, 5, 4, 1, skin.high, `${prefix}_bald`)
       ) : (
         <>
           {r(headX, 2, headW, 5, OUTLINE, `${prefix}_fho`)}
           {r(headX + 1, 3, headW - 2, 4, hair.base, `${prefix}_fhb`)}
+          {r(headX + 1, 6, headW - 2, 1, hair.shadow, `${prefix}_fhs`)}
           {r(headX + 3, 3, Math.max(4, headW - 7), 2, hairHighlight === 1 ? hiColor.high : hair.high, `${prefix}_fhh`)}
           {hairHighlight === 2 && (
             <>
@@ -534,64 +614,133 @@ export function HeroicCutInOverlay({
             className="w-full h-auto block pixelated"
             aria-hidden="true"
           >
-            {/* Stadium Twilight Sky & Crowd Silhouette Tier */}
-            <rect x={0} y={0} width={192} height={108} fill="#09152b" />
-            <rect x={0} y={0} width={192} height={38} fill="#0e2144" />
-            <rect x={0} y={38} width={192} height={24} fill="#162e59" />
-
-            {/* Blazing Floodlight Cones */}
-            <polygon points="8,0 78,66 42,84 0,14" fill="#38bdf8" opacity={0.14} />
-            <polygon points="184,0 114,66 150,84 192,14" fill="#fde047" opacity={0.14} />
-            <rect x={6} y={3} width={14} height={5} fill="#e0f2fe" />
-            <rect x={172} y={3} width={14} height={5} fill="#fef08a" />
-
-            {/* Dynamic Action Speed Lines */}
-            <rect x={0} y={14} width={192} height={2} fill={framePalette.rayColor} opacity={0.18} />
-            <rect x={0} y={24} width={192} height={1} fill="#ffffff" opacity={0.16} />
-            <rect x={0} y={34} width={192} height={2} fill={framePalette.rayColor} opacity={0.22} />
-            <rect x={0} y={48} width={192} height={1} fill="#ffffff" opacity={0.18} />
-            <rect x={0} y={60} width={192} height={2} fill={framePalette.rayColor} opacity={0.2} />
-
-            {/* Cheering Crowd Pixels in Club Colors */}
-            {Array.from({ length: 32 }).map((_, i) => (
-              <g key={`cr_${i}`}>
-                <rect
-                  x={i * 6 + 1}
-                  y={42 + ((i * 3) % 5)}
-                  width={4}
-                  height={4}
-                  fill={i % 3 === 0 ? club.primaryColor : i % 2 === 0 ? club.accentColor : club.secondaryColor}
-                />
-                <rect x={i * 6 + 2} y={39 + ((i * 3) % 5)} width={2} height={2} fill="#f9cba1" />
-              </g>
+            {/* Layered Twilight Night Sky with Pixel Dither Horizon */}
+            <rect x={0} y={0} width={192} height={108} fill="#071022" />
+            <rect x={0} y={0} width={192} height={22} fill="#0b1a36" />
+            <rect x={0} y={22} width={192} height={14} fill="#10254b" />
+            <rect x={0} y={36} width={192} height={26} fill="#163161" />
+            {Array.from({ length: 24 }).map((_, di) => (
+              <rect key={`dth_${di}`} x={di * 8} y={21} width={4} height={1} fill="#10254b" />
+            ))}
+            {Array.from({ length: 24 }).map((_, di) => (
+              <rect key={`dth2_${di}`} x={di * 8 + 4} y={35} width={4} height={1} fill="#163161" />
             ))}
 
-            {/* Stadium Perimeter & Lush Pixel Turf */}
-            <rect x={0} y={62} width={192} height={4} fill="#071022" />
-            <rect x={10} y={63} width={44} height={2} fill={club.accentColor} />
-            <rect x={74} y={63} width={44} height={2} fill="#38bdf8" />
-            <rect x={138} y={63} width={44} height={2} fill="#10b981" />
+            {/* Stadium Roof Canopies & Gantry Floodlights */}
+            <rect x={0} y={0} width={52} height={4} fill="#050b18" />
+            <rect x={0} y={4} width={40} height={2} fill="#1e293b" />
+            <rect x={140} y={0} width={52} height={4} fill="#050b18" />
+            <rect x={152} y={4} width={40} height={2} fill="#1e293b" />
 
-            <rect x={0} y={66} width={192} height={42} fill="#138246" />
+            {/* Blazing Floodlight Cones & Detailed Bulb Arrays */}
+            <polygon points="8,6 82,66 44,82 0,18" fill="#38bdf8" opacity={0.13} />
+            <polygon points="184,6 110,66 148,82 192,18" fill="#fde047" opacity={0.13} />
+            <rect x={5} y={3} width={16} height={6} fill="#0f172a" />
+            <rect x={6} y={4} width={3} height={2} fill="#e0f2fe" />
+            <rect x={10} y={4} width={3} height={2} fill="#ffffff" />
+            <rect x={14} y={4} width={3} height={2} fill="#e0f2fe" />
+            <rect x={8} y={7} width={3} height={1} fill="#7dd3fc" />
+            <rect x={13} y={7} width={3} height={1} fill="#7dd3fc" />
+
+            <rect x={171} y={3} width={16} height={6} fill="#0f172a" />
+            <rect x={172} y={4} width={3} height={2} fill="#fef08a" />
+            <rect x={176} y={4} width={3} height={2} fill="#ffffff" />
+            <rect x={180} y={4} width={3} height={2} fill="#fef08a" />
+            <rect x={174} y={7} width={3} height={1} fill="#fde047" />
+            <rect x={179} y={7} width={3} height={1} fill="#fde047" />
+
+            {/* Distant Twinkling Stars */}
+            <rect x={56} y={7} width={1} height={1} fill="#e2e8f0" />
+            <rect x={92} y={5} width={1} height={1} fill="#fef08a" />
+            <rect x={128} y={9} width={1} height={1} fill="#bae6fd" />
+            <rect x={74} y={13} width={1} height={1} fill="#ffffff" />
+            <rect x={112} y={11} width={1} height={1} fill="#fde047" />
+
+            {/* Dynamic Manga/16-bit Action Speed Lines */}
+            <rect x={0} y={14} width={192} height={2} fill={framePalette.rayColor} opacity={0.16} />
+            <rect x={0} y={24} width={192} height={1} fill="#ffffff" opacity={0.16} />
+            <rect x={0} y={32} width={192} height={2} fill={framePalette.rayColor} opacity={0.2} />
+            <rect x={0} y={48} width={192} height={1} fill="#ffffff" opacity={0.16} />
+            <rect x={0} y={58} width={192} height={2} fill={framePalette.rayColor} opacity={0.18} />
+
+            {/* Upper & Lower Stadium Terrace Stands + Cheering Club Crowd */}
+            <rect x={0} y={31} width={192} height={8} fill="#0f2042" />
+            <rect x={0} y={39} width={192} height={23} fill="#142952" />
+            <rect x={0} y={38} width={192} height={1} fill="#334155" />
+            {/* Upper tier dark silhouettes */}
+            {Array.from({ length: 48 }).map((_, i) => (
+              <rect
+                key={`ucr_${i}`}
+                x={i * 4 + 1}
+                y={33 + ((i * 5) % 4)}
+                width={3}
+                height={4}
+                fill={i % 4 === 0 ? club.primaryColor : i % 3 === 0 ? '#334155' : '#1e293b'}
+                opacity={0.85}
+              />
+            ))}
+            {/* Lower tier animated fans with raised arms & club scarves */}
+            {Array.from({ length: 32 }).map((_, i) => {
+              const fy = 43 + ((i * 3) % 5);
+              const jersey =
+                i % 3 === 0
+                  ? club.primaryColor
+                  : i % 2 === 0
+                    ? club.accentColor
+                    : club.secondaryColor;
+              return (
+                <g key={`cr_${i}`}>
+                  <rect x={i * 6 + 1} y={fy} width={4} height={4} fill={jersey} />
+                  <rect x={i * 6 + 2} y={fy - 2} width={2} height={2} fill={i % 2 === 0 ? '#f9cba1' : '#d19874'} />
+                  {i % 3 === 0 && (
+                    <rect x={i * 6} y={fy - 3} width={1} height={3} fill="#f9cba1" />
+                  )}
+                  {i % 4 === 1 && (
+                    <rect x={i * 6 + 5} y={fy - 3} width={1} height={3} fill={club.accentColor} />
+                  )}
+                </g>
+              );
+            })}
+
+            {/* Beveled LED Perimeter Ad Boards */}
+            <rect x={0} y={61} width={192} height={6} fill="#050b16" />
+            <rect x={0} y={61} width={192} height={1} fill="#334155" />
+            <rect x={8} y={62} width={48} height={3} fill="#0f172a" />
+            <rect x={10} y={63} width={44} height={1} fill={club.accentColor} />
+            <rect x={72} y={62} width={48} height={3} fill="#0f172a" />
+            <rect x={74} y={63} width={44} height={1} fill="#38bdf8" />
+            <rect x={136} y={62} width={48} height={3} fill="#0f172a" />
+            <rect x={138} y={63} width={44} height={1} fill="#10b981" />
+
+            {/* Lush Striped Pixel Turf with Grass Tufts & Crisp Touchline */}
+            <rect x={0} y={67} width={192} height={41} fill="#138246" />
             <rect x={0} y={76} width={192} height={10} fill="#189c54" />
             <rect x={0} y={96} width={192} height={12} fill="#189c54" />
-            <rect x={0} y={66} width={192} height={2} fill="#f8fafc" />
+            <rect x={0} y={67} width={192} height={2} fill="#f8fafc" />
+            {/* Subtle Turf Blade Flecks */}
+            <rect x={14} y={72} width={2} height={1} fill="#0f6b39" />
+            <rect x={46} y={81} width={2} height={1} fill="#1eb864" />
+            <rect x={92} y={91} width={2} height={1} fill="#0f6b39" />
+            <rect x={138} y={79} width={2} height={1} fill="#1eb864" />
+            <rect x={168} y={100} width={2} height={1} fill="#1eb864" />
+            <rect x={28} y={99} width={2} height={1} fill="#1eb864" />
 
             {/* Scene Backdrop Props */}
             {isGoal && (
               <>
-                {/* Background Goal Frame & Ball Resting in Net */}
-                <rect x={8} y={40} width={34} height={28} fill="rgba(15,23,42,0.55)" />
-                <rect x={8} y={40} width={34} height={2} fill="#ffffff" />
-                <rect x={40} y={40} width={2} height={28} fill="#ffffff" />
+                {/* 3D Background Goal Frame & Telstar Ball Resting in Net */}
+                <rect x={7} y={39} width={37} height={29} fill="rgba(9,14,28,0.58)" />
+                <rect x={7} y={39} width={37} height={3} fill="#e2e8f0" />
+                <rect x={7} y={39} width={37} height={1} fill="#ffffff" />
+                <rect x={41} y={39} width={3} height={29} fill="#e2e8f0" />
+                <rect x={41} y={39} width={1} height={29} fill="#ffffff" />
                 {Array.from({ length: 6 }).map((_, ni) => (
-                  <rect key={`gnv_${ni}`} x={12 + ni * 5} y={42} width={1} height={25} fill="#cbd5e1" opacity={0.45} />
+                  <rect key={`gnv_${ni}`} x={11 + ni * 5} y={42} width={1} height={25} fill="#cbd5e1" opacity={0.45} />
                 ))}
                 {Array.from({ length: 5 }).map((_, ni) => (
-                  <rect key={`gnh_${ni}`} x={10} y={45 + ni * 5} width={30} height={1} fill="#cbd5e1" opacity={0.45} />
+                  <rect key={`gnh_${ni}`} x={9} y={45 + ni * 5} width={32} height={1} fill="#cbd5e1" opacity={0.45} />
                 ))}
-                <rect x={16} y={58} width={6} height={6} fill="#ffffff" />
-                <rect x={18} y={60} width={2} height={2} fill="#0f172a" />
+                <PixelTelstarBall x={16} y={58} prefix="goalnet_ball" />
 
                 {/* Teammates rushing in to celebrate in matching kit */}
                 <PixelHeroFigure
@@ -640,10 +789,12 @@ export function HeroicCutInOverlay({
 
             {isAssist && (
               <>
-                {/* Glowing Pass Trail Arc */}
-                <rect x={68} y={68} width={52} height={2} fill="#38bdf8" />
-                <rect x={76} y={65} width={38} height={2} fill="#fde047" />
-                <rect x={118} y={64} width={6} height={6} fill="#ffffff" />
+                {/* Glowing Stepped Pass Trail Arc & Telstar Ball */}
+                <rect x={68} y={69} width={52} height={2} fill="#0284c7" opacity={0.75} />
+                <rect x={72} y={67} width={46} height={2} fill="#38bdf8" />
+                <rect x={80} y={65} width={36} height={2} fill="#fde047" />
+                <rect x={96} y={63} width={22} height={1} fill="#ffffff" />
+                <PixelTelstarBall x={117} y={62} prefix="assist_ball" />
 
                 {/* Goalscorer & Supporting Teammate Embracing in Matching Club Kit */}
                 <PixelHeroFigure
@@ -692,11 +843,14 @@ export function HeroicCutInOverlay({
 
             {!isGoal && !isAssist && (
               <>
-                {/* Goal Net Behind Hero Goalkeeper */}
-                <rect x={22} y={24} width={148} height={44} fill="rgba(9, 14, 28, 0.55)" />
-                <rect x={22} y={24} width={148} height={3} fill="#ffffff" />
-                <rect x={22} y={24} width={3} height={44} fill="#ffffff" />
-                <rect x={167} y={24} width={3} height={44} fill="#ffffff" />
+                {/* Grand Goal Frame & 3D Posts Behind Hero Goalkeeper */}
+                <rect x={22} y={24} width={148} height={44} fill="rgba(9, 14, 28, 0.58)" />
+                <rect x={22} y={24} width={148} height={3} fill="#e2e8f0" />
+                <rect x={22} y={24} width={148} height={1} fill="#ffffff" />
+                <rect x={22} y={24} width={3} height={44} fill="#e2e8f0" />
+                <rect x={22} y={24} width={1} height={44} fill="#ffffff" />
+                <rect x={167} y={24} width={3} height={44} fill="#e2e8f0" />
+                <rect x={167} y={24} width={1} height={44} fill="#ffffff" />
                 {Array.from({ length: 18 }).map((_, ni) => (
                   <rect key={`sv_v_${ni}`} x={28 + ni * 8} y={27} width={1} height={40} fill="#e2e8f0" opacity={0.38} />
                 ))}
@@ -749,28 +903,36 @@ export function HeroicCutInOverlay({
               </>
             )}
 
-            {/* Golden / Cyan / Emerald Pixel Spark & Confetti Particles */}
+            {/* Golden / Cyan / Emerald Pixel Spark Crosses & Confetti Ribbons */}
             {[
-              [22, 16, '#fde047', 3],
-              [48, 22, '#38bdf8', 2],
-              [66, 12, '#fde047', 3],
-              [122, 15, '#34d399', 3],
-              [148, 21, '#fde047', 2],
-              [170, 14, '#fb7185', 3],
-              [28, 86, '#fde047', 3],
-              [162, 82, '#38bdf8', 3],
-              [108, 10, '#ffffff', 2],
-              [84, 8, '#fde047', 2],
-            ].map(([pxPos, pyPos, col, sz], idx) => (
-              <rect
-                key={`sp_${idx}`}
-                x={Number(pxPos)}
-                y={Number(pyPos)}
-                width={Number(sz)}
-                height={Number(sz)}
-                fill={String(col)}
-              />
-            ))}
+              [22, 16, '#fde047', true],
+              [66, 12, '#fde047', true],
+              [122, 15, '#34d399', true],
+              [170, 14, '#fb7185', true],
+              [28, 86, '#fde047', false],
+              [162, 82, '#38bdf8', false],
+              [48, 22, '#38bdf8', false],
+              [148, 21, '#fde047', false],
+              [108, 10, '#ffffff', false],
+              [84, 8, '#fde047', false],
+            ].map(([pxPos, pyPos, col, isCross], idx) =>
+              isCross ? (
+                <g key={`sp_${idx}`}>
+                  <rect x={Number(pxPos) - 1} y={Number(pyPos)} width={3} height={1} fill={String(col)} />
+                  <rect x={Number(pxPos)} y={Number(pyPos) - 1} width={1} height={3} fill={String(col)} />
+                  <rect x={Number(pxPos)} y={Number(pyPos)} width={1} height={1} fill="#ffffff" />
+                </g>
+              ) : (
+                <rect
+                  key={`sp_${idx}`}
+                  x={Number(pxPos)}
+                  y={Number(pyPos)}
+                  width={2}
+                  height={2}
+                  fill={String(col)}
+                />
+              ),
+            )}
           </svg>
 
           {/* Bold Animated Heroic Banner Overlay */}

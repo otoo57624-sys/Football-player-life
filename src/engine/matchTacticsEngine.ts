@@ -111,13 +111,51 @@ export function getPreMatchAndHalftimeOddsDelta(
   if (preMatch && scouting && preMatch === scouting.recommendedInstruction) {
     delta += 4;
   }
+  if (
+    preMatch === 'compact_block' &&
+    (scenario === 'def_recovery_channel' ||
+      scenario === 'def_tactical_duel' ||
+      scenario === 'def_set_piece_marking' ||
+      scenario === 'gk_corner_command' ||
+      scenario === 'gk_sweeper_rush')
+  ) {
+    delta += 3;
+  } else if (
+    preMatch === 'control_midfield' &&
+    (scenario === 'def_build_up_press' || scenario === 'gk_distribution_launch')
+  ) {
+    delta += 3;
+  }
+
   if (halftime === 'exploit_flanks' && (scenario === 'wing_cross' || scenario === 'one_on_one')) {
     delta += 5;
-  } else if (halftime === 'high_tempo_press' && (scenario === 'midfield_break' || scenario === 'last_man_defense')) {
+  } else if (
+    halftime === 'high_tempo_press' &&
+    (scenario === 'midfield_break' ||
+      scenario === 'last_man_defense' ||
+      scenario === 'def_tactical_duel' ||
+      scenario === 'def_build_up_press')
+  ) {
     delta += 5;
-  } else if (halftime === 'counter_compact' && (scenario === 'one_on_one' || scenario === 'last_man_defense' || scenario === 'aerial_corner')) {
+  } else if (
+    halftime === 'counter_compact' &&
+    (scenario === 'one_on_one' ||
+      scenario === 'last_man_defense' ||
+      scenario === 'aerial_corner' ||
+      scenario === 'def_recovery_channel' ||
+      scenario === 'def_set_piece_marking' ||
+      scenario === 'gk_distribution_launch' ||
+      scenario === 'gk_sweeper_rush' ||
+      scenario === 'gk_corner_command')
+  ) {
     delta += 4;
-  } else if (halftime === 'roam_free' && (scenario === 'edge_of_box' || scenario === 'free_kick' || scenario === 'midfield_break')) {
+  } else if (
+    halftime === 'roam_free' &&
+    (scenario === 'edge_of_box' ||
+      scenario === 'free_kick' ||
+      scenario === 'midfield_break' ||
+      scenario === 'def_build_up_press')
+  ) {
     delta += 5;
   }
   return delta;
@@ -210,22 +248,106 @@ export function generateHighlightTacticalCue(
         id: 'cue_striker_open_hips',
         labelEn: 'Striker Opening Hips Toward Right',
         labelTh: 'กองหน้าคู่แข่งเปิดหน้าเท้าเตรียมซัดขวา',
-        hintEn: 'Dive right or hold reflex parry to cover that angle.',
-        hintTh: 'ท่าทางเปิดมุมชัดเจน: พุ่งขวาหรือปักหลักรอปฏิกิริยาเซฟจะได้เปรียบ',
-        bonusActions: ['gk_dive_right', 'gk_reflex_parry'],
+        hintEn: 'Read the hips patiently, dive right, or hold reflex parry to cover that angle.',
+        hintTh: 'ท่าทางเปิดมุมชัดเจน: อ่านสะโพกคนยิง พุ่งขวา หรือรอปฏิกิริยาเซฟจะได้เปรียบ',
+        bonusActions: ['gk_read_hips', 'gk_dive_right', 'gk_reflex_parry'],
         oddsBonus: 12,
       },
       {
         id: 'cue_heavy_first_touch',
         labelEn: 'Striker Heavy Touch / Eyes Down',
         labelTh: 'กองหน้าจับบอลลั่นและก้มหน้ามองลูก',
-        hintEn: 'Rush out aggressively or dive left before he recovers balance.',
-        hintTh: 'คู่แข่งเสียจังหวะ: พุ่งออกมาปิดมุมเร็วหรือพุ่งซ้ายดักทางบอลได้โบนัส',
-        bonusActions: ['gk_rush_out', 'gk_dive_left'],
+        hintEn: 'Rush out aggressively, feint a step, or dive left before balance returns.',
+        hintTh: 'คู่แข่งเสียจังหวะ: พุ่งออกมาปิดมุมเร็ว ขยับหลอก หรือพุ่งซ้ายดักทางบอลได้โบนัส',
+        bonusActions: ['gk_rush_out', 'gk_dive_left', 'bluff_penalty_taker'],
         oddsBonus: 12,
       },
     ];
     return rng.pick(cues);
+  }
+
+  if (scenario === 'gk_sweeper_rush') {
+    return {
+      id: 'cue_sweeper_bounce',
+      labelEn: `${oppShort} Overhit Long Ball Bouncing High`,
+      labelTh: enforceThaiBilateralSpacing(`บอลวางยาวของ ${oppShort} กระดอนสูงก่อนถึงกรอบเขตโทษ`),
+      hintEn: 'Sprint out as sweeper-keeper before the striker reaches it, or organize center-backs.',
+      hintTh: 'บอลกระดอนเปิดจังหวะ: ออกนอกกรอบตัดบอลแบบสวีปเปอร์หรือสั่งเซ็นเตอร์บีบเข้าหา',
+      bonusActions: ['gk_sweeper_clear', 'gk_command_cbs'],
+      oddsBonus: 12,
+    };
+  }
+
+  if (scenario === 'gk_distribution_launch') {
+    return {
+      id: 'cue_winger_sprint_lane',
+      labelEn: `${oppShort} Fullbacks Pushed Too High`,
+      labelTh: enforceThaiBilateralSpacing(`ฟูลแบ็กของ ${oppShort} ดันสูงเกินจนทิ้งที่ว่างริมเส้น`),
+      hintEn: 'Launch a rapid counter-kick to the sprinting winger or play calmly out from the back.',
+      hintTh: 'พื้นที่สวนกลับเปิดโล่ง: เปิดบอลยาวโต้กลับทันทีหรือจ่ายสั้นให้กองหลังตั้งเกม',
+      bonusActions: ['gk_counter_launch', 'gk_short_build_pass'],
+      oddsBonus: 13,
+    };
+  }
+
+  if (scenario === 'gk_corner_command') {
+    return {
+      id: 'cue_crowded_six_yard',
+      labelEn: 'Heavy Traffic Inside the 6-Yard Box',
+      labelTh: enforceThaiBilateralSpacing('หน้าปากประตูระยะ 6 หลาแน่นไปด้วยผู้เล่นทั้งสองฝั่ง'),
+      hintEn: 'Punch decisively through traffic or assign tight markers at the near post.',
+      hintTh: 'กรอบหกหลาแออัด: ชกบอลทิ้งให้ขาดหรือสั่งประกบเสาแรกอย่างรัดกุม',
+      bonusActions: ['gk_punch_clear', 'gk_box_assign'],
+      oddsBonus: 12,
+    };
+  }
+
+  if (scenario === 'def_recovery_channel') {
+    return {
+      id: 'cue_channel_gap',
+      labelEn: `${oppShort} Winger Racing Into Outside Channel`,
+      labelTh: enforceThaiBilateralSpacing(`ปีกของ ${oppShort} กำลังควบเข้าช่องว่างริมกรอบ`),
+      hintEn: 'Sprint across to shut the inside lane or jockey him wide toward the touchline.',
+      hintTh: 'ตัวรุกจ่อตัดเข้าใน: สปรินต์ปิดช่องด่วนหรือบีบมุมออกเส้นข้างจะได้เปรียบสูง',
+      bonusActions: ['def_sprint_cover', 'def_jockey_wide'],
+      oddsBonus: 12,
+    };
+  }
+
+  if (scenario === 'def_tactical_duel') {
+    return {
+      id: 'cue_dribbler_telegraph',
+      labelEn: 'Attacker Dropping Shoulder to Cut Inside',
+      labelTh: 'ตัวรุกคู่แข่งโยกไหล่เตรียมล็อกตัดเข้าใน',
+      hintEn: 'Time a crisp standing tackle or jockey wide to deny the shooting foot.',
+      hintTh: 'คู่แข่งจงใจตัดเข้าเท้าถนัด: จิ้มสกัดยืนตำแหน่งหรือประคองบีบออกด้านนอก',
+      bonusActions: ['standing_tackle', 'def_jockey_wide'],
+      oddsBonus: 12,
+    };
+  }
+
+  if (scenario === 'def_build_up_press') {
+    return {
+      id: 'cue_press_shadow',
+      labelEn: `${oppShort} Press Leaving Central Pivot Open`,
+      labelTh: enforceThaiBilateralSpacing(`แนวเพรสซิ่งของ ${oppShort} เปิดช่องจ่ายทะลุตรงกลาง`),
+      hintEn: 'Thread a crisp progressive pass through the press or switch to the free opposite flank.',
+      hintTh: 'แนวเพรสบีบสูงจนหลังรั่ว: จ่ายบอลขึ้นหน้าทะลุไลน์หรือวางบอลเปลี่ยนแกนได้โบนัส',
+      bonusActions: ['def_progressive_pass', 'switch_flank'],
+      oddsBonus: 12,
+    };
+  }
+
+  if (scenario === 'def_set_piece_marking') {
+    return {
+      id: 'cue_target_header_run',
+      labelEn: `${oppShort} Target Forward Peeling Off Back-Post`,
+      labelTh: enforceThaiBilateralSpacing(`ตัวโหม่งเป้าหมายของ ${oppShort} ขยับฉีกไปเสาไกล`),
+      hintEn: 'Lock onto his shirt tightly or dominate the zonal landing spot.',
+      hintTh: 'ตัวอันตรายขยับหาช่อง: ประกบติดตัวต่อตัวหรือคุมโซนชิงโหม่งเคลียร์จะได้เปรียบ',
+      bonusActions: ['def_man_mark_tight', 'def_zonal_clear'],
+      oddsBonus: 12,
+    };
   }
 
   if (scenario === 'ball_starvation') {
