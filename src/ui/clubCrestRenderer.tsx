@@ -47,6 +47,24 @@ const ALL_SYMBOLS: ClubCrestSymbol[] = [
   'flame',
   'ball',
   'cross',
+  'trident',
+  'rose',
+  'phoenix',
+  'cockerel',
+  'hammers',
+  'fox',
+  'zebra',
+  'kirin',
+  'rabbit',
+  'shark',
+  'beetle',
+  'cat',
+  'trex',
+  'dolphin',
+  'crescent',
+  'bear_tree',
+  'seahorse',
+  'bridge',
 ];
 
 /**
@@ -83,6 +101,60 @@ export function resolveHeraldicCrest(
   if (/(cannon|gunner|northbridge|artillery|ironworks)/.test(text)) {
     symbol = 'cannon';
     shape = 'shield';
+  } else if (/(trident|red devil|salford|manchester red)/.test(text)) {
+    symbol = 'trident';
+    shape = 'shield';
+  } else if (/(phoenix|liver|merseyside red|blaze)/.test(text)) {
+    symbol = 'phoenix';
+    shape = 'heater';
+  } else if (/(cockerel|lilywhite|rooster)/.test(text)) {
+    symbol = 'cockerel';
+    shape = 'shield';
+  } else if (/(hammer|iron claret|thames iron)/.test(text)) {
+    symbol = 'hammers';
+    shape = 'heater';
+  } else if (/(fox|leicester|midlands sapphire)/.test(text)) {
+    symbol = 'fox';
+    shape = 'circle';
+  } else if (/(white rose|yorkshire|rose)/.test(text)) {
+    symbol = 'rose';
+    shape = 'wreath';
+  } else if (/(zebra|piedmont|turin)/.test(text)) {
+    symbol = 'zebra';
+    shape = 'oval';
+  } else if (/(kirin|muang thong|nonthaburi)/.test(text)) {
+    symbol = 'kirin';
+    shape = 'shield';
+  } else if (/(rabbit|pathum)/.test(text)) {
+    symbol = 'rabbit';
+    shape = 'circle';
+  } else if (/(shark|chonburi)/.test(text)) {
+    symbol = 'shark';
+    shape = 'shield';
+  } else if (/(beetle|chiangrai|lanna)/.test(text)) {
+    symbol = 'beetle';
+    shape = 'diamond';
+  } else if (/(cat|swatcat|khorat|korat)/.test(text)) {
+    symbol = 'cat';
+    shape = 'shield';
+  } else if (/(t-rex|trex|khon kaen)/.test(text)) {
+    symbol = 'trex';
+    shape = 'heater';
+  } else if (/(dolphin|kawasaki|tama river)/.test(text)) {
+    symbol = 'dolphin';
+    shape = 'circle';
+  } else if (/(crescent|riyadh crescent|hilal)/.test(text)) {
+    symbol = 'crescent';
+    shape = 'shield';
+  } else if (/(bear_tree|manzanares|bear)/.test(text)) {
+    symbol = 'bear_tree';
+    shape = 'shield';
+  } else if (/(seahorse|magpie|tyneside)/.test(text)) {
+    symbol = 'seahorse';
+    shape = 'shield';
+  } else if (/(bridge|basque|nervion)/.test(text)) {
+    symbol = 'bridge';
+    shape = 'heater';
   } else if (/(royal|monarch|crown|kaiser|bavaria|munich|castile|madrid)/.test(text)) {
     symbol = 'crown';
     shape = 'crowned';
@@ -90,7 +162,7 @@ export function resolveHeraldicCrest(
   } else if (/(mersey|harbor|port|mariner|sailor|galley|bay|coast)/.test(text)) {
     symbol = hash % 2 === 0 ? 'ship' : 'anchor';
     shape = 'wreath';
-  } else if (/(dragon|drake|lombard|serpent|wales|cardiff)/.test(text)) {
+  } else if (/(dragon|drake|lombard|serpent|wales|cardiff|wrexham)/.test(text)) {
     symbol = 'dragon';
     shape = 'oval';
   } else if (/(wolf|lupus|tiber|romulus|pack)/.test(text)) {
@@ -99,10 +171,10 @@ export function resolveHeraldicCrest(
   } else if (/(eagle|falcon|hawk|benfica|lazio|eintracht|frankfurt)/.test(text)) {
     symbol = 'eagle';
     shape = 'circle';
-  } else if (/(lion|leone|leicester|chelsea|westbridge|bilbao)/.test(text)) {
+  } else if (/(lion|leone|leicester|westbridge|bilbao)/.test(text)) {
     symbol = 'lion';
     shape = 'shield';
-  } else if (/(castle|fortress|citadel|rooks|edinburgh)/.test(text)) {
+  } else if (/(castle|fortress|citadel|rooks|edinburgh|buriram)/.test(text)) {
     symbol = 'castle';
     shape = 'heater';
   } else if (/(tower|spire|seine|eiffel|paris|belfry)/.test(text)) {
@@ -114,10 +186,10 @@ export function resolveHeraldicCrest(
   } else if (/(thunder|bolt|spark|dynamo|zenith|lightning|electric)/.test(text)) {
     symbol = 'bolt';
     shape = 'diamond';
-  } else if (/(phoenix|blaze|flame|fire|pyro|naples|vesuvio)/.test(text)) {
+  } else if (/(flame|fire|pyro|naples|vesuvio)/.test(text)) {
     symbol = 'flame';
     shape = 'banner';
-  } else if (/(cross|st\.|saint|milan|genoa|barcelona|catalonia)/.test(text)) {
+  } else if (/(cross|st\.|saint|milan|genoa|catalonia)/.test(text)) {
     symbol = 'cross';
     pattern = 'cross';
   }
@@ -561,6 +633,215 @@ function renderCrestSymbol(
           <rect x={8} y={12 + dy} width={16} height={6} fill={outline} />
           <rect x={14} y={8 + dy} width={4} height={14} fill={fg} />
           <rect x={9} y={13 + dy} width={14} height={4} fill={fg} />
+        </>
+      );
+    case 'trident':
+      return (
+        <>
+          {badgePlate}
+          <rect x={10} y={8 + dy} width={2} height={7} fill={fg} />
+          <rect x={15} y={7 + dy} width={2} height={15} fill={fg} />
+          <rect x={20} y={8 + dy} width={2} height={7} fill={fg} />
+          <rect x={10} y={13 + dy} width={12} height={2} fill={fg} />
+          <rect x={14} y={19 + dy} width={4} height={2} fill="#fde047" />
+        </>
+      );
+    case 'rose':
+      return (
+        <>
+          {badgePlate}
+          <rect x={11} y={9 + dy} width={10} height={10} fill={outline} />
+          <rect x={12} y={10 + dy} width={8} height={8} fill="#f8fafc" />
+          <rect x={11} y={12 + dy} width={10} height={4} fill="#f8fafc" />
+          <rect x={14} y={12 + dy} width={4} height={4} fill="#ef4444" />
+          <rect x={15} y={13 + dy} width={2} height={2} fill="#fde047" />
+          <rect x={11} y={19 + dy} width={10} height={2} fill="#15803d" />
+        </>
+      );
+    case 'phoenix':
+      return (
+        <>
+          {badgePlate}
+          <rect x={8} y={10 + dy} width={5} height={5} fill={fg} />
+          <rect x={19} y={10 + dy} width={5} height={5} fill={fg} />
+          <rect x={13} y={8 + dy} width={6} height={10} fill={fg} />
+          <rect x={14} y={7 + dy} width={4} height={3} fill="#fde047" />
+          <rect x={12} y={18 + dy} width={8} height={4} fill="#ef4444" />
+          <rect x={15} y={9 + dy} width={2} height={2} fill="#ffffff" />
+        </>
+      );
+    case 'cockerel':
+      return (
+        <>
+          {badgePlate}
+          <rect x={13} y={8 + dy} width={4} height={2} fill="#ef4444" />
+          <rect x={14} y={10 + dy} width={4} height={4} fill={fg} />
+          <rect x={18} y={11 + dy} width={2} height={2} fill="#fde047" />
+          <rect x={11} y={13 + dy} width={7} height={5} fill={fg} />
+          <rect x={10} y={12 + dy} width={3} height={4} fill={fg} />
+          <rect x={13} y={18 + dy} width={6} height={4} fill="#f8fafc" />
+          <rect x={15} y={19 + dy} width={2} height={2} fill={outline} />
+        </>
+      );
+    case 'hammers':
+      return (
+        <>
+          {badgePlate}
+          <rect x={9} y={9 + dy} width={5} height={3} fill={fg} />
+          <rect x={18} y={9 + dy} width={5} height={3} fill={fg} />
+          <rect x={11} y={12 + dy} width={2} height={8} fill="#d97706" />
+          <rect x={19} y={12 + dy} width={2} height={8} fill="#d97706" />
+          <rect x={14} y={14 + dy} width={4} height={3} fill="#fde047" />
+          <rect x={11} y={19 + dy} width={10} height={2} fill={fg} />
+        </>
+      );
+    case 'fox':
+      return (
+        <>
+          {badgePlate}
+          <rect x={10} y={8 + dy} width={3} height={4} fill="#ea580c" />
+          <rect x={19} y={8 + dy} width={3} height={4} fill="#ea580c" />
+          <rect x={11} y={11 + dy} width={10} height={6} fill="#ea580c" />
+          <rect x={12} y={15 + dy} width={8} height={4} fill="#f8fafc" />
+          <rect x={12} y={13 + dy} width={2} height={2} fill="#090e1c" />
+          <rect x={18} y={13 + dy} width={2} height={2} fill="#090e1c" />
+          <rect x={15} y={18 + dy} width={2} height={2} fill="#090e1c" />
+        </>
+      );
+    case 'zebra':
+      return (
+        <>
+          {badgePlate}
+          <rect x={11} y={8 + dy} width={10} height={13} fill="#f8fafc" />
+          <rect x={11} y={10 + dy} width={10} height={2} fill="#090e1c" />
+          <rect x={11} y={14 + dy} width={10} height={2} fill="#090e1c" />
+          <rect x={13} y={18 + dy} width={6} height={2} fill="#090e1c" />
+          <rect x={13} y={8 + dy} width={6} height={2} fill={fg} />
+          <rect x={17} y={11 + dy} width={2} height={2} fill="#ef4444" />
+        </>
+      );
+    case 'kirin':
+      return (
+        <>
+          {badgePlate}
+          <rect x={12} y={7 + dy} width={2} height={3} fill="#fde047" />
+          <rect x={18} y={7 + dy} width={2} height={3} fill="#fde047" />
+          <rect x={10} y={10 + dy} width={12} height={6} fill={fg} />
+          <rect x={12} y={16 + dy} width={8} height={5} fill={fg} />
+          <rect x={13} y={12 + dy} width={2} height={2} fill="#ffffff" />
+          <rect x={17} y={12 + dy} width={2} height={2} fill="#ffffff" />
+        </>
+      );
+    case 'rabbit':
+      return (
+        <>
+          {badgePlate}
+          <rect x={12} y={7 + dy} width={2} height={6} fill="#f8fafc" />
+          <rect x={18} y={7 + dy} width={2} height={6} fill="#f8fafc" />
+          <rect x={11} y={12 + dy} width={10} height={8} fill="#f8fafc" />
+          <rect x={13} y={14 + dy} width={2} height={2} fill="#38bdf8" />
+          <rect x={17} y={14 + dy} width={2} height={2} fill="#38bdf8" />
+          <rect x={15} y={17 + dy} width={2} height={2} fill="#ec4899" />
+        </>
+      );
+    case 'shark':
+      return (
+        <>
+          {badgePlate}
+          <rect x={14} y={8 + dy} width={4} height={4} fill="#38bdf8" />
+          <rect x={10} y={12 + dy} width={12} height={5} fill="#0284c7" />
+          <rect x={11} y={16 + dy} width={10} height={3} fill="#f8fafc" />
+          <rect x={13} y={17 + dy} width={6} height={1} fill="#090e1c" />
+          <rect x={18} y={13 + dy} width={2} height={2} fill="#ffffff" />
+        </>
+      );
+    case 'beetle':
+      return (
+        <>
+          {badgePlate}
+          <rect x={11} y={8 + dy} width={2} height={4} fill={fg} />
+          <rect x={19} y={8 + dy} width={2} height={4} fill={fg} />
+          <rect x={12} y={11 + dy} width={8} height={9} fill={fg} />
+          <rect x={15} y={12 + dy} width={2} height={8} fill="#090e1c" />
+          <rect x={9} y={13 + dy} width={3} height={2} fill={fg} />
+          <rect x={20} y={13 + dy} width={3} height={2} fill={fg} />
+          <rect x={9} y={17 + dy} width={3} height={2} fill={fg} />
+          <rect x={20} y={17 + dy} width={3} height={2} fill={fg} />
+        </>
+      );
+    case 'cat':
+      return (
+        <>
+          {badgePlate}
+          <rect x={11} y={8 + dy} width={3} height={4} fill="#94a3b8" />
+          <rect x={18} y={8 + dy} width={3} height={4} fill="#94a3b8" />
+          <rect x={11} y={11 + dy} width={10} height={8} fill="#94a3b8" />
+          <rect x={12} y={13 + dy} width={2} height={2} fill="#38bdf8" />
+          <rect x={18} y={13 + dy} width={2} height={2} fill="#38bdf8" />
+          <rect x={15} y={16 + dy} width={2} height={2} fill="#f8fafc" />
+        </>
+      );
+    case 'trex':
+      return (
+        <>
+          {badgePlate}
+          <rect x={12} y={8 + dy} width={9} height={5} fill={fg} />
+          <rect x={16} y={12 + dy} width={5} height={2} fill="#f8fafc" />
+          <rect x={10} y={13 + dy} width={6} height={7} fill={fg} />
+          <rect x={9} y={17 + dy} width={3} height={3} fill={fg} />
+          <rect x={14} y={9 + dy} width={2} height={2} fill="#fde047" />
+        </>
+      );
+    case 'dolphin':
+      return (
+        <>
+          {badgePlate}
+          <rect x={11} y={10 + dy} width={10} height={4} fill="#38bdf8" />
+          <rect x={9} y={13 + dy} width={6} height={4} fill="#38bdf8" />
+          <rect x={17} y={13 + dy} width={6} height={4} fill="#38bdf8" />
+          <rect x={13} y={14 + dy} width={6} height={3} fill="#f8fafc" />
+          <rect x={10} y={19 + dy} width={12} height={2} fill="#0284c7" />
+        </>
+      );
+    case 'crescent':
+      return (
+        <>
+          {badgePlate}
+          <rect x={12} y={8 + dy} width={8} height={13} fill={fg} />
+          <rect x={15} y={10 + dy} width={7} height={9} fill={outline} />
+          <rect x={18} y={13 + dy} width={3} height={3} fill="#fde047" />
+        </>
+      );
+    case 'bear_tree':
+      return (
+        <>
+          {badgePlate}
+          <rect x={15} y={8 + dy} width={6} height={6} fill="#15803d" />
+          <rect x={17} y={14 + dy} width={2} height={6} fill="#92400e" />
+          <rect x={10} y={12 + dy} width={5} height={8} fill="#78350f" />
+          <rect x={11} y={10 + dy} width={3} height={3} fill="#78350f" />
+        </>
+      );
+    case 'seahorse':
+      return (
+        <>
+          {badgePlate}
+          <rect x={14} y={8 + dy} width={5} height={4} fill={fg} />
+          <rect x={18} y={10 + dy} width={3} height={2} fill={fg} />
+          <rect x={13} y={12 + dy} width={5} height={6} fill={fg} />
+          <rect x={11} y={13 + dy} width={2} height={4} fill="#38bdf8" />
+          <rect x={14} y={18 + dy} width={4} height={3} fill={fg} />
+        </>
+      );
+    case 'bridge':
+      return (
+        <>
+          {badgePlate}
+          <rect x={9} y={13 + dy} width={14} height={2} fill={fg} />
+          <rect x={11} y={9 + dy} width={2} height={12} fill={fg} />
+          <rect x={19} y={9 + dy} width={2} height={12} fill={fg} />
+          <rect x={13} y={11 + dy} width={6} height={2} fill="#fde047" />
+          <rect x={9} y={19 + dy} width={14} height={2} fill="#38bdf8" />
         </>
       );
     case 'ball':

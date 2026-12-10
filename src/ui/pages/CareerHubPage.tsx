@@ -45,6 +45,20 @@ import {
   resolveEventNarrative,
   resolveInteractiveLifeEvent,
 } from '../../engine/lifeEventsEngine';
+import {
+  applyOffPitchActivity,
+  ensureOffPitchProfile,
+  getAvailableOffPitchActivities,
+  getAvailableSponsorDeals,
+  getForeignLanguageFluency,
+  isPlayerPlayingAbroad,
+  signSponsorDeal,
+} from '../../engine/offPitchEngine';
+import {
+  applyRehabRegimen,
+  applySidelinedStudy,
+  getIntensiveRehabCost,
+} from '../../engine/rehabEngine';
 import { syncSquadRivalry } from '../../engine/squadRivalrySystem';
 import {
   acceptLoyaltyCounterOffer,
@@ -58,7 +72,9 @@ import type {
   Language,
   LifeEvent,
   ManagerModeState,
+  OffPitchActivityCategory,
   PlayerState,
+  RehabMode,
   ResolvedLifeEventResult,
   SquadRole,
   TacticalStyle,
@@ -139,6 +155,7 @@ export function CareerHubPage({
   const [negRole, setNegRole] = useState<SquadRole>('starter');
   const [negFeedback, setNegFeedback] = useState<string>('');
   const [feedbackBanner, setFeedbackBanner] = useState<string>('');
+  const [offPitchCat, setOffPitchCat] = useState<'all' | OffPitchActivityCategory>('all');
   const [continentFilter, setContinentFilter] = useState<'all' | ContinentId>('all');
   const [selectedLeagueId, setSelectedLeagueId] = useState<string>(
     world.clubs[player.contract.clubId]?.leagueId ?? world.leagues[0]?.id ?? '',
@@ -206,6 +223,113 @@ export function CareerHubPage({
   const effectiveCeiling = getEffectivePotentialCeiling(player);
   const weeklyTaxPct = Math.round(getWeeklyTaxRate(player.contract.weeklyWage) * 100);
   const currentAgent = AGENTS.find((a) => a.id === player.agentId) ?? AGENTS[0]!;
+  const offPitch = ensureOffPitchProfile(player);
+  const playingAbroad = isPlayerPlayingAbroad(player, world);
+  const localLanguageFluency = getForeignLanguageFluency(player, club.nationId);
+  const availableOffPitchActivities = getAvailableOffPitchActivities(player, world);
+  const filteredOffPitchActivities =
+    offPitchCat === 'all'
+      ? availableOffPitchActivities
+      : availableOffPitchActivities.filter((a) => a.category === offPitchCat);
+  const availableSponsorDeals = getAvailableSponsorDeals(player, club);
+  const intensiveRehabCost = getIntensiveRehabCost(player);
+
+  const handleRehabRegimen = (mode: RehabMode, e: React.MouseEvent<HTMLButtonElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const res = applyRehabRegimen(player, mode, club);
+    if (!res.ok) {
+      pixelAudio.playSfx('groan');
+      emitFloatingText(
+        rect.left + rect.width / 2,
+        rect.top,
+        tr(language, 'Unavailable', 'ทำไม่ได้'),
+        'rose',
+      );
+      setFeedbackBanner(tr(language, res.messageEn, res.messageTh));
+      return;
+    }
+    if (res.cleared) {
+      pixelAudio.playSfx('celebrate');
+      emitConfetti(rect.left + rect.width / 2, rect.top);
+    } else if (mode === 'rush_return') {
+      pixelAudio.playSfx('injury');
+      emitSparks(rect.left + rect.width / 2, rect.top, 'rose', 6);
+    } else {
+      pixelAudio.playSfx('stamp');
+      emitSparks(rect.left + rect.width / 2, rect.top, 'emerald', 6);
+    }
+    setFeedbackBanner(tr(language, res.messageEn, res.messageTh));
+    onUpdateState(res.player, world);
+  };
+
+  const handleSidelinedStudy = (
+    focus: 'film_room' | 'dressing_room',
+    e: React.MouseEvent<HTMLButtonElement>,
+  ) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const workingWorld: WorldState = {
+      ...world,
+      teammates: world.teammates.map((tm) => ({ ...tm })),
+    };
+    const res = applySidelinedStudy(player, focus, workingWorld);
+    if (!res.ok) {
+      pixelAudio.playSfx('groan');
+      setFeedbackBanner(tr(language, res.messageEn, res.messageTh));
+      return;
+    }
+    pixelAudio.playSfx('stamp');
+    emitSparks(rect.left + rect.width / 2, rect.top, 'sky', 6);
+    setFeedbackBanner(tr(language, res.messageEn, res.messageTh));
+    onUpdateState(res.player, workingWorld);
+  };
+
+  const handleDoOffPitchActivity = (
+    activityId: string,
+    e: React.MouseEvent<HTMLButtonElement>,
+  ) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const workingWorld: WorldState = {
+      ...world,
+      teammates: world.teammates.map((tm) => ({ ...tm })),
+      newsFeed: [...world.newsFeed],
+    };
+    const res = applyOffPitchActivity(player, activityId, workingWorld, world.seed);
+    if (!res.ok) {
+      pixelAudio.playSfx('groan');
+      emitFloatingText(
+        rect.left + rect.width / 2,
+        rect.top,
+        tr(language, 'Blocked', 'ไม่พร้อม'),
+        'rose',
+      );
+      setFeedbackBanner(tr(language, res.messageEn, res.messageTh));
+      return;
+    }
+    pixelAudio.playSfx('celebrate');
+    emitSparks(rect.left + rect.width / 2, rect.top, 'emerald', 6);
+    if (res.newsItem) {
+      workingWorld.newsFeed = [res.newsItem, ...workingWorld.newsFeed].slice(0, 30);
+    }
+    setFeedbackBanner(tr(language, res.messageEn, res.messageTh));
+    onUpdateState(res.player, workingWorld);
+  };
+
+  const handleSignSponsor = (dealId: string, e: React.MouseEvent<HTMLButtonElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const res = signSponsorDeal(player, dealId, club, world);
+    if (!res.ok) {
+      pixelAudio.playSfx('groan');
+      setFeedbackBanner(tr(language, res.messageEn, res.messageTh));
+      return;
+    }
+    pixelAudio.playSfx('coin');
+    emitConfetti(rect.left + rect.width / 2, rect.top);
+    const nextWorld: WorldState = res.newsItem
+      ? { ...world, newsFeed: [res.newsItem, ...world.newsFeed].slice(0, 30) }
+      : world;
+    setFeedbackBanner(tr(language, res.messageEn, res.messageTh));
+    onUpdateState(res.player, nextWorld);
+  };
 
   const handleAdvanceWeek = (e: React.MouseEvent<HTMLButtonElement>) => {
     pixelAudio.playSfx('swoosh');
@@ -733,36 +857,78 @@ export function CareerHubPage({
         </div>
       )}
 
-      {/* Injury Alert Strip */}
-      {player.injury && (
-        <div className="pixel-panel bg-rose-950/70 border-rose-600 p-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs sm:text-sm text-rose-200 font-bold">
-            <PixelIcon id="bandage" size={18} />
+      {/* Comeback Watch Banner after Clearing an Injury */}
+      {!player.injury && player.comebackPending && (
+        <div className="pixel-panel-emerald p-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 font-bold text-emerald-200">
+            <PixelIcon id="medical" size={18} />
             <span>
               {tr(
                 language,
-                `Injured: ${player.injury.nameEn} (${player.injury.weeksRemaining} weeks left)`,
-                `บาดเจ็บ: ${player.injury.nameTh} (พักอีก ${player.injury.weeksRemaining} สัปดาห์)`,
+                `Medical Clearance: Ready for comeback match after ${player.lastCompletedInjuryNameEn ?? 'injury'}!`,
+                enforceThaiBilateralSpacing(
+                  `ผ่านการประเมินแพทย์: พร้อมลงสนามนัดคัมแบ็กหลังหายจากอาการ ${player.lastCompletedInjuryNameTh ?? 'บาดเจ็บ'}!`,
+                ),
               )}
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              pixelAudio.playSfx('injury');
-              onUpdateState(usePainkillersForInjury(player), world);
-              setFeedbackBanner(
-                tr(
+          <span className="font-pixel text-[10px] bg-emerald-400 text-slate-950 px-2 py-0.5">
+            {tr(language, 'COMEBACK WATCH', 'พร้อมคัมแบ็ก')}
+          </span>
+        </div>
+      )}
+
+      {/* Injury Alert Strip */}
+      {player.injury && (
+        <div className="pixel-panel bg-rose-950/70 border-rose-600 p-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2 text-xs sm:text-sm text-rose-200 font-bold flex-wrap">
+              <PixelIcon id="bandage" size={18} />
+              <span>
+                {tr(
                   language,
-                  'Injected painkillers to clear match status, increasing long-term physical wear.',
-                  'ฉีดยาแก้ปวดเพื่อกลับมาลงสนามทันที แต่เพิ่มความสึกหรอระยะยาวต่อร่างกาย',
-                ),
-              );
-            }}
-            className="pixel-btn pixel-btn-crimson px-3 py-1.5 text-xs font-bold"
-          >
-            {tr(language, 'Risk Painkiller Shot (+Wear)', 'เสี่ยงฉีดยาแก้ปวดลงแข่ง')}
-          </button>
+                  `Injured: ${player.injury.nameEn} (${player.injury.weeksRemaining} weeks left)`,
+                  enforceThaiBilateralSpacing(
+                    `บาดเจ็บ: ${player.injury.nameTh} (พักอีก ${player.injury.weeksRemaining} สัปดาห์)`,
+                  ),
+                )}
+              </span>
+              {player.injury.relapseRisk !== undefined && (
+                <span className="text-[10px] bg-slate-950/80 border border-rose-400/50 text-amber-200 px-1.5 py-0.5 tabular-nums">
+                  {tr(language, 'Relapse Risk', 'เสี่ยงเจ็บซ้ำ')}: {player.injury.relapseRisk}%
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              onClick={() => {
+                pixelAudio.playSfx('click');
+                setTab('training');
+              }}
+              className="pixel-btn pixel-btn-gold px-3 py-1.5 text-xs font-bold"
+            >
+              {tr(language, 'Open Rehab Hub', 'เปิดศูนย์ฟื้นฟูอาการเจ็บ')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                pixelAudio.playSfx('injury');
+                onUpdateState(usePainkillersForInjury(player), world);
+                setFeedbackBanner(
+                  tr(
+                    language,
+                    'Injected painkillers to clear match status, increasing long-term physical wear.',
+                    'ฉีดยาแก้ปวดเพื่อกลับมาลงสนามทันที แต่เพิ่มความสึกหรอระยะยาวต่อร่างกาย',
+                  ),
+                );
+              }}
+              className="pixel-btn pixel-btn-crimson px-3 py-1.5 text-xs font-bold"
+            >
+              {tr(language, 'Risk Painkiller Shot (+Wear)', 'เสี่ยงฉีดยาแก้ปวดลงแข่ง')}
+            </button>
+          </div>
         </div>
       )}
 
@@ -1203,6 +1369,157 @@ export function CareerHubPage({
               })}
             </div>
 
+            {/* Interactive Medical & Rehabilitation Hub when Injured */}
+            {player.injury && (
+              <div className="pixel-panel border-rose-500/80 bg-rose-950/45 p-3 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-500/40 pb-1.5">
+                  <h3 className="text-xs font-bold text-rose-200 flex items-center gap-1.5">
+                    <PixelIcon id="medical" size={15} />
+                    <span>
+                      {tr(language, 'Medical & Rehabilitation Hub', 'ศูนย์การแพทย์และฟื้นฟูอาการบาดเจ็บ')}
+                    </span>
+                  </h3>
+                  <span className="text-[10px] font-bold bg-slate-950/80 text-amber-300 px-2 py-0.5 tabular-nums">
+                    {tr(language, `${player.injury.weeksRemaining} wk left`, `พัก ${player.injury.weeksRemaining} สัปดาห์`)}
+                  </span>
+                </div>
+
+                <div className="pixel-panel-dark p-2.5 space-y-1.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+                    <span className="text-white">
+                      {tr(language, player.injury.nameEn, player.injury.nameTh)}
+                    </span>
+                    <span className="text-[10px] uppercase bg-rose-900 text-rose-100 px-1.5 py-0.5">
+                      {player.injury.bodyPart ?? 'muscle'} · {player.injury.severity}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-300 tabular-nums">
+                    <span>{tr(language, 'Relapse Risk', 'ความเสี่ยงบาดเจ็บซ้ำ')}</span>
+                    <span className="font-bold text-amber-300">
+                      {player.injury.relapseRisk ?? 24}%
+                    </span>
+                  </div>
+                  <PixelStatBar
+                    value={player.injury.relapseRisk ?? 24}
+                    color={(player.injury.relapseRisk ?? 24) >= 45 ? 'rose' : 'amber'}
+                    heightClass="h-1.5"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-1.5">
+                  <button
+                    type="button"
+                    disabled={Boolean(player.injury.rehabChosenThisWeek) || weeklyActionsLeft < 1}
+                    onClick={(e) => handleRehabRegimen('conservative', e)}
+                    className={`pixel-btn pixel-btn-emerald text-left p-2 text-xs space-y-0.5 ${
+                      player.injury.rehabChosenThisWeek || weeklyActionsLeft < 1 ? 'opacity-55' : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between font-bold">
+                      <span>{tr(language, 'Conservative Physiotherapy (Free)', 'กายภาพบำบัดแบบปลอดภัย (ฟรี)')}</span>
+                      <span className="text-[10px]">-1 AP</span>
+                    </div>
+                    <p className="text-[10px] text-emerald-100/90">
+                      {tr(
+                        language,
+                        'Steady healing, drops relapse risk -14% and reduces long-term wear.',
+                        'ฟื้นตัวมั่นคง ลดความเสี่ยงเจ็บซ้ำ - 14% และลดความสึกหรอระยะยาว',
+                      )}
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={
+                      Boolean(player.injury.rehabChosenThisWeek) ||
+                      weeklyActionsLeft < 1 ||
+                      player.money < intensiveRehabCost
+                    }
+                    onClick={(e) => handleRehabRegimen('intensive', e)}
+                    className={`pixel-btn pixel-btn-sapphire text-left p-2 text-xs space-y-0.5 ${
+                      player.injury.rehabChosenThisWeek ||
+                      weeklyActionsLeft < 1 ||
+                      player.money < intensiveRehabCost
+                        ? 'opacity-55'
+                        : ''
+                    }`}
+                  >
+                    <div className="flex items-center justify-between font-bold tabular-nums">
+                      <span>
+                        {tr(
+                          language,
+                          `Intensive Specialist Rehab ($${intensiveRehabCost.toLocaleString()})`,
+                          enforceThaiBilateralSpacing(
+                            `คอร์สฟื้นฟูเฉพาะทางเข้มข้น ($${intensiveRehabCost.toLocaleString()})`,
+                          ),
+                        )}
+                      </span>
+                      <span className="text-[10px]">-1 AP</span>
+                    </div>
+                    <p className="text-[10px] text-sky-100/90">
+                      {tr(
+                        language,
+                        'Trims 2-3 weeks from recovery timeline and lowers relapse risk.',
+                        'เร่งหายไวขึ้น 2-3 สัปดาห์ พร้อมลดความเสี่ยงเจ็บซ้ำ',
+                      )}
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={(e) => handleRehabRegimen('rush_return', e)}
+                    className="pixel-btn pixel-btn-crimson text-left p-2 text-xs space-y-0.5"
+                  >
+                    <div className="flex items-center justify-between font-bold">
+                      <span>
+                        {tr(language, 'Rush Return Protocol (+28% Relapse Risk)', 'เร่งคืนสนามฉุกเฉิน (+ 28% เสี่ยงเจ็บซ้ำ)')}
+                      </span>
+                      <span className="text-[10px]">+10 Wear</span>
+                    </div>
+                    <p className="text-[10px] text-rose-100/90">
+                      {tr(
+                        language,
+                        'Forces early clearance (<=3 wks) or cuts 3 wks with high chronic wear.',
+                        'ฝืนลงสนามทันทีหากเหลือ <= 3 สัปดาห์ แต่เพิ่มภาระเรื้อรังสูง',
+                      )}
+                    </p>
+                  </button>
+                </div>
+
+                <div className="pt-1 border-t border-rose-500/35 space-y-1.5">
+                  <p className="text-[11px] font-bold text-amber-200">
+                    {tr(language, 'Sidelined Productivity (1/wk)', 'พัฒนาตนเองช่วงพักรักษาตัว (1 ครั้ง/สัปดาห์)')}
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={Boolean(player.injury.sidelinedStudyUsedThisWeek) || weeklyActionsLeft < 1}
+                      onClick={(e) => handleSidelinedStudy('film_room', e)}
+                      className={`pixel-btn pixel-btn-teal text-left p-2 text-[11px] font-bold ${
+                        player.injury.sidelinedStudyUsedThisWeek || weeklyActionsLeft < 1
+                          ? 'opacity-55'
+                          : ''
+                      }`}
+                    >
+                      {tr(language, 'Film Room Study (+Vision XP)', 'วิเคราะห์เทปเกม (+XP วิสัยทัศน์)')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={Boolean(player.injury.sidelinedStudyUsedThisWeek) || weeklyActionsLeft < 1}
+                      onClick={(e) => handleSidelinedStudy('dressing_room', e)}
+                      className={`pixel-btn pixel-btn-gold text-left p-2 text-[11px] font-bold ${
+                        player.injury.sidelinedStudyUsedThisWeek || weeklyActionsLeft < 1
+                          ? 'opacity-55'
+                          : ''
+                      }`}
+                    >
+                      {tr(language, 'Dressing Room Support (+Trust)', 'หนุนเพื่อนในห้องแต่งตัว (+ความไว้ใจ)')}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Dedicated Weekly Recovery & Paid Physiotherapy Limits */}
             <div className="pt-2 border-t-2 border-slate-700 space-y-2">
               <div className="flex items-center justify-between gap-2">
@@ -1555,6 +1872,53 @@ export function CareerHubPage({
               </tbody>
             </table>
           </section>
+          )}
+
+          {/* Global Club AI Transfer & Boardroom Ticker */}
+          {world.aiReport && world.aiReport.recentMoves.length > 0 && (
+            <section className="pixel-panel p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-cyan-300 flex items-center gap-2">
+                  <PixelIcon id="globe" size={16} />
+                  <span>
+                    {tr(
+                      language,
+                      'Global Club AI Transfer & Boardroom Ticker',
+                      'ความเคลื่อนไหว AI ตลาดนักเตะและบอร์ดบริหารทั่วโลก',
+                    )}
+                  </span>
+                </h2>
+                <span className="text-[11px] text-slate-400 tabular-nums">
+                  {tr(language, `Week ${world.aiReport.lastProcessedWeek}`, `สัปดาห์ ${world.aiReport.lastProcessedWeek}`)}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
+                {world.aiReport.recentMoves.slice(0, 10).map((mv, idx) => {
+                  const destClub = world.clubs[mv.toClubId];
+                  return (
+                    <div
+                      key={`${mv.season}_${mv.week}_${mv.playerName}_${idx}`}
+                      className="pixel-panel-dark p-2.5 flex items-start gap-2.5 text-xs"
+                    >
+                      {destClub ? (
+                        <PixelClubCrest club={destClub} size={20} className="shrink-0" />
+                      ) : (
+                        <PixelIcon id="briefcase" size={18} className="shrink-0" />
+                      )}
+                      <div className="min-w-0 space-y-0.5">
+                        <div className="flex items-center gap-2 text-[10px] text-amber-300 font-bold">
+                          <span>S{mv.season} W{mv.week}</span>
+                          {mv.fee > 0 && <span>${mv.fee.toLocaleString()}</span>}
+                        </div>
+                        <p className="text-slate-100 leading-snug">
+                          {tr(language, mv.headlineEn, mv.headlineTh)}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
           )}
         </div>
       )}
@@ -2054,53 +2418,264 @@ export function CareerHubPage({
             </button>
           </section>
 
-          <section className="lg:col-span-8 pixel-panel p-4 space-y-3">
-            <h2 className="text-sm font-bold text-amber-300">
-              {tr(
-                language,
-                'Lifestyle, Recovery Staff, Investments & Charity',
-                'ไลฟ์สไตล์ ทีมดูแลส่วนตัว การลงทุน และมูลนิธิ',
+          <section className="lg:col-span-8 space-y-4">
+            {/* Foreign Language Fluency & Off-Pitch Life Activities */}
+            <div className="pixel-panel p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-700 pb-2">
+                <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                  <PixelIcon id="book" size={16} />
+                  <span>
+                    {tr(
+                      language,
+                      'Weekly Off-Pitch Activities & Social Life',
+                      'กิจกรรมชีวิตนอกสนามประจำสัปดาห์',
+                    )}
+                  </span>
+                </h2>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold tabular-nums">
+                  <span className="bg-emerald-950 text-emerald-300 border border-emerald-500/40 px-2 py-0.5">
+                    AP: {weeklyActionsLeft}/{MAX_WEEKLY_ACTIONS}
+                  </span>
+                  <span className="bg-sky-950 text-sky-200 border border-sky-500/40 px-2 py-0.5">
+                    {tr(language, 'Squad Chem', 'เคมีทีม')}:{' '}
+                    {offPitch.teammateChemistryBoost >= 0 ? '+' : ''}
+                    {offPitch.teammateChemistryBoost}
+                  </span>
+                  <span className="bg-slate-900 text-amber-200 border border-amber-500/35 px-2 py-0.5">
+                    {tr(language, 'Media Savvy', 'ทักษะสื่อ')}: {offPitch.mediaSavvy}
+                  </span>
+                </div>
+              </div>
+
+              {playingAbroad && (
+                <div className="pixel-panel-dark p-2.5 space-y-1 text-xs">
+                  <div className="flex items-center justify-between font-bold">
+                    <span className="text-cyan-200">
+                      {tr(
+                        language,
+                        `Foreign Language Fluency (${club.nationId.toUpperCase()})`,
+                        enforceThaiBilateralSpacing(
+                          `ความคล่องแคล่วภาษาท้องถิ่น (${club.nationId.toUpperCase()})`,
+                        ),
+                      )}
+                    </span>
+                    <span className="text-emerald-300 tabular-nums">{localLanguageFluency}%</span>
+                  </div>
+                  <PixelStatBar value={localLanguageFluency} color="cyan" heightClass="h-1.5" />
+                  <p className="text-[10px] text-slate-300">
+                    {tr(
+                      language,
+                      'Higher fluency increases teammate pass frequency and tactical understanding abroad.',
+                      'ยิ่งสื่อสารคล่อง เพื่อนร่วมทีมต่างแดนยิ่งจ่ายบอลให้บ่อยขึ้นในแมตช์',
+                    )}
+                  </p>
+                </div>
               )}
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {LIFESTYLE_ASSETS.map((asset) => {
-                const owned = player.ownedAssetIds.includes(asset.id);
-                return (
-                  <div
-                    key={asset.id}
-                    className="pixel-panel-dark p-3 flex flex-col justify-between gap-2"
+
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    { id: 'all', en: 'All Activities', th: 'ทุกหมวด' },
+                    { id: 'mastery', en: 'Mastery & Study', th: 'พัฒนาตนเอง' },
+                    { id: 'social', en: 'Social & Squad', th: 'สังคมและเพื่อนร่วมทีม' },
+                    { id: 'business', en: 'Business & Media', th: 'ธุรกิจและสื่อ' },
+                    { id: 'community', en: 'Community', th: 'เพื่อสังคม' },
+                  ] as const
+                ).map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => {
+                      pixelAudio.playSfx('click');
+                      setOffPitchCat(cat.id);
+                    }}
+                    className={`pixel-btn px-2.5 py-1 text-[11px] font-bold ${
+                      offPitchCat === cat.id ? 'pixel-btn-gold' : 'pixel-btn-slate'
+                    }`}
                   >
-                    <div className="flex items-start gap-2.5">
-                      <PixelIcon id={asset.icon} size={20} />
-                      <div>
-                        <p className="text-xs font-bold text-white">
-                          {tr(language, asset.nameEn, asset.nameTh)}
-                        </p>
-                        <p className="text-[11px] text-slate-400">
-                          {tr(language, asset.descEn, asset.descTh)}
-                        </p>
+                    {tr(language, cat.en, cat.th)}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-80 overflow-y-auto pr-1">
+                {filteredOffPitchActivities.map((act) => {
+                  const doneThisWeek = offPitch.completedActivitiesThisWeek.includes(act.id);
+                  const disabled =
+                    doneThisWeek ||
+                    weeklyActionsLeft < act.apCost ||
+                    player.money < act.cost;
+                  return (
+                    <div
+                      key={act.id}
+                      className="pixel-panel-dark p-2.5 flex flex-col justify-between gap-2"
+                    >
+                      <div className="flex items-start gap-2">
+                        <PixelIcon id={act.icon} size={18} className="shrink-0 mt-0.5" />
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-xs font-bold text-white leading-snug">
+                            {tr(language, act.nameEn, act.nameTh)}
+                          </p>
+                          <p className="text-[11px] text-slate-300 leading-snug">
+                            {tr(language, act.descEn, act.descTh)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-800">
+                        <span className="text-[11px] font-bold text-amber-300 tabular-nums">
+                          {act.cost > 0 ? `$${act.cost.toLocaleString()}` : tr(language, 'Free', 'ฟรี')}{' '}
+                          · -{act.apCost} AP
+                        </span>
+                        <button
+                          type="button"
+                          disabled={disabled}
+                          onClick={(e) => handleDoOffPitchActivity(act.id, e)}
+                          className={`pixel-btn px-2.5 py-1 text-[11px] font-bold ${
+                            doneThisWeek
+                              ? 'pixel-btn-emerald opacity-75'
+                              : disabled
+                                ? 'pixel-btn-slate opacity-50'
+                                : 'pixel-btn-teal'
+                          }`}
+                        >
+                          {doneThisWeek
+                            ? tr(language, 'Done', 'ทำแล้ว')
+                            : tr(language, 'Start', 'ทำกิจกรรม')}
+                        </button>
                       </div>
                     </div>
-                    <div className="flex items-center justify-between pt-1">
-                      <span className="text-xs font-bold text-amber-300 tabular-nums">
-                        ${asset.cost.toLocaleString()}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={owned || player.money < asset.cost}
-                        onClick={(e) => handleBuyAsset(asset.id, e)}
-                        className={`pixel-btn px-3 py-1 text-xs font-bold ${
-                          owned ? 'pixel-btn-emerald' : 'pixel-btn-sapphire'
-                        }`}
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Commercial Brand Sponsorships */}
+            <div className="pixel-panel p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                  <PixelIcon id="briefcase" size={16} />
+                  <span>{tr(language, 'Commercial Sponsor Deals', 'สัญญาพรีเซนเตอร์และสปอนเซอร์')}</span>
+                </h2>
+                {offPitch.activeSponsor && (
+                  <span className="text-[11px] font-bold bg-emerald-950 text-emerald-200 border border-emerald-500/40 px-2 py-0.5 tabular-nums">
+                    {tr(language, offPitch.activeSponsor.brandEn, offPitch.activeSponsor.brandTh)} · $
+                    {offPitch.activeSponsor.weeklyPayout.toLocaleString()}/wk ({offPitch.activeSponsor.weeksRemaining}w)
+                  </span>
+                )}
+              </div>
+
+              {availableSponsorDeals.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  {tr(
+                    language,
+                    'Raise your global Fame (8+) and match consistency to unlock brand partnerships.',
+                    'สะสมชื่อเสียงระดับ 8 ขึ้นไปและรักษาผลงานในสนามเพื่อปลดล็อกสัญญาพรีเซนเตอร์',
+                  )}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {availableSponsorDeals.map((deal) => {
+                    const isCurrent = offPitch.activeSponsor?.dealId === deal.id;
+                    return (
+                      <div
+                        key={deal.id}
+                        className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2 text-xs"
                       >
-                        {owned
-                          ? tr(language, 'Owned', 'ครอบครองแล้ว')
-                          : tr(language, 'Acquire', 'ซื้อ / ลงทุน')}
-                      </button>
+                        <div className="flex items-start gap-2 min-w-0">
+                          <PixelIcon id={deal.icon} size={18} className="shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            <p className="font-bold text-white truncate">
+                              {tr(language, deal.brandEn, deal.brandTh)}
+                            </p>
+                            <p className="text-[11px] text-emerald-300 tabular-nums">
+                              +${deal.signingBonus.toLocaleString()} · ${deal.weeklyPayout.toLocaleString()}/wk ({deal.durationWeeks}w)
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isCurrent}
+                          onClick={(e) => handleSignSponsor(deal.id, e)}
+                          className={`pixel-btn px-2.5 py-1 text-[11px] font-bold shrink-0 ${
+                            isCurrent ? 'pixel-btn-emerald' : 'pixel-btn-gold'
+                          }`}
+                        >
+                          {isCurrent
+                            ? tr(language, 'Active', 'ใช้งานอยู่')
+                            : tr(language, 'Sign Deal', 'เซ็นสัญญา')}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Lifestyle, Recovery Staff, Investments & Charity */}
+            <div className="pixel-panel p-4 space-y-3">
+              <h2 className="text-sm font-bold text-amber-300">
+                {tr(
+                  language,
+                  'Lifestyle, Recovery Staff, Investments & Charity',
+                  'ไลฟ์สไตล์ ทีมดูแลส่วนตัว การลงทุน และมูลนิธิ',
+                )}
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {LIFESTYLE_ASSETS.map((asset) => {
+                  const owned = player.ownedAssetIds.includes(asset.id);
+                  const cycle = owned ? offPitch.ventureCycles[asset.id] : undefined;
+                  return (
+                    <div
+                      key={asset.id}
+                      className="pixel-panel-dark p-3 flex flex-col justify-between gap-2"
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <PixelIcon id={asset.icon} size={20} />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-xs font-bold text-white">
+                              {tr(language, asset.nameEn, asset.nameTh)}
+                            </p>
+                            {cycle && (
+                              <span
+                                className={`text-[9px] font-bold px-1.5 py-0.5 border uppercase ${
+                                  cycle.cycleStatus === 'boom'
+                                    ? 'bg-emerald-950 text-emerald-200 border-emerald-400'
+                                    : cycle.cycleStatus === 'dip'
+                                      ? 'bg-rose-950 text-rose-200 border-rose-400'
+                                      : 'bg-sky-950 text-sky-200 border-sky-400'
+                                }`}
+                              >
+                                {cycle.cycleStatus} · ${cycle.lastNetProfit.toLocaleString()}/wk
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-400">
+                            {tr(language, asset.descEn, asset.descTh)}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-xs font-bold text-amber-300 tabular-nums">
+                          ${asset.cost.toLocaleString()}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={owned || player.money < asset.cost}
+                          onClick={(e) => handleBuyAsset(asset.id, e)}
+                          className={`pixel-btn px-3 py-1 text-xs font-bold ${
+                            owned ? 'pixel-btn-emerald' : 'pixel-btn-sapphire'
+                          }`}
+                        >
+                          {owned
+                            ? tr(language, 'Owned', 'ครอบครองแล้ว')
+                            : tr(language, 'Acquire', 'ซื้อ / ลงทุน')}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           </section>
         </div>

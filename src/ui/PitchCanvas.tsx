@@ -842,12 +842,57 @@ export function PitchCanvas({
                 ? ux + (sess.isHomeUser ? 28 : -28)
                 : defendGoalX + (sess.isHomeUser ? 8 : -8);
             drawCueLane(ux, uy, dx, dy, 0, isHot, false);
+          } else if (
+            act === 'drop_demand_ball' ||
+            act === 'track_back_defend' ||
+            act === 'signal_bench'
+          ) {
+            const backX = Math.round(
+              px + ((Math.min(88, Math.max(12, up.x + (sess.isHomeUser ? -14 : 14)))) / 100) * pw,
+            );
+            drawCueLane(ux, uy, backX, uy, 8, isHot, true);
+          } else if (act === 'drift_opposite_flank') {
+            const flankY = Math.round(py + ((up.y < 50 ? 80 : 20) / 100) * ph);
+            drawCueLane(ux, uy, ux, flankY, 12, isHot, true);
+          } else if (
+            act === 'gamble_counter' ||
+            act === 'rally_teammates' ||
+            act === 'demand_urgency' ||
+            act === 'channel_pressing' ||
+            act === 'ice_cold_response' ||
+            act === 'fire_back_trash' ||
+            act === 'sell_contact_ref' ||
+            act === 'calm_teammate' ||
+            act === 'argue_referee'
+          ) {
+            const fwdX = Math.round(
+              px + ((Math.min(90, Math.max(10, up.x + (sess.isHomeUser ? 12 : -12)))) / 100) * pw,
+            );
+            drawCueLane(ux, uy, fwdX, goalMidY, -10, isHot, act !== 'gamble_counter');
+          } else if (act === 'organize_wall' || act === 'bluff_penalty_taker') {
+            drawCueLane(
+              ux,
+              uy,
+              defendGoalX + (sess.isHomeUser ? 14 : -14),
+              goalMidY,
+              0,
+              isHot,
+              act === 'bluff_penalty_taker',
+            );
           } else {
             const clrX = Math.round(
               px + ((Math.min(88, Math.max(12, up.x + (sess.isHomeUser ? 14 : -14)))) / 100) * pw,
             );
             const clrY = Math.round(py + ((up.y < 50 ? 28 : 72) / 100) * ph);
-            drawCueLane(ux, uy, clrX, clrY, act === 'aerial_clear' ? -22 : 0, isHot, act === 'tactical_foul');
+            drawCueLane(
+              ux,
+              uy,
+              clrX,
+              clrY,
+              act === 'aerial_clear' ? -22 : 0,
+              isHot,
+              act === 'tactical_foul' || act === 'last_ditch_tactical_foul',
+            );
           }
         }
       } else if (userEnt) {
@@ -1016,6 +1061,23 @@ export function PitchCanvas({
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
           ctx.fillText(pl.primaryRole, ex, ey + 17);
+
+          if (sess.aiTacticalState?.doubleMarkingUser) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(251, 146, 60, 0.9)';
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([3, 3]);
+            ctx.beginPath();
+            ctx.ellipse(ex, ey + 8, pulse + 6, (pulse + 6) * 0.48, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#ea580c';
+            ctx.fillRect(ex + 9, ey - 24 + chevBob, 14, 8);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 6px "Press Start 2P", monospace';
+            ctx.fillText('2X', ex + 16, ey - 20 + chevBob);
+            ctx.restore();
+          }
         }
 
         // Ground shadow (pinned to turf)

@@ -202,6 +202,24 @@ export type ClubCrestSymbol =
   | 'flame'
   | 'ball'
   | 'cross'
+  | 'trident'
+  | 'rose'
+  | 'phoenix'
+  | 'cockerel'
+  | 'hammers'
+  | 'fox'
+  | 'zebra'
+  | 'kirin'
+  | 'rabbit'
+  | 'shark'
+  | 'beetle'
+  | 'cat'
+  | 'trex'
+  | 'dolphin'
+  | 'crescent'
+  | 'bear_tree'
+  | 'seahorse'
+  | 'bridge'
   | 'none';
 
 export type ClubCrestConfig = {
@@ -409,6 +427,23 @@ export type Fixture = {
   isDerby?: boolean;
 };
 
+export type InjuryBodyPart =
+  | 'hamstring'
+  | 'groin'
+  | 'ankle'
+  | 'knee'
+  | 'calf'
+  | 'shoulder'
+  | 'head';
+
+export type InjuryCause =
+  | 'overtraining'
+  | 'reckless_tackle'
+  | 'fatigue_match'
+  | 'painkiller_relapse';
+
+export type RehabMode = 'conservative' | 'intensive' | 'rush_return';
+
 export type InjuryState = {
   id: string;
   nameEn: string;
@@ -416,6 +451,13 @@ export type InjuryState = {
   severity: 'minor' | 'moderate' | 'severe';
   weeksRemaining: number;
   usedPainkillers: boolean;
+  bodyPart?: InjuryBodyPart;
+  cause?: InjuryCause;
+  initialWeeks?: number;
+  rehabMode?: RehabMode;
+  relapseRisk?: number; // 0..100
+  sidelinedStudyUsedThisWeek?: boolean;
+  rehabChosenThisWeek?: boolean;
 };
 
 export type TrainingFocus =
@@ -657,7 +699,24 @@ export type HighlightActionType =
   | 'gk_dive_left'
   | 'gk_dive_right'
   | 'gk_rush_out'
-  | 'gk_reflex_parry';
+  | 'gk_reflex_parry'
+  | 'drop_demand_ball'
+  | 'drift_opposite_flank'
+  | 'rally_teammates'
+  | 'stay_patient_shoulder'
+  | 'ice_cold_response'
+  | 'fire_back_trash'
+  | 'sell_contact_ref'
+  | 'channel_pressing'
+  | 'calm_teammate'
+  | 'demand_urgency'
+  | 'argue_referee'
+  | 'track_back_defend'
+  | 'gamble_counter'
+  | 'signal_bench'
+  | 'organize_wall'
+  | 'bluff_penalty_taker'
+  | 'last_ditch_tactical_foul';
 
 export type HighlightOption = {
   action: HighlightActionType;
@@ -679,7 +738,13 @@ export type HighlightScenarioType =
   | 'last_man_defense'
   | 'aerial_corner'
   | 'gk_penalty_faceoff'
-  | 'gk_one_on_one';
+  | 'gk_one_on_one'
+  | 'ball_starvation'
+  | 'trash_talk_duel'
+  | 'referee_controversy'
+  | 'tactical_exhaustion'
+  | 'gk_wall_command'
+  | 'defensive_tactical_foul';
 
 export type OffBallCommand = 'make_run' | 'drop_deep' | 'high_press' | 'hold_conserve';
 
@@ -831,6 +896,16 @@ export type HeroicCutInEvent = {
   isUserHero: true;
 };
 
+export type MatchAiTacticalState = {
+  mentality: MatchMentality;
+  formationLabel: string;
+  doubleMarkingUser: boolean;
+  subsUsed: number;
+  lastAdaptationMinute: number;
+  adaptationReasonEn?: string;
+  adaptationReasonTh?: string;
+};
+
 export type MatchSession = {
   fixture: Fixture;
   isHomeUser: boolean;
@@ -881,6 +956,12 @@ export type MatchSession = {
   scoutingReport?: MatchScoutingReport;
   lastTimingGrade?: 'sweet_spot' | 'good' | 'mistimed';
   lastTimingScore?: number;
+  matchMoraleShift?: number;
+  teammatePassBoost?: number;
+  touchesWithoutBallStreak?: number;
+  aiTacticalState?: MatchAiTacticalState;
+  psychologicalTagEn?: string;
+  psychologicalTagTh?: string;
 };
 
 export type SquadRivalryState = {
@@ -923,6 +1004,94 @@ export type ManagerModeState = {
   losses: number;
   trophiesWon: number;
   boardConfidence: number;
+};
+
+export type OffPitchActivityCategory = 'mastery' | 'social' | 'business' | 'community';
+
+export type OffPitchActivity = {
+  id: string;
+  category: OffPitchActivityCategory;
+  nameEn: string;
+  nameTh: string;
+  descEn: string;
+  descTh: string;
+  cost: number;
+  apCost: number;
+  minAge?: number;
+  minFame?: number;
+  requiresAbroad?: boolean;
+  icon: PixelIconId;
+  attributeBoost?: Partial<Record<keyof Attributes, number>>;
+  moraleDelta?: number;
+  energyDelta?: number;
+  disciplineDelta?: number;
+  fameDelta?: number;
+  familyBondDelta?: number;
+  fanApprovalDelta?: number;
+  managerTrustDelta?: number;
+  integrityDelta?: number;
+  teammateChemDelta?: number;
+  languageDelta?: number;
+  headlineEn: string;
+  headlineTh: string;
+};
+
+export type SponsorDeal = {
+  id: string;
+  brandEn: string;
+  brandTh: string;
+  categoryEn: string;
+  categoryTh: string;
+  minFame: number;
+  minTier?: number;
+  weeklyPayout: number;
+  signingBonus: number;
+  durationWeeks: number;
+  fameBonus: number;
+  integrityRequired?: number;
+  icon: PixelIconId;
+};
+
+export type ActiveSponsorContract = {
+  dealId: string;
+  brandEn: string;
+  brandTh: string;
+  weeklyPayout: number;
+  weeksRemaining: number;
+};
+
+export type BusinessVentureCycle = {
+  assetId: string;
+  lastReturnPct: number;
+  lastNetProfit: number;
+  cycleStatus: 'boom' | 'steady' | 'dip';
+};
+
+export type OffPitchProfile = {
+  languageFluency: Record<string, number>;
+  teammateChemistryBoost: number;
+  mediaSavvy: number;
+  activeSponsor: ActiveSponsorContract | null;
+  completedActivitiesThisWeek: string[];
+  ventureCycles: Record<string, BusinessVentureCycle>;
+  lastLifeReportEn?: string;
+  lastLifeReportTh?: string;
+};
+
+export type WorldAiTransferMove = {
+  season: number;
+  week: number;
+  playerName: string;
+  fromClubId: string;
+  toClubId: string;
+  fee: number;
+  headlineEn: string;
+  headlineTh: string;
+};
+
+export type WorldAiReport = {
+  recentMoves: WorldAiTransferMove[];
+  lastProcessedWeek: number;
 };
 
 export type PlayerState = {
@@ -994,6 +1163,10 @@ export type PlayerState = {
   pendingFollowUps?: PendingStoryFollowUp[];
   recentMatchRatings?: number[];
   squadRivalry?: SquadRivalryState | null;
+  offPitch?: OffPitchProfile;
+  comebackPending?: boolean;
+  lastCompletedInjuryNameEn?: string;
+  lastCompletedInjuryNameTh?: string;
 };
 
 export type WorldState = {
@@ -1008,6 +1181,7 @@ export type WorldState = {
   transferOffers: TransferOffer[];
   scoutWatchlist?: ScoutInterestEntry[];
   loyaltyCounterOffer?: LoyaltyCounterOffer | null;
+  aiReport?: WorldAiReport;
   records: {
     mostCareerGoals: { holder: string; value: number; isPlayer: boolean };
     mostCareerAssists: { holder: string; value: number; isPlayer: boolean };
@@ -1106,4 +1280,8 @@ export type PixelIconId =
   | 'target'
   | 'sprint'
   | 'handshake'
-  | 'radar';
+  | 'radar'
+  | 'book'
+  | 'brain'
+  | 'coffee'
+  | 'building';

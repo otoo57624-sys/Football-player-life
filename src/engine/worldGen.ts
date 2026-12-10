@@ -3,6 +3,7 @@ import { computeTalentModifiers, rollBirthTalents } from '../data/birthTalentsCa
 import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog';
 import { enforceThaiBilateralSpacing } from '../data/i18n';
 import { AGENTS, NATIONS } from '../data/worldCatalog';
+import { createDefaultOffPitchProfile } from './offPitchEngine';
 import { createRng } from './prng';
 import { syncSquadRivalry } from './squadRivalrySystem';
 import type {
@@ -776,6 +777,10 @@ export function generateWorldUniverse(
     transferOffers: [],
     scoutWatchlist: [],
     loyaltyCounterOffer: null,
+    aiReport: {
+      recentMoves: [],
+      lastProcessedWeek: 0,
+    },
     records: {
       mostCareerGoals: { holder: 'V. Ribeiro', value: 420, isPlayer: false },
       mostCareerAssists: { holder: 'L. Montoya', value: 245, isPlayer: false },
@@ -1202,6 +1207,8 @@ export function createInitialPlayerState(params: {
     pendingFollowUps: [],
     recentMatchRatings: [],
     squadRivalry: null,
+    offPitch: createDefaultOffPitchProfile(birth.nationId),
+    comebackPending: false,
   };
 
   return {

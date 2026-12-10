@@ -1,0 +1,134 @@
+# MASTER PROMPT: EPIC-SCALE EXPANSION — ENORMOUS OFF-PITCH LIFE ACTIVITIES, PSYCHOLOGICAL & TACTICAL IN-MATCH DECISION EVENTS, DEEP INJURY & REHAB SYSTEM, SMARTER GLOBAL CLUB AI & MASSIVE MULTI-DIVISION WORLD CLUBS WITH BESPOKE HERALDIC PIXEL CRESTS
+
+Act as a Principal Game Systems Architect, Lead Life-Sim & Sports Narrative Designer, Tactical Match Engine & AI Strategist, 16-Bit Pixel-Art Heraldry Artist, and Senior TypeScript/React Engineer. Deliver **studio-grade, production-ready `TypeScript` + `React` code** with zero shortcuts, zero stub functions, zero `any` type hacks, and 100% backward save-file compatibility.
+
+Inspect the entire repository first and read `PROGRESS.md` to understand the current architecture, weekly schedule loop, live 2D match simulation, club database, crest renderer, and UI components. Modularize cleanly into dedicated, strongly typed engines while preserving all existing visual polish, `1x`–`5x` match speeds, dead-center zero-scroll modals, Auto/Manual viewport scaling, procedural chiptune jukebox, player-only pixel cut-ins, and save compatibility.
+
+---
+
+## 1. MASSIVE EXPANSION OF OFF-PITCH LIFE ACTIVITIES & LIFESTYLE DEPTH
+
+**Enormous Living World Beyond the Pitch Mandate:**
+Massively expand what the player can do outside of matches and standard training—turning every week into a rich, deeply personal career and life simulation where money, relationships, fame, discipline, and mental balance matter:
+
+1. **Huge Variety of Interactive Off-Pitch Activities (Categorized & Rewarding):**
+   - **Personal Mastery & Tactical Study:** Private skill clinics, video-analysis film rooms (boosting tactical IQ and upcoming match readiness), sports psychology & meditation sessions (restoring composure and mental resilience), language classes when playing abroad (accelerating chemistry with foreign teammates and managers), and media-training workshops.
+   - **Social, Teammate Chemistry & Relationships:** Organizing team dinners or gaming nights to boost dressing-room chemistry, mentoring younger academy prospects, hanging out with loyal childhood friends, navigating romance/family milestones, supporting parents/siblings back home, and handling fan meet-and-greets.
+   - **Wealth, Business Ventures, Real Estate & Endorsements:** Buying apartments, luxury villas, and recovery gyms (which provide passive weekly morale/recovery bonuses), investing in local businesses, sports academies, cafes, or tech startups (with realistic risk/return cycles), negotiating commercial brand sponsorships, and hiring personal staff (private trainer, physio, chef, agent, PR manager).
+   - **Community, Charity & Lifestyle Choices:** Running grassroots youth football clinics in poor neighborhoods, donating to charity foundations for massive public goodwill, or indulging in high-end luxury lifestyle choices that boost fame while testing discipline.
+2. **Dynamic Consequences & Synergies:**
+   - Off-pitch activities must directly influence match morale, teammate pass frequency on the pitch, media headlines, sponsor offers, family happiness, and special multi-week life events.
+
+---
+
+## 2. MASSIVE IN-MATCH PSYCHOLOGICAL, TACTICAL & DRAMA DECISION EVENTS (FAR BEYOND JUST SHOOTING OR PASSING)
+
+**Living 90-Minute Drama & Mind-Games Mandate:**
+Transform live matches so **Key Decision Moments** include **dozens of gripping tactical, psychological, physical, and interpersonal situations**—not merely routine "shoot or pass" prompts:
+
+1. **Rich Non-Shooting/Passing In-Match Decision Scenarios:**
+   - **Defensive Isolation & Ball Starvation:** You haven't touched the ball for `20` minutes because a tight defensive block is starving you of service—choose to drop deep into midfield to demand the ball, drift to the opposite flank to overload space, loudly rally your teammates to push higher, or stay patient on the shoulder of the last defender.
+   - **Trash-Talk, Provocation & Mind Games:** An aggressive rival defender steps up and trash-talks you or fouls you off the ball—keep ice-cold composure and embarrass them with your next touch, fire back verbally to rattle their focus (risking a yellow card), sell the contact to pressure the referee, or channel your anger into high-intensity pressing.
+   - **Referee Controversies & Captaincy Moments:** A teammate loses their temper after a controversial call or a missed sitter—step in as a leader to calm them down before they get sent off, demand tactical urgency from the squad, or argue the call yourself.
+   - **Tactical Shape & Exhaustion Dilemmas:** Late in the `78'` minute with a fragile `1-0` lead (or chasing an equalizer) while your stamina is dropping—sacrifice your own attacking stats to track back and defend the lead, gamble everything on a lung-busting counter-attack, or signal the bench for tactical adjustments.
+   - **Goalkeeper & Defensive Specific Situations:** Facing psychological mind-games from a penalty taker, organizing a crumbling defensive wall on a dangerous `89'` free kick, or deciding whether to make a risky last-ditch tactical foul to stop a 1-on-1 breakaway.
+2. **Dead-Center, Zero-Scroll Presentation & Live Pitch Consequences:**
+   - Every in-match decision card must appear cleanly centered in the viewport with zero scrolling required, and every choice must visibly alter player behavior, morale, card risk, teammate chemistry, and real-time pitch action immediately afterward.
+
+---
+
+## 3. DEEP SPORTS INJURY, MEDICAL DILEMMAS & REHABILITATION SYSTEM
+
+**Authentic Athletic Vulnerability & Comeback Journey Mandate:**
+Introduce a realistic, engaging **Injury & Rehabilitation System** that turns physical setbacks into dramatic career chapters rather than a dull skip-button:
+
+1. **Realistic Injury Types, Severity & Causes:**
+   - Overtraining at low energy, reckless tackles, playing through fatigue, or risky painkiller injections can cause authentic football injuries ranging from minor knocks and hamstring/groin strains (`1`–`3` weeks) to serious ankle ligament sprains or knee injuries (`6`–`20+` weeks).
+2. **Interactive Recovery & Rehabilitation Gameplay:**
+   - While injured, unlock a dedicated **Medical & Rehab Hub** where the player makes weekly recovery decisions:
+     - Choose between **Conservative Physiotherapy** (safe, full durability recovery), **Intensive Specialist Rehab** (costs personal money to shave weeks off recovery), or **Rushing Back Early** (risking a severe chronic relapse).
+     - Attend **Tactical Film Sessions & Dressing-Room Support** while sidelined so mental attributes, tactical IQ, and teammate leadership continue growing even when unable to play.
+     - Navigate interactive **Injury Comeback Events** (fears of losing your starting spot to your position rival, media doubts, emotional return off the bench, and comeback goal celebrations).
+
+---
+
+## 4. SMARTER GLOBAL CLUB AI (TACTICAL INTELLIGENCE, TRANSFERS & SQUAD MANAGEMENT)
+
+**Living, Intelligent World Football Ecosystem Mandate:**
+Upgrade the AI governing every club and manager across the entire world so the football universe behaves realistically:
+
+1. **Tactical AI & Match Adaptation:**
+   - AI clubs adapt their formations, pressing intensity, and substitutions dynamically based on scoreline, squad strength, derby rivalry, and your player's threat level (such as double-marking you if you are on a hat-trick or dominating the league).
+2. **Intelligent Squad Building, Transfers & Promotion/Relegation:**
+   - AI clubs actively scout positions they genuinely need, buy and sell players across transfer windows, promote wonderkids from their academies, sack underperforming managers, and compete fiercely for league titles, continental qualification, and survival against relegation across **Division 1, Division 2, and Division 3**.
+
+---
+
+## 5. MASSIVE WORLDWIDE CLUB EXPANSION (DIVISION 1, DIVISION 2, DIVISION 3 & YOUTH TIERS) WITH SLIGHTLY ADAPTED REAL-WORLD NAMES & BESPOKE 16-BIT HERALDIC CRESTS
+
+**Enormous Multi-Tier Global Club Database & Custom Heraldry Mandate:**
+Massively expand the world club database across **Division 1 (Top Flight), Division 2 (Championship/Second Tier), Division 3 (Third Tier), and Youth Academies** across Europe, Asia (including Thailand, Japan, Korea, Middle East), South America, North America, and Africa—using recognizable **City + Color/Moniker** names (`100%` copyright- and trademark-safe) paired with authentic kit colors, kit patterns, and bespoke multi-layered `16-bit` pixel-art heraldic crests (`24x24` & `32x32` crisp grid, `image-rendering: pixelated`, `shape-rendering="crispEdges"`):
+
+1. **Core Curated Club Blueprints (Include All of These Plus Dozens More Across Divisions 1, 2 & 3):**
+   - **England (Divisions 1, 2 & 3):**
+     - `Manchester Red` (`แมนเชสเตอร์ เรด`) — Red shirt / white shorts, golden trident crest.
+     - `Manchester Sky` (`แมนเชสเตอร์ สกาย`) — Sky blue shirt / white shorts, sailing ship & red rose crest.
+     - `Merseyside Red` (`เมอร์ซีย์ไซด์ เรด`) — All-red kit, golden phoenix crest.
+     - `North London Cannon` (`นอร์ท ลอนดอน แคนนอน`) — Red shirt with white sleeves, golden cannon crest.
+     - `West London Blue` (`เวสต์ ลอนดอน บลู`) — Royal blue kit with white trim, roaring lion crest.
+     - `North London Lilywhite` (`นอร์ท ลอนดอน ลิลลี่ไวท์`) — White shirt / navy shorts, golden cockerel & ball crest.
+     - `Tyneside Magpies` (`ไทน์ไซด์ แม็กพายส์`) — Black-and-white vertical stripes, twin seahorse & castle crest.
+     - `Birmingham Villa` (`เบอร์มิงแฮม วิลล่า`) — Claret shirt with sky blue sleeves, golden lion crest.
+     - `East London Hammers` (`อีสต์ ลอนดอน แฮมเมอร์ส`) — Claret shirt with sky blue sleeves, crossed hammers crest.
+     - `Merseyside Blue` (`เมอร์ซีย์ไซด์ บลู`) — Royal blue shirt / white shorts, historic stone tower crest.
+     - `Leicester Foxes` (`เลสเตอร์ ฟ็อกซ์`) — Royal blue kit with gold trim, fox crest (Tier 1/2).
+     - `Leeds White` (`ลีดส์ ไวท์`) — All-white kit with yellow/blue trim, white rose crest (Tier 2).
+     - `Wrexham Dragon` (`เร็กซ์แฮม ดราก้อน`) — Red shirt / white shorts, red dragon crest (Tier 3).
+     - Plus additional authentic English Division 1, Division 2, and Division 3 city clubs (Brighton Seagulls, Wolves Gold, Nottingham Foresters, Sunderland Black-Cats, Sheffield Blades, Portsmouth Anchor, Bolton Wanderers, etc.).
+   - **Major European Leagues (Spain, Italy, Germany, France, Portugal, Netherlands — Divisions 1 & 2):**
+     - `Madrid Royal` (`มาดริด รอยัล`) — All-white kit with gold trim, royal crown crest.
+     - `Catalonia Blaugrana` (`คาตาโลเนีย บลูกราน่า`) — Blue-and-garnet vertical stripes, cross & stripes crest.
+     - `Madrid Red-White` (`มาดริด เรด-ไวท์`) — Red-and-white stripes, bear & tree crest.
+     - `Basque Athletic` (`บาสก์ แอธเลติก`) — Red-and-white stripes, Basque iron bridge crest.
+     - `Turin Zebra` (`ตูริน ซีบรา`) — Black-and-white vertical stripes, zebra emblem crest.
+     - `Milan Red-Black` (`มิลาน เรด-แบล็ก`) — Red-and-black stripes, city cross crest.
+     - `Milan Blue-Black` (`มิลาน บลู-แบล็ก`) — Blue-and-black stripes, serpent & gold star crest.
+     - `Naples Azzurri` (`เนเปิลส์ อัซซูร์รี`) — Azure blue shirt / white shorts, silver medallion crest.
+     - `Rome Wolf` (`โรม วูล์ฟ`) — Maroon shirt with orange-gold trim, Roman wolf crest.
+     - `Munich Bavaria` (`มิวนิก บาวาเรีย`) — Crimson red kit with white trim, blue-and-white diamond crest.
+     - `Dortmund Yellow-Black` (`ดอร์ทมุนด์ เยลโลว์-แบล็ก`) — Bright yellow shirt / black shorts, yellow-black roundel crest.
+     - `Leverkusen Lion` (`เลเวอร์คูเซน ไลออน`) — Black shirt with red chest sash, twin golden lions crest.
+     - `Paris Capital` (`ปารีส แคปิตอล`) — Navy shirt with central red-and-white stripe, capital tower crest.
+     - Plus additional Spanish, Italian, German, French, Portuguese, and Dutch Division 1 & Division 2 clubs.
+   - **Thailand (Thai Divisions 1 & 2 + Youth Academies):**
+     - `Buriram Thunder` (`บุรีรัมย์ ธันเดอร์`) — Deep navy kit, lightning bolt & stone castle crest.
+     - `Muangthong Twin Kirin` (`เมืองทอง ทวิน คิริน`) — Red shirt / black shorts, twin golden kirin crest.
+     - `Bangkok Angels` (`แบงค็อก แองเจิลส์`) — Red-and-black vertical stripes, angel wings crest.
+     - `Pathum Rabbit` (`ปทุม แรบบิท`) — Royal blue shirt / white shorts, glass rabbit crest.
+     - `Port Lion` (`พอร์ต ไลออน`) — Orange-and-blue vertical stripes, harbor lion crest.
+     - `Chonburi Shark` (`ชลบุรี ชาร์ค`) — Blue-and-sky vertical stripes, coastal shark crest.
+     - `Chiangrai Beetle` (`เชียงราย บีเทิล`) — Orange-and-black kit, stag beetle crest.
+     - `Ratchaburi Dragon` (`ราชบุรี ดราก้อน`) — Orange-and-white kit, royal dragon crest.
+     - `Korat Swatcat` (`โคราช สวาทแคท`) — Orange-and-black kit, silver-blue cat crest (Tier 1/2).
+     - `Khon Kaen T-Rex` (`ขอนแก่น ทีเร็กซ์`) — Red-and-black kit, dinosaur crest (Tier 2).
+     - Plus additional Thai Division 1 & Division 2 regional clubs (Suphanburi War-Elephant, Nakhon Pathom Tiger, Chiangmai Elephant, Lampang Chariot, Sisaket Kouprey, Songkhla Mermaid, etc.).
+   - **Asia, Middle East & South America (Multi-Tier):**
+     - `Kawasaki Dolphin` (`คาวาซากิ ดอลฟิน`) — Sky blue shirt / black shorts, twin dolphins crest.
+     - `Urawa Red Diamond` (`อุราวะ เรด ไดมอนด์`) — Red shirt / white shorts, crimson diamond crest.
+     - `Yokohama Anchor` (`โยโกฮาม่า แองเคอร์`) — Royal blue shirt / white shorts, golden anchor crest.
+     - `Riyadh Crescent` (`ริยาด เครสเซนต์`) — Blue-and-white kit, crescent moon crest.
+     - `Riyadh Victory` (`ริยาด วิคตอรี`) — Yellow shirt / blue shorts, crown & map crest.
+     - `Buenos Aires Boca` (`บัวโนสไอเรส โบคา`) — Navy shirt with yellow chest band, golden star shield crest.
+     - `Buenos Aires River` (`บัวโนสไอเรส ริเวอร์`) — White shirt with red diagonal sash, classic red-sash crest.
+     - `Santos Coastal` (`ซานโตส โคสทัล`) — All-white kit, globe & crown crest.
+     - Plus additional Japanese, Korean, Saudi, Brazilian, Argentine, North American, and African clubs across Divisions 1 & 2.
+
+---
+
+## 6. STRICT PRESERVATION OF CORE PROJECT STANDARDS
+
+- **Title Screen Credit:** Display only `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) cleanly styled on the Title screen.
+- **Persistent Settings Access:** Keep the **Pixel Gear Settings Button** accessible on **every single screen and modal**, preserving Auto vs. Manual viewport scaling (`50%`–`150%`), language switching, Thai fonts, and the `16-bit` Chiptune Jukebox.
+- **Fate-Determined Birth:** Keep birth nation, football culture tier, family background, dominant foot, and innate talents strictly non-selectable (rolled by seed with unlimited free rerolls) alongside the prominent gold-bordered motto plaque (`"ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!"` / `"You don't need to be born with everything—building your legacy from nothing is far more thrilling!"`).
+- **100% Bespoke Pixel-Art Visuals (`Zero` Unicode Emojis):** Every icon, club crest, portrait, outfit, and cut-in must use crisp pixel art with **zero Unicode emojis anywhere**.
+- **100% Bilingual Parity & Thai Bilateral Spacing:** Maintain full English/Thai translations with **strict spaces before and after every number and English/Latin word inside Thai strings**, and verify `npm run typecheck`, all automated tests, and `npm run build` pass with zero errors before updating `PROGRESS.md`.

@@ -5,13 +5,16 @@ import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog';
 import { enforceThaiBilateralSpacing, TACTICAL_STYLE_LABELS } from '../data/i18n';
 import { AGENTS, LIFESTYLE_ASSETS, NATIONS, PLAYSTYLE_TRAITS } from '../data/worldCatalog';
 import { pickWeeklyLifeEvent } from './lifeEventsEngine';
+import { ensureOffPitchProfile, processWeeklyOffPitchEconomy } from './offPitchEngine';
 import { createRng, seededRandom } from './prng';
+import { createStructuredInjury } from './rehabEngine';
 import { syncSquadRivalry } from './squadRivalrySystem';
 import {
   buildEnrichedTransferOffer,
   computeScoutWatchlist,
   evaluateProactivePoachingBids,
 } from './transferPoachingEngine';
+import { runWeeklyGlobalClubAi } from './worldAiEngine';
 import type {
   Attributes,
   Club,
@@ -41,14 +44,6 @@ import {
 
 const SAVE_STORAGE_KEY = 'fpl_1in8b_save_slots_v1';
 const HOF_STORAGE_KEY = 'fpl_1in8b_hall_of_fame_v1';
-
-const INJURIES: { id: string; nameEn: string; nameTh: string; severity: InjuryState['severity']; weeks: number }[] = [
-  { id: 'inj_hamstring', nameEn: 'Hamstring Strain', nameTh: 'กล้ามเนื้อแฮมสตริงตึง', severity: 'minor', weeks: 2 },
-  { id: 'inj_ankle', nameEn: 'Ankle Sprain', nameTh: 'ข้อเท้าแพลง', severity: 'moderate', weeks: 4 },
-  { id: 'inj_groin', nameEn: 'Groin Pull', nameTh: 'กล้ามเนื้อขาหนีบฉีก', severity: 'moderate', weeks: 3 },
-  { id: 'inj_concussion', nameEn: 'Match Concussion', nameTh: 'กระทบกระเทือนศีรษะในสนาม', severity: 'minor', weeks: 2 },
-  { id: 'inj_acl', nameEn: 'Cruciate Ligament Tear', nameTh: 'เอ็นไขว้หน้าเข่าฉีกขาด', severity: 'severe', weeks: 10 },
-];
 
 export function getClubDisplayName(club: Club, language: Language): string {
   return language === 'th' ? club.nameTh || club.name : club.name;
@@ -432,11 +427,17 @@ export function applyTraining(
       return { player, gainedStats: [], xpGainedStats: [], blockedReason: 'rest_limit' };
     }
     const healBoost = player.ownedAssetIds.includes('staff_physio') ? 1 : 0;
-    const nextInjury = player.injury
-      ? player.injury.weeksRemaining - (1 + healBoost) <= 0
+    const prevInjury = player.injury;
+    const nextInjury = prevInjury
+      ? prevInjury.weeksRemaining - (1 + healBoost) <= 0
         ? null
-        : { ...player.injury, weeksRemaining: player.injury.weeksRemaining - (1 + healBoost) }
+        : {
+            ...prevInjury,
+            weeksRemaining: prevInjury.weeksRemaining - (1 + healBoost),
+            relapseRisk: Math.max(4, (prevInjury.relapseRisk ?? 20) - 8),
+          }
       : null;
+    const justCleared = Boolean(prevInjury && !nextInjury);
 
     return {
       player: {
@@ -444,6 +445,9 @@ export function applyTraining(
         energy: Math.min(100, player.energy + 20),
         morale: Math.min(100, player.morale + 4),
         injury: nextInjury,
+        comebackPending: justCleared ? true : player.comebackPending,
+        lastCompletedInjuryNameEn: justCleared ? prevInjury?.nameEn : player.lastCompletedInjuryNameEn,
+        lastCompletedInjuryNameTh: justCleared ? prevInjury?.nameTh : player.lastCompletedInjuryNameTh,
         weeklyActionsRemaining: actionsLeft - 1,
         weeklyFreeRestUsed: true,
       },
@@ -461,11 +465,17 @@ export function applyTraining(
       return { player, gainedStats: [], xpGainedStats: [], blockedReason: 'no_funds' };
     }
     const healBoost = player.ownedAssetIds.includes('staff_physio') ? 1 : 0;
-    const nextInjury = player.injury
-      ? player.injury.weeksRemaining - (2 + healBoost) <= 0
+    const prevInjury = player.injury;
+    const nextInjury = prevInjury
+      ? prevInjury.weeksRemaining - (2 + healBoost) <= 0
         ? null
-        : { ...player.injury, weeksRemaining: player.injury.weeksRemaining - (2 + healBoost) }
+        : {
+            ...prevInjury,
+            weeksRemaining: prevInjury.weeksRemaining - (2 + healBoost),
+            relapseRisk: Math.max(4, (prevInjury.relapseRisk ?? 20) - 5),
+          }
       : null;
+    const justCleared = Boolean(prevInjury && !nextInjury);
 
     return {
       player: {
@@ -474,6 +484,9 @@ export function applyTraining(
         energy: Math.min(100, player.energy + 10),
         morale: Math.min(100, player.morale + 3),
         injury: nextInjury,
+        comebackPending: justCleared ? true : player.comebackPending,
+        lastCompletedInjuryNameEn: justCleared ? prevInjury?.nameEn : player.lastCompletedInjuryNameEn,
+        lastCompletedInjuryNameTh: justCleared ? prevInjury?.nameTh : player.lastCompletedInjuryNameTh,
         weeklyActionsRemaining: actionsLeft - 1,
         weeklyPaidPhysioUsed: true,
       },
@@ -513,15 +526,11 @@ export function applyTraining(
       (0.16 + (30 - player.energy) * 0.012 + player.birth.injuryProneness * 0.001) *
       tMods.injuryRiskMult;
     if (rng.chance(risk)) {
-      const strain = INJURIES[rng.chance(0.55) ? 0 : 2]!;
-      overtrainingInjury = {
-        id: strain.id,
-        nameEn: strain.nameEn,
-        nameTh: strain.nameTh,
-        severity: strain.severity,
-        weeksRemaining: strain.weeks,
-        usedPainkillers: false,
-      };
+      overtrainingInjury = createStructuredInjury(
+        'overtraining',
+        `${player.birth.seed}::${player.age}::${player.energy}::${focus}`,
+        true,
+      );
     }
   }
 
@@ -536,6 +545,8 @@ export function applyTraining(
       player.ownedAssetIds.includes('boots_market'));
   const bootFactor = hasGoodBoots ? 1.12 : 1.0;
   const effectiveCeiling = getEffectivePotentialCeiling(player);
+
+  const staffSkillsFactor = player.ownedAssetIds.includes('staff_skills_coach') ? 1.15 : 1.0;
 
   const xpMap: Partial<Record<keyof Attributes, number>> = {};
   for (const stat of pool) {
@@ -553,6 +564,7 @@ export function applyTraining(
           bootFactor *
           ceilingFactor *
           fatigueFactor *
+          staffSkillsFactor *
           tMods.trainingXpMult,
       ),
     );
@@ -616,24 +628,24 @@ export function applyMatchResult(
   const agent = AGENTS.find((a) => a.id === player.agentId) ?? AGENTS[0]!;
   const netBonus = Math.round(bonusPay * (1 - agent.commissionPct / 100));
 
-  // Injury roll based on stamina, proneness, and long-term wear
+  // Injury roll based on stamina, proneness, long-term wear, and rushed-return relapse risk
   let newlyInjured: InjuryState | null = null;
+  const rushedRiskBonus =
+    typeof player.storyFlags?.rushed_rehab_risk === 'number'
+      ? (player.storyFlags.rushed_rehab_risk as number) * 0.0025
+      : 0;
   const injuryProb =
     ((safeStamina < 30 ? 0.14 : 0.025) +
       player.birth.injuryProneness * 0.0005 +
-      player.longTermWear * 0.0007) *
+      player.longTermWear * 0.0007 +
+      rushedRiskBonus) *
     tMods.injuryRiskMult;
 
   if (rng.chance(injuryProb)) {
-    const picked = rng.pick(INJURIES);
-    newlyInjured = {
-      id: picked.id,
-      nameEn: picked.nameEn,
-      nameTh: picked.nameTh,
-      severity: picked.severity,
-      weeksRemaining: picked.weeks,
-      usedPainkillers: false,
-    };
+    newlyInjured = createStructuredInjury(
+      rushedRiskBonus > 0 ? 'painkiller_relapse' : 'fatigue_match',
+      `${world.seed}::${session.fixture.id}::${safeStamina}`,
+    );
   }
 
   // Update fixtures & league standings
@@ -795,6 +807,13 @@ export function applyMatchResult(
     };
   }
 
+  const matchPsychMorale = session.matchMoraleShift ?? 0;
+  const clearedComeback = Boolean(player.comebackPending && !newlyInjured);
+  const nextStoryFlags = { ...(player.storyFlags ?? {}) };
+  if (clearedComeback || newlyInjured) {
+    delete nextStoryFlags.rushed_rehab_risk;
+  }
+
   let nextPlayer: PlayerState = {
     ...player,
     attributes: matchXpRes.nextAttrs,
@@ -807,17 +826,34 @@ export function applyMatchResult(
       squadRole: nextSquadRole,
     },
     energy: safeStamina,
-    morale: Math.min(100, Math.max(10, player.morale + (isWin ? 6 : isDraw ? 1 : -5))),
+    morale: Math.min(
+      100,
+      Math.max(
+        10,
+        player.morale +
+          (isWin ? 6 : isDraw ? 1 : -5) +
+          matchPsychMorale +
+          (clearedComeback ? 6 : 0),
+      ),
+    ),
     sharpness: Math.min(100, player.sharpness + 5),
     fame: Math.min(100, player.fame + fameDelta),
     fanApproval: Math.min(
       100,
-      Math.max(5, player.fanApproval + (safeGoals > 0 ? 4 : isWin ? 2 : -2) + (session.fixture.isDerby && isWin ? 3 : 0)),
+      Math.max(
+        5,
+        player.fanApproval +
+          (safeGoals > 0 ? 4 : isWin ? 2 : -2) +
+          (session.fixture.isDerby && isWin ? 3 : 0) +
+          (clearedComeback ? 4 : 0),
+      ),
     ),
     managerTrust: nextTrust,
     money: Math.max(0, player.money + netBonus),
     careerEarnings: Math.max(0, player.careerEarnings + Math.max(0, netBonus)),
     injury: newlyInjured ?? player.injury,
+    comebackPending: newlyInjured ? false : clearedComeback ? false : player.comebackPending,
+    storyFlags: nextStoryFlags,
     longTermWear: Math.min(100, player.longTermWear + (newlyInjured?.severity === 'severe' ? 14 : newlyInjured ? 4 : 0)),
     careerAppearances: player.careerAppearances + 1,
     careerGoals: player.careerGoals + safeGoals,
@@ -1113,11 +1149,18 @@ export function advanceWeek(
   const netCashFlow = netWage + assetIncome - player.weeklyLivingCost - assetUpkeep;
 
   const healSpeed = player.ownedAssetIds.includes('staff_physio') ? 2 : 1;
-  const nextInjury = player.injury
-    ? player.injury.weeksRemaining - healSpeed <= 0
+  const prevInjury = player.injury;
+  const nextInjury = prevInjury
+    ? prevInjury.weeksRemaining - healSpeed <= 0
       ? null
-      : { ...player.injury, weeksRemaining: player.injury.weeksRemaining - healSpeed }
+      : {
+          ...prevInjury,
+          weeksRemaining: prevInjury.weeksRemaining - healSpeed,
+          rehabChosenThisWeek: false,
+          sidelinedStudyUsedThisWeek: false,
+        }
     : null;
+  const clearedInjuryThisWeek = Boolean(prevInjury && !nextInjury);
 
   // Skill rust for skills left neglected for 10+ weeks
   const rustAttrs: Attributes = { ...player.attributes };
@@ -1142,6 +1185,7 @@ export function advanceWeek(
     }
   }
 
+  const analystSharpnessBonus = player.ownedAssetIds.includes('staff_video_analyst') ? 2 : 0;
   let nextPlayer: PlayerState = {
     ...player,
     attributes: rustAttrs,
@@ -1151,12 +1195,19 @@ export function advanceWeek(
     money: Math.max(0, player.money + netCashFlow),
     careerEarnings: player.careerEarnings + Math.max(0, netWage + assetIncome),
     energy: Math.min(100, player.energy + 12 + assetRecovery + tMods.energyRecoveryBonus),
-    sharpness: Math.max(25, player.sharpness - 2),
+    sharpness: Math.min(100, Math.max(25, player.sharpness - 2 + analystSharpnessBonus)),
+    morale: clearedInjuryThisWeek ? Math.min(100, player.morale + 8) : player.morale,
     injury: nextInjury,
+    comebackPending: clearedInjuryThisWeek ? true : player.comebackPending,
+    lastCompletedInjuryNameEn: clearedInjuryThisWeek ? prevInjury?.nameEn : player.lastCompletedInjuryNameEn,
+    lastCompletedInjuryNameTh: clearedInjuryThisWeek ? prevInjury?.nameTh : player.lastCompletedInjuryNameTh,
     weeklyActionsRemaining: MAX_WEEKLY_ACTIONS,
     weeklyFreeRestUsed: false,
     weeklyPaidPhysioUsed: false,
   };
+
+  const offPitchEcon = processWeeklyOffPitchEconomy(nextPlayer, world, world.seed);
+  nextPlayer = offPitchEcon.player;
 
   // Auto-resolve any unplayed league matches in the current week & sync global standings
   const club = world.clubs[player.contract.clubId] ?? resolveFixtureClub(player.contract.clubId, world);
@@ -1276,6 +1327,26 @@ export function advanceWeek(
   } else {
     nextWorld.scoutWatchlist = computeScoutWatchlist(nextPlayer, nextWorld);
   }
+
+  if (clearedInjuryThisWeek && prevInjury) {
+    nextWorld = {
+      ...nextWorld,
+      newsFeed: [
+        {
+          id: `news_rec_${world.season}_${nextWeek}`,
+          season: world.season,
+          week: nextWeek,
+          textEn: `COMEBACK WATCH: ${nextPlayer.name} has received medical clearance after recovering from ${prevInjury.nameEn}!`,
+          textTh: enforceThaiBilateralSpacing(
+            `พร้อมคืนสนาม! ${nextPlayer.name} ผ่านการตรวจความฟิตกลับมาหลังหายจากอาการ ${prevInjury.nameTh}`,
+          ),
+        },
+        ...nextWorld.newsFeed,
+      ].slice(0, 24),
+    };
+  }
+
+  nextWorld = runWeeklyGlobalClubAi(nextWorld, world.seed, nextPlayer.contract.clubId);
 
   const hasDueFollowUp = (nextPlayer.pendingFollowUps ?? []).some(
     (fu) =>
@@ -1717,6 +1788,13 @@ export function usePainkillersForInjury(player: PlayerState): PlayerState {
     injury: null,
     longTermWear: Math.min(100, player.longTermWear + 12),
     morale: Math.max(10, player.morale - 4),
+    comebackPending: true,
+    lastCompletedInjuryNameEn: player.injury.nameEn,
+    lastCompletedInjuryNameTh: player.injury.nameTh,
+    storyFlags: {
+      ...(player.storyFlags ?? {}),
+      rushed_rehab_risk: 45,
+    },
   };
 }
 
@@ -2013,6 +2091,11 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
       ? p.recentMatchRatings.filter((r): r is number => typeof r === 'number' && Number.isFinite(r)).slice(-5)
       : [],
     squadRivalry: p?.squadRivalry ?? null,
+    offPitch: ensureOffPitchProfile({
+      ...(p as PlayerState),
+      birth: { ...(p?.birth ?? { nationId: 'thailand' }) },
+    } as PlayerState),
+    comebackPending: Boolean(p?.comebackPending),
     contract: {
       ...p.contract,
       clubId: resolvedClubId,
@@ -2037,6 +2120,7 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
     transferOffers: Array.isArray(slot.world?.transferOffers) ? slot.world.transferOffers : [],
     scoutWatchlist: Array.isArray(slot.world?.scoutWatchlist) ? slot.world.scoutWatchlist : [],
     loyaltyCounterOffer: slot.world?.loyaltyCounterOffer ?? null,
+    aiReport: slot.world?.aiReport ?? { recentMoves: [], lastProcessedWeek: 0 },
     newsFeed: Array.isArray(slot.world?.newsFeed) ? slot.world.newsFeed : [],
     teammates: normalizedTeammates,
   };

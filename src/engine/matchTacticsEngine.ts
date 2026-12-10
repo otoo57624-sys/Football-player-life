@@ -228,6 +228,78 @@ export function generateHighlightTacticalCue(
     return rng.pick(cues);
   }
 
+  if (scenario === 'ball_starvation') {
+    return {
+      id: 'cue_tight_midfield_block',
+      labelEn: `${oppShort} Double-Screening Central Lanes`,
+      labelTh: enforceThaiBilateralSpacing(`${oppShort} ปิดช่องจ่ายบอลเข้ากลางสนามแน่นหนา`),
+      hintEn: 'Drop deep to demand possession or drift to the weak flank to break isolation.',
+      hintTh: 'ถอยมารับบอลเชื่อมเกมหรือฉีกออกริมเส้นอีกฝั่งเพื่อปลดล็อกการถูกตัดขาด',
+      bonusActions: ['drop_demand_ball', 'drift_opposite_flank'],
+      oddsBonus: 12,
+    };
+  }
+
+  if (scenario === 'trash_talk_duel') {
+    return {
+      id: 'cue_rattled_marker',
+      labelEn: 'Marker Already Irritated & Exposed',
+      labelTh: 'กองหลังที่ยั่วยุเริ่มเสียสมาธิและคุมอารมณ์ไม่อยู่',
+      hintEn: 'Ice-cold composure or drawing contact on the turn punishes their rashness.',
+      hintTh: 'รักษาความนิ่งระดับน้ำแข็งหรือชิงเหลี่ยมเรียกฟาวล์จะเล่นงานจุดอ่อนได้ทันที',
+      bonusActions: ['ice_cold_response', 'sell_contact_ref'],
+      oddsBonus: 12,
+    };
+  }
+
+  if (scenario === 'referee_controversy') {
+    return {
+      id: 'cue_strict_referee',
+      labelEn: 'Referee Hand Hovering Near Card Pocket',
+      labelTh: 'ผู้ตัดสินจับกระเป๋าเสื้อเตรียมควักใบเหลืองเต็มที่',
+      hintEn: 'Calm your teammate quickly or rally urgent focus before the whistle blows.',
+      hintTh: 'รีบดึงสติเพื่อนร่วมทีมหรือปลุกเร้าให้กลับสู่เกมจะได้เปรียบชัดเจน',
+      bonusActions: ['calm_teammate', 'demand_urgency'],
+      oddsBonus: 14,
+    };
+  }
+
+  if (scenario === 'tactical_exhaustion') {
+    return {
+      id: 'cue_stretched_touchline',
+      labelEn: `${oppShort} Overload Building on Touchline`,
+      labelTh: enforceThaiBilateralSpacing(`${oppShort} กำลังเติมเกมรุมเจาะทางริมเส้น`),
+      hintEn: 'Track back to seal the corridor or signal the bench for smart energy management.',
+      hintTh: 'ถอยช่วยปิดพื้นที่ริมเส้นหรือส่งสัญญาณปรับจังหวะกับโค้ชช่วยทีมได้มาก',
+      bonusActions: ['track_back_defend', 'signal_bench'],
+      oddsBonus: 12,
+    };
+  }
+
+  if (scenario === 'gk_wall_command') {
+    return {
+      id: 'cue_takers_glancing_post',
+      labelEn: 'Set-Piece Taker Glancing Over the Wall',
+      labelTh: 'คนยิงฟรีคิกชำเลืองมองช่องข้างกำแพงฝั่งผู้รักษาประตู',
+      hintEn: 'Re-align the wall cleanly or bluff your starting step before the strike.',
+      hintTh: 'จัดกำแพงเพิ่มหนึ่งก้าวหรือขยับหลอกสายตาคนยิงก่อนจังหวะปั่นโค้ง',
+      bonusActions: ['organize_wall', 'bluff_penalty_taker'],
+      oddsBonus: 13,
+    };
+  }
+
+  if (scenario === 'defensive_tactical_foul') {
+    return {
+      id: 'cue_heavy_counter_touch',
+      labelEn: 'Counter-Attacker Knocked Ball Slightly Wide',
+      labelTh: 'ตัวสวนกลับคู่แข่งแตะบอลยาวออกด้านข้างเล็กน้อย',
+      hintEn: 'Clean standing tackle or decisive tactical foul halts the breakaway.',
+      hintTh: 'เข้าสกัดยืนตำแหน่งอย่างแม่นยำหรือตัดฟาวล์ยุทธวิธีเพื่อหยุดเกมสวนกลับ',
+      bonusActions: ['standing_tackle', 'last_ditch_tactical_foul'],
+      oddsBonus: 12,
+    };
+  }
+
   // last_man_defense / aerial_corner
   return {
     id: 'cue_telegraphed_pass',

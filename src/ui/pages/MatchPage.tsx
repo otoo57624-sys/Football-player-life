@@ -413,6 +413,44 @@ export function MatchPage({
             }}
           />
         </div>
+
+        {/* Opponent AI Tactical Adaptation & Psychological State Strip */}
+        {(session.aiTacticalState || session.psychologicalTagEn) && (
+          <div className="bg-slate-950/90 border-t border-slate-800 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+            {session.aiTacticalState && (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="bg-slate-800 text-sky-200 border border-sky-500/40 px-1.5 py-0.5 font-bold tabular-nums">
+                  AI: {session.aiTacticalState.formationLabel} ({session.aiTacticalState.mentality}) ·{' '}
+                  {tr(language, 'Subs', 'เปลี่ยนตัว')} {session.aiTacticalState.subsUsed}/3
+                </span>
+                {session.aiTacticalState.doubleMarkingUser && (
+                  <span className="bg-rose-800 text-amber-200 border border-amber-400/70 px-1.5 py-0.5 font-bold animate-pulse">
+                    {tr(language, '2X DOUBLE-MARKED', '2X โดนรุมประกบสอง')}
+                  </span>
+                )}
+                {session.aiTacticalState.adaptationReasonEn && (
+                  <span className="text-slate-300 hidden md:inline">
+                    {tr(
+                      language,
+                      session.aiTacticalState.adaptationReasonEn,
+                      session.aiTacticalState.adaptationReasonTh ??
+                        session.aiTacticalState.adaptationReasonEn,
+                    )}
+                  </span>
+                )}
+              </div>
+            )}
+            {session.psychologicalTagEn && (
+              <span className="bg-emerald-950 text-emerald-200 border border-emerald-500/40 px-2 py-0.5 font-bold">
+                {tr(
+                  language,
+                  session.psychologicalTagEn,
+                  session.psychologicalTagTh ?? session.psychologicalTagEn,
+                )}
+              </span>
+            )}
+          </div>
+        )}
       </header>
 
       {/* Live 2D Pixel Pitch, Broadcast Controls & HUD */}
@@ -918,9 +956,24 @@ export function MatchPage({
                 {tr(language, I18N.keyMomentTitle.en, I18N.keyMomentTitle.th)} ·{' '}
                 {session.activeHighlight.minute}&apos;
               </h2>
-              <span className="pixel-panel-dark px-1.5 py-0.5 text-[10px] font-bold text-sky-300 whitespace-nowrap hidden sm:inline-block">
-                {tr(language, I18N.tacticalSlowMo.en, I18N.tacticalSlowMo.th)}
-              </span>
+              {(
+                [
+                  'ball_starvation',
+                  'trash_talk_duel',
+                  'referee_controversy',
+                  'tactical_exhaustion',
+                  'gk_wall_command',
+                  'defensive_tactical_foul',
+                ] as const
+              ).includes(session.activeHighlight.scenario as never) ? (
+                <span className="bg-fuchsia-900 border border-fuchsia-400/60 px-1.5 py-0.5 text-[10px] font-bold text-fuchsia-100 whitespace-nowrap">
+                  {tr(language, 'PSYCHOLOGY / DRAMA', 'จิตวิทยาและดราม่า')}
+                </span>
+              ) : (
+                <span className="pixel-panel-dark px-1.5 py-0.5 text-[10px] font-bold text-sky-300 whitespace-nowrap hidden sm:inline-block">
+                  {tr(language, I18N.tacticalSlowMo.en, I18N.tacticalSlowMo.th)}
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto sm:min-w-[150px]">

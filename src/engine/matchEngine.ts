@@ -25,6 +25,7 @@ import {
   getOffBallCommandImpact,
   getPreMatchAndHalftimeOddsDelta,
 } from './matchTacticsEngine';
+import { getForeignLanguageFluency } from './offPitchEngine';
 
 export function getMatchHalfBadge(
   minute: number,
@@ -250,6 +251,24 @@ export function createMatchSession(params: {
         ? 'drop_deep'
         : 'make_run';
 
+  const oppFormation =
+    oppClubObj.tacticalStyle === 'low_block'
+      ? '5-3-2'
+      : oppClubObj.tacticalStyle === 'tiki_taka'
+        ? '4-3-3'
+        : oppClubObj.tacticalStyle === 'counter'
+          ? '4-4-2'
+          : '4-2-3-1';
+
+  const chemBoostRaw = player.offPitch?.teammateChemistryBoost ?? 0;
+  const userClubObj = isHomeUser ? homeClub : awayClub;
+  const isAbroad = !fixture.isNationalTeam && userClubObj.nationId !== player.birth.nationId;
+  const langFluency = isAbroad ? getForeignLanguageFluency(player, userClubObj.nationId) : 100;
+  const langDelta = isAbroad ? (langFluency < 40 ? -0.07 : langFluency >= 75 ? 0.05 : 0) : 0;
+  const teammatePassBoost = Number(
+    Math.max(-0.1, Math.min(0.24, chemBoostRaw * 0.005 + langDelta)).toFixed(3),
+  );
+
   return {
     fixture,
     isHomeUser,
@@ -301,6 +320,16 @@ export function createMatchSession(params: {
     managerFeedbackTh: '',
     activeHighlight: null,
     lastAnimation: null,
+    matchMoraleShift: 0,
+    teammatePassBoost,
+    touchesWithoutBallStreak: 0,
+    aiTacticalState: {
+      mentality: 'balanced',
+      formationLabel: oppFormation,
+      doubleMarkingUser: false,
+      subsUsed: 0,
+      lastAdaptationMinute: 0,
+    },
     commentary: [
       {
         id: 'c_pre',
@@ -346,15 +375,25 @@ function createHighlightMoment(
   const pressure = rng.int(12, 48);
 
   const scenariosByGroup: Record<typeof group, HighlightScenarioType[]> = {
-    FWD: ['one_on_one', 'edge_of_box', 'wing_cross', 'free_kick', 'penalty_kick'],
-    AM: ['edge_of_box', 'midfield_break', 'one_on_one', 'free_kick', 'wing_cross'],
-    CM: ['midfield_break', 'edge_of_box', 'free_kick', 'last_man_defense'],
-    DM: ['midfield_break', 'last_man_defense', 'aerial_corner', 'edge_of_box'],
-    DEF: ['last_man_defense', 'aerial_corner', 'midfield_break'],
-    GK: ['gk_one_on_one', 'gk_penalty_faceoff', 'aerial_corner'],
+    FWD: ['one_on_one', 'edge_of_box', 'wing_cross', 'free_kick', 'penalty_kick', 'ball_starvation', 'trash_talk_duel'],
+    AM: ['edge_of_box', 'midfield_break', 'one_on_one', 'free_kick', 'wing_cross', 'ball_starvation', 'trash_talk_duel'],
+    CM: ['midfield_break', 'edge_of_box', 'free_kick', 'last_man_defense', 'ball_starvation', 'referee_controversy'],
+    DM: ['midfield_break', 'last_man_defense', 'aerial_corner', 'edge_of_box', 'defensive_tactical_foul', 'referee_controversy'],
+    DEF: ['last_man_defense', 'aerial_corner', 'midfield_break', 'defensive_tactical_foul', 'trash_talk_duel'],
+    GK: ['gk_one_on_one', 'gk_penalty_faceoff', 'aerial_corner', 'gk_wall_command'],
   };
 
-  const scenario = rng.pick(scenariosByGroup[group]);
+  let scenario = rng.pick(scenariosByGroup[group]);
+  if (group !== 'GK' && (session.touchesWithoutBallStreak ?? 0) >= 8 && rng.chance(0.45)) {
+    scenario = 'ball_starvation';
+  } else if (group !== 'GK' && minute >= 72 && session.playerStamina <= 58 && rng.chance(0.45)) {
+    scenario = 'tactical_exhaustion';
+  } else if (group !== 'GK' && session.fixture.isDerby && minute >= 45 && rng.chance(0.32)) {
+    scenario = 'trash_talk_duel';
+  } else if (group === 'GK' && minute >= 62 && rng.chance(0.34)) {
+    scenario = 'gk_wall_command';
+  }
+
   const oppClub = session.isHomeUser ? session.awayClub : session.homeClub;
   const oppName = oppClub.name;
   const tacticalCue = generateHighlightTacticalCue(
@@ -689,6 +728,532 @@ function createHighlightMoment(
     };
   }
 
+  if (scenario === 'ball_starvation') {
+    return {
+      id: `hl_${minute}`,
+      minute,
+      scenario,
+      titleEn: 'Cut Off From Service: Tactical Isolation!',
+      titleTh: enforceThaiBilateralSpacing('ถูกตัดขาดจากบอลในเกม: ก้าวออกมาสร้างจังหวะ!'),
+      promptEn: `You have barely touched the ball against ${oppName}'s compact block. How do you change the rhythm?`,
+      promptTh: enforceThaiBilateralSpacing(
+        `แนวรับของ ${oppName} ปิดตายจนคุณแทบไม่ได้สัมผัสบอลหลายสิบนาที จะแก้เกมอย่างไรดี`,
+      ),
+      defenderPressure: pressure,
+      tacticalCue,
+      options: [
+        opt(
+          'drop_demand_ball',
+          'Drop Deep & Demand the Ball',
+          'ถอยต่ำลงมารับบอลและเปิดเกมเอง',
+          'Come short between midfield lines to dictate possession.',
+          'ขยับถอยมาระหว่างไลน์กองกลางเพื่อเรียกรับบอลและคุมจังหวะทีม',
+          calcOptionOdds(
+            64,
+            (attrs.shortPassing + attrs.vision) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.7,
+            session.weather,
+            traits.has('orchestrator'),
+          ),
+          'low',
+        ),
+        opt(
+          'drift_opposite_flank',
+          'Drift Into Opposite Blind-Side Pocket',
+          'ฉีกตัวหนีตัวประกบไปริมเส้นอีกฝั่ง',
+          'Peel away to the weak wing where defenders forgot to track.',
+          'วิ่งฉีกอ้อมไปรับบอลฝั่งที่ว่างเพื่อหนีโซนประกบติด',
+          calcOptionOdds(
+            58,
+            (attrs.positioning + attrs.acceleration) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.8,
+            session.weather,
+            traits.has('speed_demon'),
+          ),
+          'medium',
+        ),
+        opt(
+          'rally_teammates',
+          'Bark Instructions & Push Teammates Up',
+          'กระตุ้นและสั่งเพื่อนร่วมทีมดันไลน์เกมรุก',
+          'Raise team tempo and chemistry by demanding sharper forward passes.',
+          'ส่งเสียงกระตุ้นเพื่อนร่วมทีมให้กล้าจ่ายบอลขึ้นหน้ามากขึ้น',
+          calcOptionOdds(
+            62,
+            (attrs.composure + attrs.workRate) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.6,
+            session.weather,
+            false,
+          ),
+          'low',
+        ),
+        opt(
+          'stay_patient_shoulder',
+          'Stay Patient on Last Defender Shoulder',
+          'อดทนปักหลักรอจังหวะหลุดเช็กไลน์กับกองหลังตัวสุดท้าย',
+          'Wait calmly for one killer mistake behind the backline.',
+          'นิ่งรอจังหวะเดียวที่แนวรับคู่แข่งเผลอเพื่อฉีกหลุดเดี่ยว',
+          calcOptionOdds(
+            50,
+            (attrs.composure + attrs.positioning) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure,
+            session.weather,
+            traits.has('poacher'),
+          ),
+          'high',
+        ),
+      ],
+    };
+  }
+
+  if (scenario === 'trash_talk_duel') {
+    return {
+      id: `hl_${minute}`,
+      minute,
+      scenario,
+      titleEn: 'Mind Games & Psychological Provocation!',
+      titleTh: enforceThaiBilateralSpacing('สงครามประสาท: คู่แข่งยั่วยุและเล่นนอกเกม!'),
+      promptEn: `${oppName}'s marker shoves your ribs off the ball and whispers trash-talk in your ear.`,
+      promptTh: enforceThaiBilateralSpacing(
+        `ตัวประกบของ ${oppName} แอบกระแทกนอกสายตาผู้ตัดสินพร้อมพูดจายั่วยุใส่คุณไม่หยุด`,
+      ),
+      defenderPressure: pressure,
+      tacticalCue,
+      options: [
+        opt(
+          'ice_cold_response',
+          'Ice-Cold Smirk & Focus on Play',
+          'นิ่งสยบความเคลื่อนไหวด้วยสมาธิเยือกเย็น',
+          'Ignore the noise and glide past on the very next touch.',
+          'ไม่หลงกลคำยั่ว ตอบโต้ด้วยการเล่นที่นิ่งและเหนือชั้นกว่า',
+          calcOptionOdds(
+            65,
+            (attrs.composure + player.discipline) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.65,
+            session.weather,
+            false,
+          ),
+          'low',
+        ),
+        opt(
+          'sell_contact_ref',
+          'Use Leverage & Sell Foul to Referee',
+          'ชิงเหลี่ยมดึงจังหวะให้ผู้ตัดสินเห็นการทำฟาวล์',
+          'Protect space smartly so the referee punishes the rash challenger.',
+          'บังเหลี่ยมให้คู่แข่งทำฟาวล์ชัดเจนเพื่อเรียกฟรีคิกหรือใบเหลือง',
+          calcOptionOdds(
+            58,
+            (attrs.ballControl + attrs.agility) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.75,
+            session.weather,
+            traits.has('flair_wizard'),
+          ),
+          'medium',
+        ),
+        opt(
+          'channel_pressing',
+          'Channel Anger Into Relentless Pressing',
+          'เปลี่ยนความเดือดดาลเป็นพลังไล่เพรสซิ่งสุดขีด',
+          'Press like a whirlwind to win the ball back cleanly—burns extra stamina.',
+          'เปลี่ยนไฟแค้นเป็นการไล่บีบแย่งบอลจนคู่แข่งลนลาน แต่เสียความฟิตเพิ่ม',
+          calcOptionOdds(
+            61,
+            (attrs.workRate + attrs.strength) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.7,
+            session.weather,
+            traits.has('box_to_box'),
+          ),
+          'medium',
+        ),
+        opt(
+          'fire_back_trash',
+          'Clap Back With Fierce Trash-Talk',
+          'สวนกลับด้วยคำพูดดุดันไม่ยอมคน',
+          'Rattle the defender right back—big morale boost or yellow card risk.',
+          'โต้เถียงข่มขวัญคู่แข่งกลับทันควัน อาจปลุกใจทีมหรือเสี่ยงโดนใบเหลือง',
+          calcOptionOdds(
+            48,
+            (player.fame + attrs.composure) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure,
+            session.weather,
+            false,
+          ),
+          'high',
+        ),
+      ],
+    };
+  }
+
+  if (scenario === 'referee_controversy') {
+    return {
+      id: `hl_${minute}`,
+      minute,
+      scenario,
+      titleEn: 'Flashpoint & Captaincy Temper Check!',
+      titleTh: enforceThaiBilateralSpacing('จุดเดือดข้างสนาม: เพื่อนร่วมทีมกำลังฟิวส์ขาด!'),
+      promptEn: `After a controversial call against ${oppName}, your teammate storms toward the referee!`,
+      promptTh: enforceThaiBilateralSpacing(
+        `หลังจังหวะตัดสินสุดกังขาในเกมพบ ${oppName} เพื่อนร่วมทีมของคุณกำลังพุ่งเข้าไปโวยใส่ผู้ตัดสิน`,
+      ),
+      defenderPressure: pressure,
+      tacticalCue,
+      options: [
+        opt(
+          'calm_teammate',
+          'Pull Teammate Back & Restore Composure',
+          'รีบดึงสติเพื่อนร่วมทีมก่อนโดนใบแดง',
+          'De-escalate the flashpoint, earn huge coach trust and team focus.',
+          'เข้าห้ามเพื่อนร่วมทีมให้สงบสติอารมณ์ รับความไว้ใจจากกุนซือเต็มเปี่ยม',
+          calcOptionOdds(
+            70,
+            (attrs.composure + player.discipline) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.55,
+            session.weather,
+            false,
+          ),
+          'low',
+        ),
+        opt(
+          'demand_urgency',
+          'Turn Setback Into Immediate Tempo Surge',
+          'ปลุกเร้าทีมให้เร่งจังหวะตอบโต้ทันที',
+          'Rally the squad to take the restart quickly and catch them napping.',
+          'กระตุ้นเพื่อนให้เล่นเร็วชิงจังหวะแก้แค้นด้วยผลงานในสนาม',
+          calcOptionOdds(
+            60,
+            (attrs.vision + attrs.workRate) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.7,
+            session.weather,
+            traits.has('orchestrator'),
+          ),
+          'medium',
+        ),
+        opt(
+          'ice_cold_response',
+          'Keep Own Distance & Reset Shape',
+          'ถอยคุมโซนของตัวเองและจัดระเบียบทีมรอเล่นต่อ',
+          'Stay clear of referee tension and protect defensive balance.',
+          'ไม่เข้าไปยุ่งกับการโต้เถียงแล้วถอยคุมตำแหน่งให้เรียบร้อย',
+          calcOptionOdds(
+            68,
+            (attrs.positioning + attrs.composure) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.5,
+            session.weather,
+            false,
+          ),
+          'low',
+        ),
+        opt(
+          'argue_referee',
+          'Confront Referee Over Injustice',
+          'เข้ากดดันและโต้แย้งผู้ตัดสินด้วยตัวเอง',
+          'Demand fairness loudly—fires up fans, high risk of booking.',
+          'ประท้วงคำตัดสินอย่างดุดัน ได้ใจแฟนบอลแต่เสี่ยงโดนใบเหลืองสูง',
+          calcOptionOdds(
+            42,
+            (player.fame + attrs.composure) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure,
+            session.weather,
+            false,
+          ),
+          'high',
+        ),
+      ],
+    };
+  }
+
+  if (scenario === 'tactical_exhaustion') {
+    const scoreDiff = session.isHomeUser
+      ? session.homeGoals - session.awayGoals
+      : session.awayGoals - session.homeGoals;
+    const isProtecting = scoreDiff >= 0;
+    return {
+      id: `hl_${minute}`,
+      minute,
+      scenario,
+      titleEn: isProtecting
+        ? `Minute ${minute}: Legs Burning Protecting the Lead!`
+        : `Minute ${minute}: Exhausted in Late Comeback Push!`,
+      titleTh: enforceThaiBilateralSpacing(
+        isProtecting
+          ? `นาที ${minute}: ขาเริ่มล้าในช่วงรักษาสกอร์ท้ายเกม!`
+          : `นาที ${minute}: ร่างกายล้าหนักระหว่างไล่ล่าประตูตีเสมอ!`,
+      ),
+      promptEn: `Fatigue bites hard against ${oppName} late on. What is your tactical priority?`,
+      promptTh: enforceThaiBilateralSpacing(
+        `ช่วงท้ายเกมพบ ${oppName} กล้ามเนื้อเริ่มตึงล้าอย่างหนัก คุณจะตัดสินใจรับมืออย่างไร`,
+      ),
+      defenderPressure: pressure,
+      tacticalCue,
+      options: [
+        opt(
+          'track_back_defend',
+          'Grit Teeth & Track Back to Seal Wing',
+          'กัดฟันถอยลงมาช่วยปิดพื้นที่เกมรับ',
+          'Sacrifice attacking glory to lock down opposition fullbacks.',
+          'ยอมทุ่มแรงถอยช่วยเกมรับ ปิดช่องเจาะริมเส้นของคู่แข่งอย่างมีวินัย',
+          calcOptionOdds(
+            66,
+            (attrs.workRate + attrs.stamina) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.65,
+            session.weather,
+            traits.has('box_to_box'),
+          ),
+          'low',
+        ),
+        opt(
+          'gamble_counter',
+          'Stay High & Gamble on One Counter',
+          'ปักหลักแดนหน้าเสี่ยงรอจังหวะสวนกลับทีเดียว',
+          'Save your last sprint for one decisive breakaway strike!',
+          'ออมแรงสปรินต์เฮือกสุดท้ายไว้รอจังหวะสวนกลับปิดบัญชี',
+          calcOptionOdds(
+            48,
+            (attrs.sprintSpeed + attrs.finishing) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.85,
+            session.weather,
+            traits.has('speed_demon'),
+          ),
+          'high',
+        ),
+        opt(
+          'signal_bench',
+          'Signal Bench for Compact Tactical Pause',
+          'ส่งสัญญาณปรับแท็กติกกับโค้ชเพื่อคุมจังหวะพักหายใจ',
+          'Slow tempo smartly to recover stamina and preserve rating.',
+          'ประสานงานกับกุนซือชะลอเทมโปเกมเพื่อฟื้นแรงช่วงท้าย',
+          calcOptionOdds(
+            70,
+            (attrs.positioning + attrs.composure) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.5,
+            session.weather,
+            false,
+          ),
+          'low',
+        ),
+        opt(
+          'rally_teammates',
+          'Vocalize Leadership & Keep Line Tight',
+          'ตะโกนสั่งการประคองแนวรับและปลุกใจทีม',
+          'Guide younger teammates through the final minutes.',
+          'สั่งการเพื่อนร่วมทีมให้ยืนระยะอย่างเหนียวแน่นจนจบเกม',
+          calcOptionOdds(
+            63,
+            (attrs.composure + attrs.workRate) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.65,
+            session.weather,
+            false,
+          ),
+          'low',
+        ),
+      ],
+    };
+  }
+
+  if (scenario === 'gk_wall_command') {
+    return {
+      id: `hl_${minute}`,
+      minute,
+      scenario,
+      titleEn: `Minute ${minute}: Command the Box & Mind-Games!`,
+      titleTh: enforceThaiBilateralSpacing(`นาที ${minute}: สั่งการกำแพงและจิตวิทยาดวลลูกนิ่ง!`),
+      promptEn: `${oppName} prepares a dangerous late free kick. Your defenders look nervous—take command!`,
+      promptTh: enforceThaiBilateralSpacing(
+        `${oppName} เตรียมสังหารลูกนิ่งช่วงสำคัญ กองหลังกำลังกังวล จงสั่งการและปั่นประสาทคู่แข่ง`,
+      ),
+      defenderPressure: pressure,
+      tacticalCue,
+      options: [
+        opt(
+          'organize_wall',
+          'Bark Orders & Align 5-Player Wall',
+          'ตะโกนจัดกำแพง 5 คนอย่างแม่นยำ',
+          'Shut down the near-post window cleanly before the whistle.',
+          'จัดตำแหน่งกำแพงปิดมุมใกล้สนิทพร้อมยกระดับความมั่นใจแนวรับ',
+          calcOptionOdds(
+            66,
+            (attrs.positioning + attrs.composure) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.65,
+            session.weather,
+            traits.has('box_wall'),
+          ),
+          'low',
+        ),
+        opt(
+          'bluff_penalty_taker',
+          'Mind-Game Bluff Step Before the Kick',
+          'ขยับก้าวหลอกเชิงจิตวิทยาก่อนคนยิงซัดบอล',
+          'Bait the kicker into hitting your stronger side for a dramatic save.',
+          'แกล้งเปิดมุมหลอกล่อให้คนยิงเลือกยิงเข้าทางที่ดักรอไว้แล้ว',
+          calcOptionOdds(
+            56,
+            (attrs.reflexes + attrs.composure) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.75,
+            session.weather,
+            traits.has('box_wall'),
+          ),
+          'medium',
+        ),
+        opt(
+          'gk_reflex_parry',
+          'Trust Pure Reflexes & Hold Center',
+          'เชื่อใจปฏิกิริยาและยืนคุมโซนกลางประตู',
+          'Ignore mind-games and react explosively to the ball flight.',
+          'นิ่งรออ่านทิศทางลูกฟุตบอลแล้วพุ่งปัดด้วยความไว',
+          calcOptionOdds(
+            61,
+            (attrs.handling + attrs.reflexes) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.7,
+            session.weather,
+            traits.has('box_wall'),
+          ),
+          'low',
+        ),
+        opt(
+          'calm_teammate',
+          'Steady Shaken Center-Backs First',
+          'ปลอบและตั้งสติคู่เซ็นเตอร์แบ็กให้ใจเย็น',
+          'Prevent frantic penalty-box fouls from panicked teammates.',
+          'เตือนกองหลังไม่ให้เข้าพรวดพลาดเสียจุดโทษช่วงเวลาสำคัญ',
+          calcOptionOdds(
+            68,
+            (attrs.composure + attrs.distribution) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.55,
+            session.weather,
+            false,
+          ),
+          'low',
+        ),
+      ],
+    };
+  }
+
+  if (scenario === 'defensive_tactical_foul') {
+    return {
+      id: `hl_${minute}`,
+      minute,
+      scenario,
+      titleEn: 'Breakaway Counter: Split-Second Sacrifice!',
+      titleTh: enforceThaiBilateralSpacing('เกมสวนกลับหลุดเดี่ยว: เสี้ยววินาทีชี้ชะตา!'),
+      promptEn: `${oppName}'s winger breaks past midfield into wide-open grass—only you can intervene!`,
+      promptTh: enforceThaiBilateralSpacing(
+        `ตัวรุกความเร็วสูงของ ${oppName} กำลังควบหลุดเดี่ยวกลางสนาม เหลือคุณคนเดียวที่ตามทัน`,
+      ),
+      defenderPressure: pressure,
+      tacticalCue,
+      options: [
+        opt(
+          'standing_tackle',
+          'Clean Shoulder-to-Shoulder Recovery Tackle',
+          'เบียดชิงเหลี่ยมและจิ้มบอลออกอย่างสะอาด',
+          'Zero card risk if timed right; tough against high-pace forwards.',
+          'ไม่เสี่ยงโดนใบหากจังหวะเป๊ะ แต่ต้องใช้ความแม่นยำสูง',
+          calcOptionOdds(
+            56,
+            (attrs.tackling + attrs.sprintSpeed) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.85,
+            session.weather,
+            traits.has('interceptor'),
+          ),
+          'medium',
+        ),
+        opt(
+          'last_ditch_tactical_foul',
+          'Professional Tactical Pull-Back Foul',
+          'ยอมตัดฟาวล์ยุทธวิธีหยุดเกมรุกทันที',
+          'Stops a certain 1v1 chance—near-certain yellow card (danger if booked!).',
+          'หยุดโอกาสหลุดเดี่ยว 100% แต่แทบการันตีใบเหลืองทันที',
+          calcOptionOdds(
+            84,
+            (attrs.positioning + attrs.strength) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.4,
+            session.weather,
+            false,
+          ),
+          'high',
+        ),
+        opt(
+          'offside_trap',
+          'Step Up & Force Offside Trap',
+          'ก้าวเช็กไลน์ล้ำหน้าพร้อมเพื่อนแนวรับ',
+          'Coordinated high-IQ defensive step to nullify the through-run.',
+          'ขยับขึ้นพร้อมแนวรับเพื่อจับล้ำหน้าตัดเกมรุกคู่แข่งแบบเหนือชั้น',
+          calcOptionOdds(
+            58,
+            (attrs.positioning + attrs.vision) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.75,
+            session.weather,
+            traits.has('interceptor'),
+          ),
+          'medium',
+        ),
+        opt(
+          'track_back_defend',
+          'Jockey & Delay Into Corner Flag',
+          'ถอยประคองดึงจังหวะบีบออกด้านข้าง',
+          'Force the attacker wide so teammates can recover behind you.',
+          'ชะลอเกมรุกและไล่บีบมุมให้เพื่อนร่วมทีมวิ่งลงมาช่วยทัน',
+          calcOptionOdds(
+            64,
+            (attrs.marking + attrs.stamina) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.65,
+            session.weather,
+            false,
+          ),
+          'low',
+        ),
+      ],
+    };
+  }
+
   if (scenario === 'gk_one_on_one' || scenario === 'gk_penalty_faceoff') {
     const isPen = scenario === 'gk_penalty_faceoff';
     return {
@@ -910,15 +1475,96 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
     Number((curDist + (player.primaryRole === 'GK' ? 0.045 : 0.115 * offBallImpact.staminaMult)).toFixed(2)),
   );
 
+  // AI Tactical Adaptation & Dynamic Strength Calculation
+  const oppTeam: 'home' | 'away' = next.isHomeUser ? 'away' : 'home';
+  const oppClubObj = oppTeam === 'home' ? next.homeClub : next.awayClub;
+  const aiState = next.aiTacticalState
+    ? { ...next.aiTacticalState }
+    : {
+        mentality: 'balanced' as const,
+        formationLabel: '4-2-3-1',
+        doubleMarkingUser: false,
+        subsUsed: 0,
+        lastAdaptationMinute: 0,
+      };
+  const aiGoalDiff = oppTeam === 'home' ? next.homeGoals - next.awayGoals : next.awayGoals - next.homeGoals;
+
+  if (nextMinute >= 60 && aiGoalDiff < 0 && aiState.mentality !== 'attacking') {
+    aiState.mentality = 'attacking';
+    aiState.formationLabel = '3-4-3';
+    aiState.lastAdaptationMinute = nextMinute;
+    aiState.adaptationReasonEn = 'Chasing the game';
+    aiState.adaptationReasonTh = 'เร่งเกมบุกทวงประตูคืน';
+    next.commentary.unshift({
+      id: `c_ai_atk_${nextMinute}`,
+      minute: nextMinute,
+      type: 'info',
+      textEn: `TACTICAL SHIFT: ${oppClubObj.name} switch to an aggressive 3-4-3 setup!`,
+      textTh: enforceThaiBilateralSpacing(
+        `แท็กติกคู่แข่งเปลี่ยนแผน! ${oppClubObj.nameTh ?? oppClubObj.name} ปรับหมากเป็น 3-4-3 เปิดเกมรุกเต็มพิกัด`,
+      ),
+    });
+  } else if (nextMinute >= 74 && aiGoalDiff > 0 && aiState.mentality !== 'defensive') {
+    aiState.mentality = 'defensive';
+    aiState.formationLabel = '5-4-1';
+    aiState.lastAdaptationMinute = nextMinute;
+    aiState.adaptationReasonEn = 'Protecting the lead';
+    aiState.adaptationReasonTh = 'แพ็กเกมรับรักษาสกอร์';
+    next.commentary.unshift({
+      id: `c_ai_def_${nextMinute}`,
+      minute: nextMinute,
+      type: 'info',
+      textEn: `TACTICAL SHIFT: ${oppClubObj.name} drop into a disciplined 5-4-1 low block!`,
+      textTh: enforceThaiBilateralSpacing(
+        `แท็กติกคู่แข่งเปลี่ยนแผน! ${oppClubObj.nameTh ?? oppClubObj.name} ถอยมาแพ็กแนวรับ 5-4-1 อย่างเหนียวแน่น`,
+      ),
+    });
+  }
+
+  if (
+    !aiState.doubleMarkingUser &&
+    player.primaryRole !== 'GK' &&
+    (next.playerGoals >= 2 || next.playerRating >= 8.2)
+  ) {
+    aiState.doubleMarkingUser = true;
+    aiState.lastAdaptationMinute = nextMinute;
+    next.commentary.unshift({
+      id: `c_ai_2x_${nextMinute}`,
+      minute: nextMinute,
+      type: 'info',
+      textEn: `DOUBLE-MARKING! ${oppClubObj.name} assign two defenders to shadow ${player.name}!`,
+      textTh: enforceThaiBilateralSpacing(
+        `โดนประกบซ้อน 2 ชั้น! ${oppClubObj.nameTh ?? oppClubObj.name} สั่งตัวรับ 2 คนตามติด ${player.name} ไม่ให้เล่นง่าย`,
+      ),
+    });
+  }
+
+  if ((nextMinute === 64 || nextMinute === 75 || nextMinute === 83) && aiState.subsUsed < 3) {
+    aiState.subsUsed += 1;
+    aiState.lastAdaptationMinute = nextMinute;
+    next.commentary.unshift({
+      id: `c_ai_sub_${nextMinute}`,
+      minute: nextMinute,
+      type: 'info',
+      textEn: `AI SUBSTITUTION: ${oppClubObj.name} bring on fresh legs (#${aiState.subsUsed}) to lift tempo.`,
+      textTh: enforceThaiBilateralSpacing(
+        `เปลี่ยนตัวสำรองคู่แข่ง: ${oppClubObj.nameTh ?? oppClubObj.name} ส่งแข้งสดคนที่ ${aiState.subsUsed} ลงมาเติมความเร็ว`,
+      ),
+    });
+  }
+  next.aiTacticalState = aiState;
+
   // Move ball & players dynamically on the 2D pitch
+  const aiAttMod = aiState.mentality === 'attacking' ? 3 : aiState.mentality === 'defensive' ? -2 : 0;
+  const aiSubEnergyBoost = aiState.subsUsed * 0.8;
   const homeAttackStr =
     (next.homeClub.attackRating + next.homeClub.midfieldRating) / 2 +
     (next.isHomeUser && next.mentality === 'attacking' ? 4 : 0) +
-    (next.isHomeUser ? offBallImpact.attackBonus : 0);
+    (next.isHomeUser ? offBallImpact.attackBonus : aiAttMod + aiSubEnergyBoost);
   const awayAttackStr =
     (next.awayClub.attackRating + next.awayClub.midfieldRating) / 2 +
     (!next.isHomeUser && next.mentality === 'attacking' ? 4 : 0) +
-    (!next.isHomeUser ? offBallImpact.attackBonus : 0);
+    (!next.isHomeUser ? offBallImpact.attackBonus : aiAttMod + aiSubEnergyBoost);
 
   const homeShare = Math.round(
     Math.min(68, Math.max(32, 50 + (homeAttackStr - awayAttackStr) * 0.7 + rng.int(-4, 4))),
@@ -1127,6 +1773,21 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
           carrierId = ent.id;
         }
       }
+      const userTeamSide: 'home' | 'away' = next.isHomeUser ? 'home' : 'away';
+      const userPassBias = Math.max(0.05, Math.min(0.45, 0.16 + (next.teammatePassBoost ?? 0)));
+      const canPassToUser =
+        !isHighlightMinute &&
+        possTeam === userTeamSide &&
+        userEnt &&
+        userEnt.role !== 'GK' &&
+        !next.redCarded &&
+        Math.hypot(userEnt.x - prevBallX, userEnt.y - prevBallY) <= 22 &&
+        rng.chance(userPassBias);
+
+      if (canPassToUser && userEnt) {
+        carrierId = userEnt.id;
+      }
+
       const receiver = next.entities.find((e) => e.id === carrierId);
       if (isHighlightMinute && userEnt && userEnt.role !== 'GK') {
         carrierId = userEnt.id;
@@ -1137,6 +1798,9 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
       } else if (receiver && bestDist <= 14 && Math.hypot(receiver.x - prevBallX, receiver.y - prevBallY) <= 22) {
         next.ballX = Number(Math.min(93, Math.max(7, receiver.x + attackDir * rng.float(0.5, 3))).toFixed(2));
         next.ballY = Number(Math.min(89, Math.max(11, receiver.y + rng.float(-2, 2))).toFixed(2));
+      } else if (canPassToUser && userEnt) {
+        next.ballX = Number(Math.min(93, Math.max(7, userEnt.x)).toFixed(2));
+        next.ballY = Number(Math.min(89, Math.max(11, userEnt.y)).toFixed(2));
       } else {
         next.ballX = Number(Math.min(93, Math.max(7, candX)).toFixed(2));
         next.ballY = Number(Math.min(89, Math.max(11, candY)).toFixed(2));
@@ -1312,7 +1976,22 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
           tx = tx * 0.55 + next.ballX * 0.45;
           ty = ty * 0.55 + next.ballY * 0.45;
         }
+      } else if (
+        next.aiTacticalState?.doubleMarkingUser &&
+        userEnt &&
+        ent.team !== userEnt.team &&
+        ent.role !== 'GK' &&
+        (ent.id === pressingOppId || ent.role === 'CDM' || ent.role === 'CB')
+      ) {
+        // AI deploys tight double-marking defenders shadowing the hot user
+        if (Math.hypot(ent.x - userEnt.x, ent.y - userEnt.y) < 30) {
+          tx = tx * 0.48 + (userEnt.x - dir * 3) * 0.52;
+          ty = ty * 0.48 + (userEnt.y + (ent.shirtNumber % 2 === 0 ? 4 : -4)) * 0.52;
+        }
       }
+
+      next.touchesWithoutBallStreak =
+        next.carrierId === userEnt?.id ? 0 : (next.touchesWithoutBallStreak ?? 0) + 1;
 
       ent.targetX = Math.min(94, Math.max(6, tx + rng.float(-2.2, 2.2)));
       ent.targetY = Math.min(90, Math.max(10, ty + rng.float(-2.2, 2.2)));
@@ -1651,6 +2330,24 @@ export function resolveHighlightChoice(
     action === 'gk_dive_right' ||
     action === 'gk_rush_out' ||
     action === 'gk_reflex_parry';
+
+  const isPsychOrTacticalAction =
+    action === 'drop_demand_ball' ||
+    action === 'drift_opposite_flank' ||
+    action === 'rally_teammates' ||
+    action === 'stay_patient_shoulder' ||
+    action === 'ice_cold_response' ||
+    action === 'fire_back_trash' ||
+    action === 'sell_contact_ref' ||
+    action === 'channel_pressing' ||
+    action === 'calm_teammate' ||
+    action === 'demand_urgency' ||
+    action === 'argue_referee' ||
+    action === 'track_back_defend' ||
+    action === 'gamble_counter' ||
+    action === 'signal_bench' ||
+    action === 'organize_wall' ||
+    action === 'bluff_penalty_taker';
 
   let outcome: 'goal' | 'saved' | 'miss' | 'tackle_won' | 'foul_card' | 'pass_success' = 'pass_success';
 
@@ -2029,10 +2726,221 @@ export function resolveHighlightChoice(
         ),
       });
     }
+  } else if (isPsychOrTacticalAction) {
+    // Psychological, Isolation, Trash-Talk, Captaincy, Exhaustion & GK Mind-Game Actions
+    const isCardRiskAction = action === 'fire_back_trash' || action === 'argue_referee';
+    const gotCard = isCardRiskAction && rng.chance(success ? 0.25 : 0.65);
+
+    if (action === 'channel_pressing' || action === 'track_back_defend' || action === 'gamble_counter') {
+      next.playerStamina = Math.max(8, Number((next.playerStamina - 5).toFixed(1)));
+    } else if (action === 'signal_bench') {
+      next.playerStamina = Math.min(100, Number((next.playerStamina + 7).toFixed(1)));
+    }
+
+    if (action === 'drop_demand_ball' || action === 'drift_opposite_flank' || action === 'rally_teammates') {
+      next.touchesWithoutBallStreak = 0;
+      if (success) {
+        next.teammatePassBoost = Number(Math.min(0.3, (next.teammatePassBoost ?? 0) + 0.08).toFixed(3));
+      }
+    }
+
+    if (gotCard) {
+      next.yellowCards += 1;
+      if (next.yellowCards >= 2) next.redCarded = true;
+      outcome = 'foul_card';
+      next.refereeSignal = next.redCarded ? 'red' : 'yellow';
+      next.playerRating = Number(Math.max(4.5, next.playerRating - (next.redCarded ? 1.4 : 0.25)).toFixed(1));
+      next.matchMoraleShift = (next.matchMoraleShift ?? 0) - 3;
+      next.lastAnimation = {
+        type: 'foul_card',
+        actionKind: 'foul',
+        startX,
+        startY,
+        endX: startX,
+        endY: startY,
+        timer: 3,
+        bannerEn: next.redCarded ? 'RED CARD!' : 'BOOKED!',
+        bannerTh: next.redCarded ? 'ใบแดงไล่ออก!' : 'โดนใบเหลือง!',
+      };
+      next.commentary.unshift({
+        id: `c_hl_${hl.minute}`,
+        minute: hl.minute,
+        type: 'card',
+        textEn: next.redCarded
+          ? 'Second yellow for dissent! You are sent off!'
+          : `The referee shows a yellow card during the heated ${option.labelEn}!`,
+        textTh: enforceThaiBilateralSpacing(
+          next.redCarded
+            ? 'ใบเหลืองที่ 2 จากการโต้เถียง! โดนไล่ออกจากสนามทันที'
+            : `ผู้ตัดสินควักใบเหลืองเตือนหลังจังหวะ ${option.labelTh}`,
+        ),
+      });
+    } else if (success) {
+      const scoredBreakthrough =
+        (action === 'gamble_counter' || action === 'stay_patient_shoulder' || action === 'sell_contact_ref') &&
+        rng.chance(action === 'gamble_counter' ? 0.56 : 0.34);
+
+      if (scoredBreakthrough) {
+        next.playerGoals += 1;
+        if (next.isHomeUser) next.homeGoals += 1;
+        else next.awayGoals += 1;
+        next.playerRating = Number(Math.min(10, next.playerRating + 1.0).toFixed(1));
+        next.matchMoraleShift = (next.matchMoraleShift ?? 0) + 6;
+        outcome = 'goal';
+        next.ballX = attackX;
+        next.ballY = 50;
+        next.ballTargetX = attackX;
+        next.ballTargetY = 50;
+        next.refereeSignal = 'goal';
+        next.goalCelebrationTicks = 3;
+        next.ballPhysics = buildBallPhysics({
+          prevSeq,
+          fromX: startX,
+          fromY: startY,
+          targetX: attackX,
+          targetY: 50,
+          kind: 'goal_net',
+        });
+        setUserAndGkPose('shoot', 'dive');
+        next.lastAnimation = {
+          type: 'goal',
+          actionKind: 'power',
+          startX,
+          startY,
+          endX: attackX,
+          endY: 50,
+          timer: 4,
+          bannerEn: 'CLUTCH GOAL!!',
+          bannerTh: enforceThaiBilateralSpacing('ยิงปิดบัญชี!!'),
+        };
+        heroicCutIn = {
+          id: `hero_${hl.id}`,
+          kind: 'player_goal',
+          minute: hl.minute,
+          bannerEn: 'CLUTCH GOAL!!!',
+          bannerTh: enforceThaiBilateralSpacing('ประตูปลดล็อกสุดเด็ดขาด!!!'),
+          subtitleEn: `${option.labelEn} turns the tide and hits the back of the net!`,
+          subtitleTh: enforceThaiBilateralSpacing(`การตัดสินใจ ${option.labelTh} พลิกเกมเป็นประตูสำคัญทันที`),
+          actionLabelEn: option.labelEn,
+          actionLabelTh: option.labelTh,
+          isUserHero: true,
+        };
+        next.pendingHeroicCutIn = heroicCutIn;
+        next.commentary.unshift({
+          id: `c_hl_${hl.minute}`,
+          minute: hl.minute,
+          type: 'goal',
+          textEn: `ICE IN THE VEINS! ${option.labelEn} unlocks a dramatic breakthrough goal!`,
+          textTh: enforceThaiBilateralSpacing(
+            `เด็ดขาดสุดขีด! จังหวะ ${option.labelTh} นำมาซึ่งประตูสำคัญของเกมนี้`,
+          ),
+        });
+      } else if (action === 'organize_wall' || action === 'bluff_penalty_taker') {
+        next.playerSaves += 1;
+        next.playerRating = Number(Math.min(10, next.playerRating + 0.6).toFixed(1));
+        next.matchMoraleShift = (next.matchMoraleShift ?? 0) + 4;
+        outcome = 'saved';
+        next.lastAnimation = {
+          type: 'saved',
+          actionKind: 'save',
+          startX,
+          startY,
+          endX: defendX,
+          endY: 50,
+          timer: 3,
+          bannerEn: 'BOX COMMANDED!',
+          bannerTh: 'สั่งการอยู่หมัด!',
+        };
+        setUserAndGkPose('catch', 'idle');
+        next.commentary.unshift({
+          id: `c_hl_${hl.minute}`,
+          minute: hl.minute,
+          type: 'save',
+          textEn: `Masterful box command! Your ${option.labelEn} neutralizes the danger.`,
+          textTh: enforceThaiBilateralSpacing(
+            `อ่านเกมเฉียบขาด! การ ${option.labelTh} ช่วยป้องกันลูกนิ่งได้อย่างยอดเยี่ยม`,
+          ),
+        });
+      } else {
+        const endX = Math.min(86, Math.max(14, startX + (next.isHomeUser ? 10 : -10)));
+        const endY = Math.min(84, Math.max(16, action === 'drift_opposite_flank' ? (startY < 50 ? 78 : 22) : startY));
+        next.playerRating = Number(Math.min(10, next.playerRating + 0.45).toFixed(1));
+        next.matchMoraleShift = (next.matchMoraleShift ?? 0) + 4;
+        next.psychologicalTagEn = option.labelEn;
+        next.psychologicalTagTh = option.labelTh;
+        outcome = action === 'track_back_defend' ? 'tackle_won' : 'pass_success';
+        if (action === 'track_back_defend') {
+          next.playerTacklesWon += 1;
+        } else {
+          next.playerKeyPasses += 1;
+        }
+        next.ballX = endX;
+        next.ballY = endY;
+        next.ballTargetX = endX;
+        next.ballTargetY = endY;
+        next.ballPhysics = buildBallPhysics({
+          prevSeq,
+          fromX: startX,
+          fromY: startY,
+          targetX: endX,
+          targetY: endY,
+          kind: 'pass',
+        });
+        setUserAndGkPose(action === 'track_back_defend' ? 'slide' : 'pass', 'idle');
+        next.lastAnimation = {
+          type: outcome,
+          actionKind: action === 'track_back_defend' ? 'tackle' : 'pass',
+          startX,
+          startY,
+          endX,
+          endY,
+          timer: 3,
+          bannerEn: action === 'track_back_defend' ? 'LOCKED DOWN!' : 'MENTAL EDGE!',
+          bannerTh: action === 'track_back_defend' ? 'ปิดเกมรับอยู่หมัด!' : 'คุมเกมอยู่หมัด!',
+        };
+        next.commentary.unshift({
+          id: `c_hl_${hl.minute}`,
+          minute: hl.minute,
+          type: 'highlight',
+          textEn: `Smart adjustment! ${option.labelEn} lifts team composure and rhythm.`,
+          textTh: enforceThaiBilateralSpacing(
+            `ปรับจังหวะได้เยี่ยม! ${option.labelTh} ช่วยยกระดับสมาธิและเกมของทีมทันที`,
+          ),
+        });
+      }
+    } else {
+      next.playerRating = Number(Math.max(4.5, next.playerRating - 0.2).toFixed(1));
+      next.matchMoraleShift = (next.matchMoraleShift ?? 0) - 2;
+      outcome = 'miss';
+      next.lastAnimation = {
+        type: 'miss',
+        actionKind: 'pass',
+        startX,
+        startY,
+        endX: startX,
+        endY: startY,
+        timer: 3,
+        bannerEn: 'FRUSTRATED!',
+        bannerTh: 'เสียจังหวะ!',
+      };
+      next.commentary.unshift({
+        id: `c_hl_${hl.minute}`,
+        minute: hl.minute,
+        type: 'highlight',
+        textEn: `${option.labelEn} fails to break the deadlock as opponents hold firm.`,
+        textTh: enforceThaiBilateralSpacing(
+          `จังหวะ ${option.labelTh} ยังเจาะไม่เข้า คู่แข่งคุมโซนรับมือได้อย่างเหนียวแน่น`,
+        ),
+      });
+    }
   } else {
-    // Defensive actions
+    // Defensive actions (including last_ditch_tactical_foul)
     const cardRisk =
-      action === 'tactical_foul' ? 0.82 : action === 'sliding_intercept' && !success ? 0.45 : 0.08;
+      action === 'tactical_foul' || action === 'last_ditch_tactical_foul'
+        ? 0.85
+        : action === 'sliding_intercept' && !success
+          ? 0.45
+          : 0.08;
     const gotCard = rng.chance(cardRisk);
     if (gotCard) {
       next.yellowCards += 1;

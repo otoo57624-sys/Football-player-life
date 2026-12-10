@@ -99,6 +99,25 @@ import {
   getOffBallCommandImpact,
   getPreMatchAndHalftimeOddsDelta,
 } from '../engine/matchTacticsEngine.ts';
+import {
+  OFF_PITCH_ACTIVITIES,
+  SPONSOR_DEALS,
+} from '../data/offPitchCatalog.ts';
+import {
+  applyOffPitchActivity,
+  getAvailableOffPitchActivities,
+  getAvailableSponsorDeals,
+  getForeignLanguageFluency,
+  processWeeklyOffPitchEconomy,
+  signSponsorDeal,
+} from '../engine/offPitchEngine.ts';
+import {
+  INJURY_CATALOG,
+  applyRehabRegimen,
+  applySidelinedStudy,
+  createStructuredInjury,
+  getIntensiveRehabCost,
+} from '../engine/rehabEngine.ts';
 import { syncSquadRivalry } from '../engine/squadRivalrySystem.ts';
 import {
   acceptLoyaltyCounterOffer,
@@ -106,6 +125,7 @@ import {
   evaluateProactivePoachingBids,
   negotiateTransferOffer,
 } from '../engine/transferPoachingEngine.ts';
+import { runWeeklyGlobalClubAi } from '../engine/worldAiEngine.ts';
 import {
   createInitialPlayerState,
   generateWorldUniverse,
@@ -132,6 +152,7 @@ import {
   StadiumAtmosphere,
 } from '../ui/PixelFx.tsx';
 import { PixelClubCrest } from '../ui/PixelPortrait.tsx';
+import { resolveHeraldicCrest } from '../ui/clubCrestRenderer.tsx';
 
 function testZeroUnicodeEmojis(): void {
   const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
@@ -1645,6 +1666,262 @@ function testMassiveStudioAudioAndBirthTalents(): void {
   assert.ok(hubSrc.includes('resolveBirthTalents') && hubSrc.includes('previewOutfitMode'));
 }
 
+function testEpicExpansionSystems(): void {
+  const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
+  const collisionRegex = /([\u0E00-\u0E7F][A-Za-z0-9])|([A-Za-z0-9][\u0E00-\u0E7F])/;
+
+  // 1. Massive Worldwide Clubs & 18 New Bespoke 16-bit Heraldic Crests
+  assert.ok(
+    GLOBAL_LEAGUE_CATALOG.length >= 47,
+    `Expected >= 47 leagues after worldwide expansion, got ${GLOBAL_LEAGUE_CATALOG.length}`,
+  );
+  const totalCuratedClubs = GLOBAL_LEAGUE_CATALOG.reduce((sum, lg) => sum + lg.clubs.length, 0);
+  assert.ok(
+    totalCuratedClubs >= 500,
+    `Expected >= 500 curated clubs after worldwide expansion, got ${totalCuratedClubs}`,
+  );
+
+  const newEmblems = [
+    'trident',
+    'rose',
+    'phoenix',
+    'cockerel',
+    'hammers',
+    'fox',
+    'zebra',
+    'kirin',
+    'rabbit',
+    'shark',
+    'beetle',
+    'cat',
+    'trex',
+    'dolphin',
+    'crescent',
+    'bear_tree',
+    'seahorse',
+    'bridge',
+  ] as const;
+  const crestRendererSrc = fs.readFileSync('src/ui/clubCrestRenderer.tsx', 'utf8');
+  for (const sym of newEmblems) {
+    assert.ok(crestRendererSrc.includes(`case '${sym}':`), `Missing 32x32 pixel crest sprite for ${sym}`);
+  }
+  const sampleHeraldic = resolveHeraldicCrest({
+    id: 'cl_man_red',
+    shortCode: 'MNR',
+    name: 'Manchester Red',
+    kitPattern: 'solid',
+    crest: { shape: 'shield', pattern: 'solid', symbol: 'trident' },
+  });
+  assert.equal(sampleHeraldic.symbol, 'trident');
+
+  // 2. Off-Pitch Life Activities, Language Fluency Abroad, Sponsorships & Business Cycles
+  assert.equal(OFF_PITCH_ACTIVITIES.length, 16);
+  for (const act of OFF_PITCH_ACTIVITIES) {
+    assert.equal(emojiRegex.test(act.nameTh), false);
+    assert.equal(emojiRegex.test(act.descTh), false);
+    assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(act.nameTh)), false);
+    assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(act.descTh)), false);
+  }
+  assert.equal(SPONSOR_DEALS.length, 5);
+  for (const sp of SPONSOR_DEALS) {
+    assert.equal(emojiRegex.test(sp.brandTh), false);
+    assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(sp.brandTh)), false);
+  }
+
+  const destiny = rollBirthDestiny('EPIC-EXPANSION-SEED');
+  const world = generateWorldUniverse(destiny.seed, 'male', destiny);
+  const abroadClub = Object.values(world.clubs).find(
+    (c) => c.nationId !== destiny.nationId && c.tier === 1,
+  )!;
+  let player = createInitialPlayerState({
+    name: 'Global Polyglot',
+    gender: 'male',
+    preferredPosition: 'FWD',
+    appearance: rollRandomAppearance('POLYGLOT-LOOK', 'male'),
+    birth: destiny,
+    world,
+  });
+  player = {
+    ...player,
+    money: 400000,
+    fame: 45,
+    integrity: 70,
+    weeklyActionsRemaining: 3,
+    ownedAssetIds: [...player.ownedAssetIds, 'invest_sports_tech'],
+    contract: { ...player.contract, clubId: abroadClub.id },
+  };
+
+  const availAbroad = getAvailableOffPitchActivities(player, world);
+  assert.ok(availAbroad.some((a) => a.id === 'act_foreign_language_class'));
+  const fluencyBefore = getForeignLanguageFluency(player, abroadClub.nationId);
+  const langAct = applyOffPitchActivity(player, 'act_foreign_language_class', world, world.seed);
+  assert.equal(langAct.ok, true);
+  player = langAct.player;
+  const fluencyAfter = getForeignLanguageFluency(player, abroadClub.nationId);
+  assert.ok(fluencyAfter > fluencyBefore, 'Foreign language class must raise host fluency');
+
+  const socialAct = applyOffPitchActivity(player, 'act_team_dinner_gaming', world, world.seed);
+  assert.equal(socialAct.ok, true);
+  player = socialAct.player;
+
+  const spDeals = getAvailableSponsorDeals(player, abroadClub);
+  assert.ok(spDeals.length >= 2);
+  const signedSp = signSponsorDeal(player, spDeals[0]!.id, abroadClub, world);
+  assert.equal(signedSp.ok, true);
+  player = signedSp.player;
+  assert.ok(player.offPitch?.activeSponsor);
+
+  const econRes = processWeeklyOffPitchEconomy(player, world, world.seed);
+  player = econRes.player;
+  assert.ok(econRes.sponsorPayout > 0);
+  assert.ok(player.offPitch?.ventureCycles['invest_sports_tech']);
+
+  // Verify boosted chemistry + fluency increases match teammatePassBoost
+  const lowChemSession = createMatchSession({
+    fixture: {
+      id: 'fx_test_low',
+      week: 1,
+      competitionType: 'league',
+      competitionNameEn: 'Test League',
+      competitionNameTh: 'ลีกทดสอบ',
+      homeClubId: abroadClub.id,
+      awayClubId: Object.values(world.clubs).find((c) => c.id !== abroadClub.id)!.id,
+      played: false,
+      homeGoals: 0,
+      awayGoals: 0,
+    },
+    homeClub: abroadClub,
+    awayClub: Object.values(world.clubs).find((c) => c.id !== abroadClub.id)!,
+    player: { ...player, offPitch: undefined },
+    seed: world.seed,
+  });
+  const highChemSession = createMatchSession({
+    fixture: lowChemSession.fixture,
+    homeClub: abroadClub,
+    awayClub: lowChemSession.awayClub,
+    player,
+    seed: world.seed,
+  });
+  assert.ok(
+    (highChemSession.teammatePassBoost ?? 0) > (lowChemSession.teammatePassBoost ?? 0),
+    'Abroad language fluency & team chemistry must raise match teammatePassBoost',
+  );
+
+  // 3. In-Match Psychological/Tactical Highlights & Smarter AI Tactics (Formation, Subs, Double-Mark)
+  const psychPairs: Array<[
+    'ball_starvation' | 'trash_talk_duel' | 'referee_controversy' | 'tactical_exhaustion' | 'gk_wall_command' | 'defensive_tactical_foul',
+    'drop_demand_ball' | 'ice_cold_response' | 'calm_teammate' | 'track_back_defend' | 'organize_wall' | 'last_ditch_tactical_foul',
+  ]> = [
+    ['ball_starvation', 'drop_demand_ball'],
+    ['trash_talk_duel', 'ice_cold_response'],
+    ['referee_controversy', 'calm_teammate'],
+    ['tactical_exhaustion', 'track_back_defend'],
+    ['gk_wall_command', 'organize_wall'],
+    ['defensive_tactical_foul', 'last_ditch_tactical_foul'],
+  ];
+
+  for (const [scenario, action] of psychPairs) {
+    const cue = generateHighlightTacticalCue(scenario, lowChemSession.awayClub, 72, 'PSYCH-CUE');
+    assert.ok(cue.bonusActions.length >= 1, `Missing tactical cue for ${scenario}`);
+    const mockHighlightSession: MatchSession = {
+      ...highChemSession,
+      minute: 72,
+      phase: 'highlight',
+      activeHighlight: {
+        id: `hl_${scenario}`,
+        minute: 72,
+        scenario,
+        titleEn: 'Test Psych Scenario',
+        titleTh: 'ทดสอบเหตุการณ์จิตวิทยา',
+        promptEn: 'Test prompt',
+        promptTh: 'ทดสอบ',
+        defenderPressure: 30,
+        tacticalCue: cue,
+        options: [
+          {
+            action,
+            labelEn: 'Action',
+            labelTh: 'ตัวเลือก',
+            descEn: 'Desc',
+            descTh: 'คำอธิบาย',
+            successOdds: 72,
+            riskLevel: 'low',
+          },
+        ],
+      },
+    };
+    const resolved = resolveHighlightChoice(mockHighlightSession, action, 'PSYCH-RES', 0.5);
+    assert.equal(resolved.nextSession.phase, 'playing');
+    assert.equal(resolved.nextSession.activeHighlight, null);
+    assert.ok(resolved.nextSession.commentary[0]);
+  }
+
+  let aiSess: MatchSession = {
+    ...highChemSession,
+    phase: 'playing',
+    playerGoals: 2,
+    homeGoals: 3,
+    awayGoals: 0,
+    highlightsRemaining: [],
+  };
+  for (let m = 1; m <= 88; m++) {
+    aiSess = stepMatchMinute(aiSess, player);
+    if (aiSess.phase === 'halftime') {
+      aiSess = { ...aiSess, phase: 'playing' };
+    }
+    if (aiSess.phase === 'highlight') {
+      aiSess = { ...aiSess, phase: 'playing', activeHighlight: null };
+    }
+  }
+  assert.equal(aiSess.aiTacticalState?.doubleMarkingUser, true, 'AI must double-mark 2-goal scorer');
+  assert.equal(aiSess.aiTacticalState?.subsUsed, 3, 'AI must make up to 3 substitutions');
+  assert.equal(aiSess.aiTacticalState?.formationLabel, '3-4-3', 'Trailing AI must switch to aggressive 3-4-3');
+
+  // 4. Deep Injury & Medical Rehab Hub + Sidelined Study
+  assert.ok(INJURY_CATALOG.length >= 7);
+  const inj = createStructuredInjury('reckless_tackle', 'REHAB-SEED-1');
+  assert.ok(inj.bodyPart && inj.relapseRisk !== undefined);
+  let injuredPlayer = { ...player, injury: { ...inj, weeksRemaining: 4, relapseRisk: 32 }, weeklyActionsRemaining: 3 };
+  const intensiveCost = getIntensiveRehabCost(injuredPlayer);
+  assert.ok(intensiveCost >= 120);
+
+  const consRes = applyRehabRegimen(injuredPlayer, 'conservative', abroadClub);
+  assert.equal(consRes.ok, true);
+  assert.ok((consRes.player.injury?.relapseRisk ?? 99) < 32);
+
+  const studyRes = applySidelinedStudy(consRes.player, 'film_room', world);
+  assert.equal(studyRes.ok, true);
+  assert.ok((studyRes.player.attributeXp.vision ?? 0) > (consRes.player.attributeXp.vision ?? 0) || studyRes.player.attributes.vision > consRes.player.attributes.vision);
+
+  const rushRes = applyRehabRegimen({ ...consRes.player, injury: { ...inj, weeksRemaining: 2, relapseRisk: 30 } }, 'rush_return', abroadClub);
+  assert.equal(rushRes.ok, true);
+  assert.equal(rushRes.cleared, true);
+  assert.equal(rushRes.player.comebackPending, true);
+
+  // 5. World AI Global Transfers & Boardroom Activity
+  const worldAfterAi = runWeeklyGlobalClubAi(
+    { ...world, week: 4, aiReport: { recentMoves: [], lastProcessedWeek: 0 } },
+    world.seed,
+    player.contract.clubId,
+  );
+  assert.ok((worldAfterAi.aiReport?.recentMoves.length ?? 0) >= 1, 'World AI must record transfers during window');
+
+  // 6. UI Integration Verification
+  const hubSrc = fs.readFileSync('src/ui/pages/CareerHubPage.tsx', 'utf8');
+  for (const symbol of ['applyRehabRegimen', 'applySidelinedStudy', 'applyOffPitchActivity', 'signSponsorDeal', 'aiReport', 'ventureCycles', 'comebackPending']) {
+    assert.ok(hubSrc.includes(symbol), `CareerHubPage missing Epic Expansion integration: ${symbol}`);
+  }
+  const matchSrc = fs.readFileSync('src/ui/pages/MatchPage.tsx', 'utf8');
+  for (const symbol of ['aiTacticalState', 'doubleMarkingUser', 'psychologicalTagEn', 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2']) {
+    assert.ok(matchSrc.includes(symbol), `MatchPage missing Epic Expansion integration: ${symbol}`);
+  }
+  const highlightSlice = matchSrc.slice(matchSrc.indexOf('session.phase === \'highlight\''), matchSrc.indexOf('{activeCutIn &&'));
+  assert.equal(highlightSlice.includes('fixed inset-0'), false, 'MatchPage highlight overlay must never use fixed inset-0');
+
+  const pitchSrc = fs.readFileSync('src/ui/PitchCanvas.tsx', 'utf8');
+  assert.ok(pitchSrc.includes('doubleMarkingUser') && pitchSrc.includes('2X'));
+}
+
 testZeroUnicodeEmojis();
 testThaiBilateralSpacing();
 testEtheriaCatalogAndContent();
@@ -1656,5 +1933,6 @@ testAuditHardeningAndLocalization();
 testProgressionBalanceOverhaul();
 testAaaSystemsIntegration();
 testMassiveStudioAudioAndBirthTalents();
-console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, 34-style/42-palette Pixel Studio, 30-track 16-bit Chiptune Jukebox, 36 Birth Talents, 1x-5x speeds, centered zero-scroll modals, Auto/Manual scaling, and full career/match simulations verified.');
+testEpicExpansionSystems();
+console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, 47+ leagues / 500+ clubs with 18 new 32x32 crests, Off-Pitch Life & Sponsors, Match Psychology & AI Tactics, Injury Rehab Hub, and World AI verified.');
 
