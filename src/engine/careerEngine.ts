@@ -43,9 +43,12 @@ import type {
 import {
   buildDeterministicClubCrest,
   buildDeterministicKitPattern,
+  buildUniqueGrassrootsVisuals,
   calculateOvr,
+  ensureUniqueClubCrest,
   generateSeasonFixturesForLeague,
   generateTeammatesForClub,
+  isLegacyGenericGrassrootsVisual,
 } from './worldGen';
 
 const SAVE_STORAGE_KEY = 'fpl_1in8b_save_slots_v1';
@@ -1980,21 +1983,54 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
   );
 
   const normalizedClubs: Record<string, Club> = {};
+  const usedCrestSignatures = new Set<string>();
   Object.entries(slot.world?.clubs ?? {}).forEach(([id, club], idx) => {
     const template = catalogClubByName.get(club.name);
     const continent: ContinentId =
       club.continent ??
       nationContinentById.get(club.nationId) ??
       'europe';
-    normalizedClubs[id] = {
-      ...club,
-      continent,
-      nameTh: club.nameTh ?? template?.nameTh,
-      stadiumNameTh: club.stadiumNameTh ?? template?.stadiumTh,
-      ambition: club.ambition ?? club.reputation,
-      kitPattern: club.kitPattern ?? template?.kitPattern ?? buildDeterministicKitPattern(idx),
-      crest: club.crest ?? template?.crest ?? buildDeterministicClubCrest(idx),
-    };
+
+    if (!template && isLegacyGenericGrassrootsVisual(club)) {
+      const upgraded = buildUniqueGrassrootsVisuals(
+        id,
+        club.name,
+        club.nationId,
+        idx,
+        usedCrestSignatures,
+      );
+      normalizedClubs[id] = {
+        ...club,
+        continent,
+        nameTh: club.nameTh,
+        stadiumNameTh: club.stadiumNameTh,
+        ambition: club.ambition ?? club.reputation,
+        primaryColor: upgraded.primaryColor,
+        secondaryColor: upgraded.secondaryColor,
+        accentColor: upgraded.accentColor,
+        kitPattern: upgraded.kitPattern,
+        crest: upgraded.crest,
+      };
+    } else {
+      const hint = `${id}::${club.name}::${club.nationId}`;
+      const baseCrest = club.crest ?? template?.crest ?? buildDeterministicClubCrest(idx, hint);
+      const uniqueCrest = ensureUniqueClubCrest(
+        baseCrest,
+        club.primaryColor,
+        club.secondaryColor,
+        hint,
+        usedCrestSignatures,
+      );
+      normalizedClubs[id] = {
+        ...club,
+        continent,
+        nameTh: club.nameTh ?? template?.nameTh,
+        stadiumNameTh: club.stadiumNameTh ?? template?.stadiumTh,
+        ambition: club.ambition ?? club.reputation,
+        kitPattern: club.kitPattern ?? template?.kitPattern ?? buildDeterministicKitPattern(idx, hint),
+        crest: uniqueCrest,
+      };
+    }
   });
 
   const normalizedLeagues: League[] = (slot.world?.leagues ?? []).map((lg) => {

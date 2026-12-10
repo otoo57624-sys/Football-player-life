@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type {
   Club,
   ClubCrestConfig,
@@ -872,9 +873,10 @@ export function ClubCrestRenderer({
   size?: number;
   className?: string;
 }) {
+  const reactUid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const crest = resolveHeraldicCrest(club);
   const safeId = club.id.replace(/[^a-zA-Z0-9_-]/g, '_');
-  const clipId = `heraldic_${safeId}_${crest.shape}_${crest.pattern}`;
+  const clipId = `heraldic_${safeId}_${crest.shape}_${crest.pattern}_${reactUid}`;
   const darkEdge = '#070b14';
   const goldTrim = club.tier === 1 ? '#fde047' : club.accentColor;
   const clipRects = getClipRects(crest.shape);

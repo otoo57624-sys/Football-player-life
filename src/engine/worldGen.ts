@@ -55,20 +55,156 @@ export const GROUP_DEFAULT_ROLE: Record<PositionGroup, PlayerRole> = {
 };
 
 const KIT_PATTERNS: ClubKitPattern[] = ['solid', 'stripes', 'hoops', 'halved', 'sash', 'band', 'sleeves'];
-const CREST_SHAPES: ClubCrestShape[] = ['shield', 'heater', 'diamond', 'circle', 'banner'];
-const CREST_PATTERNS: ClubCrestPattern[] = ['solid', 'split', 'stripes', 'hoops', 'sash', 'chevron', 'cross'];
-const CREST_SYMBOLS: ClubCrestSymbol[] = ['star', 'crown', 'lion', 'eagle', 'anchor', 'flame', 'ball'];
+const CREST_SHAPES: ClubCrestShape[] = [
+  'shield',
+  'heater',
+  'diamond',
+  'circle',
+  'banner',
+  'oval',
+  'wreath',
+  'crowned',
+];
+const CREST_PATTERNS: ClubCrestPattern[] = [
+  'solid',
+  'split',
+  'stripes',
+  'hoops',
+  'sash',
+  'chevron',
+  'cross',
+  'checkers',
+];
+const CREST_SYMBOLS: ClubCrestSymbol[] = [
+  'star',
+  'crown',
+  'lion',
+  'eagle',
+  'wolf',
+  'dragon',
+  'ship',
+  'anchor',
+  'castle',
+  'tower',
+  'cannon',
+  'tree',
+  'bolt',
+  'flame',
+  'ball',
+  'cross',
+  'trident',
+  'rose',
+  'phoenix',
+  'cockerel',
+  'hammers',
+  'fox',
+  'zebra',
+  'kirin',
+  'rabbit',
+  'shark',
+  'beetle',
+  'cat',
+  'trex',
+  'dolphin',
+  'crescent',
+  'bear_tree',
+  'seahorse',
+  'bridge',
+];
 
-export function buildDeterministicClubCrest(index: number): ClubCrestConfig {
-  return {
-    shape: CREST_SHAPES[index % CREST_SHAPES.length]!,
-    pattern: CREST_PATTERNS[(index * 3 + 1) % CREST_PATTERNS.length]!,
-    symbol: CREST_SYMBOLS[(index * 5 + 2) % CREST_SYMBOLS.length]!,
-  };
+function hashClubKey(key: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
 }
 
-export function buildDeterministicKitPattern(index: number): ClubKitPattern {
-  return KIT_PATTERNS[index % KIT_PATTERNS.length]!;
+export function clubCrestSignature(
+  primaryColor: string,
+  secondaryColor: string,
+  crest: ClubCrestConfig,
+): string {
+  return `${primaryColor.toLowerCase()}|${secondaryColor.toLowerCase()}|${crest.shape}|${crest.pattern}|${crest.symbol}`;
+}
+
+export function ensureUniqueClubCrest(
+  crest: ClubCrestConfig,
+  primaryColor: string,
+  secondaryColor: string,
+  clubKey: string,
+  usedSignatures: Set<string>,
+): ClubCrestConfig {
+  let candidate = { ...crest };
+  let sig = clubCrestSignature(primaryColor, secondaryColor, candidate);
+  if (!usedSignatures.has(sig)) {
+    usedSignatures.add(sig);
+    return candidate;
+  }
+  const baseHash = hashClubKey(clubKey);
+  const shapeStart = Math.max(0, CREST_SHAPES.indexOf(crest.shape));
+  const patStart = Math.max(0, CREST_PATTERNS.indexOf(crest.pattern));
+  const symStart = Math.max(0, CREST_SYMBOLS.indexOf(crest.symbol));
+  for (let step = 1; step <= 64; step++) {
+    const nextShape = CREST_SHAPES[(shapeStart + step + (baseHash % 3)) % CREST_SHAPES.length]!;
+    const nextPattern = CREST_PATTERNS[(patStart + Math.floor(step / 2) + ((baseHash >>> 3) % 5)) % CREST_PATTERNS.length]!;
+    const nextSymbol =
+      step <= 12
+        ? crest.symbol
+        : CREST_SYMBOLS[(symStart + step + (baseHash >>> 7)) % CREST_SYMBOLS.length]!;
+    candidate = { shape: nextShape, pattern: nextPattern, symbol: nextSymbol };
+    sig = clubCrestSignature(primaryColor, secondaryColor, candidate);
+    if (!usedSignatures.has(sig)) {
+      usedSignatures.add(sig);
+      return candidate;
+    }
+  }
+  usedSignatures.add(sig);
+  return candidate;
+}
+
+export function buildDeterministicClubCrest(index: number, seedHint?: string): ClubCrestConfig {
+  if (!seedHint) {
+    return {
+      shape: CREST_SHAPES[index % CREST_SHAPES.length]!,
+      pattern: CREST_PATTERNS[(index * 3 + 1) % CREST_PATTERNS.length]!,
+      symbol: CREST_SYMBOLS[(index * 5 + 2) % CREST_SYMBOLS.length]!,
+    };
+  }
+  const h = hashClubKey(`${seedHint}::${index}`);
+  const lower = seedHint.toLowerCase();
+  let shape = CREST_SHAPES[h % CREST_SHAPES.length]!;
+  let pattern = CREST_PATTERNS[(h >>> 4) % CREST_PATTERNS.length]!;
+  let symbol = CREST_SYMBOLS[(h >>> 9) % CREST_SYMBOLS.length]!;
+
+  if (/(amstel|harbor|port|dock|quay|bay|coast|marina|estuary|creek)/.test(lower)) {
+    symbol = h % 3 === 0 ? 'ship' : h % 3 === 1 ? 'anchor' : 'bridge';
+    shape = h % 2 === 0 ? 'wreath' : 'circle';
+  } else if (/(shibuya|tokyo|sumida|kansai|kobe|osaka|nagoya|siam)/.test(lower)) {
+    symbol = h % 3 === 0 ? 'kirin' : h % 3 === 1 ? 'fox' : 'dragon';
+    shape = h % 2 === 0 ? 'diamond' : 'heater';
+  } else if (/(najd|oasis|desert|diriyah|corniche|nile|red sea|palm)/.test(lower)) {
+    symbol = h % 3 === 0 ? 'crescent' : h % 3 === 1 ? 'flame' : 'crown';
+    shape = h % 2 === 0 ? 'crowned' : 'oval';
+  } else if (/(canal|river|rhine|thames|mersey|han|seine|elbe|isar|maas)/.test(lower)) {
+    symbol = h % 3 === 0 ? 'bridge' : h % 3 === 1 ? 'seahorse' : 'dolphin';
+    shape = h % 2 === 0 ? 'circle' : 'shield';
+  } else if (/(alpine|atlas|valley|forest|oak|meadow|hill)/.test(lower)) {
+    symbol = h % 3 === 0 ? 'tree' : h % 3 === 1 ? 'eagle' : 'wolf';
+    shape = h % 2 === 0 ? 'wreath' : 'banner';
+  } else if (/(star|sky|nord|sunrise|golden)/.test(lower)) {
+    symbol = h % 2 === 0 ? 'star' : 'phoenix';
+    shape = h % 2 === 0 ? 'diamond' : 'crowned';
+  }
+
+  return { shape, pattern, symbol };
+}
+
+export function buildDeterministicKitPattern(index: number, seedHint?: string): ClubKitPattern {
+  if (!seedHint) return KIT_PATTERNS[index % KIT_PATTERNS.length]!;
+  const h = hashClubKey(`KIT::${seedHint}::${index}`);
+  return KIT_PATTERNS[h % KIT_PATTERNS.length]!;
 }
 
 const CONTINENTAL_NATIONS_CUPS: Record<ContinentId, { en: string; th: string }> = {
@@ -260,7 +396,7 @@ const LAST_NAMES = [
   'Ndiaye',
 ];
 
-const CLUB_COLORS: [string, string, string][] = [
+const LEGACY_CLUB_COLORS: [string, string, string][] = [
   ['#dc2626', '#f8fafc', '#facc15'],
   ['#1d4ed8', '#f8fafc', '#38bdf8'],
   ['#15803d', '#f8fafc', '#eab308'],
@@ -270,6 +406,97 @@ const CLUB_COLORS: [string, string, string][] = [
   ['#be123c', '#38bdf8', '#f8fafc'],
   ['#0d9488', '#0f172a', '#99f6e4'],
 ];
+
+const CLUB_COLORS: [string, string, string][] = [
+  ['#1d4ed8', '#f8fafc', '#38bdf8'],
+  ['#15803d', '#f8fafc', '#eab308'],
+  ['#7c3aed', '#f8fafc', '#c4b5fd'],
+  ['#ea580c', '#111827', '#fde047'],
+  ['#0f172a', '#eab308', '#f8fafc'],
+  ['#be123c', '#38bdf8', '#f8fafc'],
+  ['#0d9488', '#0f172a', '#99f6e4'],
+  ['#dc2626', '#f8fafc', '#facc15'],
+  ['#0284c7', '#0f172a', '#fde047'],
+  ['#16a34a', '#052e16', '#facc15'],
+  ['#b91c1c', '#111827', '#f8fafc'],
+  ['#4338ca', '#f8fafc', '#38bdf8'],
+  ['#d97706', '#1e293b', '#fef08a'],
+  ['#9333ea', '#0f172a', '#f472b6'],
+  ['#0f766e', '#f8fafc', '#fde047'],
+  ['#e11d48', '#1e293b', '#38bdf8'],
+  ['#2563eb', '#facc15', '#f8fafc'],
+  ['#047857', '#ecfdf5', '#34d399'],
+  ['#7f1d1d', '#38bdf8', '#facc15'],
+  ['#1e3a8a', '#facc15', '#f8fafc'],
+  ['#334155', '#38bdf8', '#facc15'],
+  ['#c026d3', '#0f172a', '#f8fafc'],
+  ['#ca8a04', '#111827', '#f8fafc'],
+  ['#0891b2', '#f8fafc', '#fde047'],
+];
+
+export function isLegacyGenericGrassrootsVisual(club: Club): boolean {
+  if (!club.crest) return true;
+  if (club.tier !== 0) return false;
+  for (let i = 0; i < 8; i++) {
+    const legacyCols = LEGACY_CLUB_COLORS[i]!;
+    const legacyShape = CREST_SHAPES[i % 5]!;
+    const legacyPattern = CREST_PATTERNS[(i * 3 + 1) % 7]!;
+    const legacySymbol = CREST_SYMBOLS[(i * 5 + 2) % 7]!;
+    if (
+      club.primaryColor === legacyCols[0] &&
+      club.secondaryColor === legacyCols[1] &&
+      club.accentColor === legacyCols[2] &&
+      club.crest.shape === legacyShape &&
+      club.crest.pattern === legacyPattern &&
+      club.crest.symbol === legacySymbol
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function buildUniqueGrassrootsVisuals(
+  clubId: string,
+  nameEn: string,
+  nationId: string,
+  index: number,
+  usedSignatures?: Set<string>,
+): {
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  kitPattern: ClubKitPattern;
+  crest: ClubCrestConfig;
+} {
+  const hint = `${clubId}::${nameEn}::${nationId}`;
+  const h = hashClubKey(hint);
+  const colorIdx = (h + index * 5) % CLUB_COLORS.length;
+  let colors = CLUB_COLORS[colorIdx]!;
+  const kitPattern = buildDeterministicKitPattern(index, hint);
+  let crest = buildDeterministicClubCrest(index, hint);
+
+  if (usedSignatures) {
+    // Prefer distinct color palette inside same league too
+    for (let cStep = 0; cStep < CLUB_COLORS.length; cStep++) {
+      const altColors = CLUB_COLORS[(colorIdx + cStep) % CLUB_COLORS.length]!;
+      const testSig = clubCrestSignature(altColors[0], altColors[1], crest);
+      if (!usedSignatures.has(testSig)) {
+        colors = altColors;
+        break;
+      }
+    }
+    crest = ensureUniqueClubCrest(crest, colors[0], colors[1], hint, usedSignatures);
+  }
+
+  return {
+    primaryColor: colors[0],
+    secondaryColor: colors[1],
+    accentColor: colors[2],
+    kitPattern,
+    crest,
+  };
+}
 
 const TACTICS: TacticalStyle[] = [
   'gegenpress',
@@ -592,8 +819,9 @@ export function generateWorldUniverse(
   const codeToClubIdByNation: Record<string, string> = {};
   const globalCodeToClubId: Record<string, string> = {};
   const pendingRivals: { clubId: string; nationId: string; rivalCode: string }[] = [];
+  const usedCrestSignatures = new Set<string>();
 
-  // 1. Instantiate ALL 38 curated global leagues & 414+ copyright-safe clubs
+  // 1. Instantiate ALL 38+ curated global leagues & 500+ copyright-safe clubs
   for (const spec of GLOBAL_LEAGUE_CATALOG) {
     const nation = NATIONS.find((n) => n.id === spec.nationId);
     const currencyMult = nation?.currencyMultiplier ?? 1;
@@ -605,6 +833,13 @@ export function generateWorldUniverse(
         spec.tier === 0
           ? 42 + Math.round((cSpec.rep - 20) * 0.4)
           : Math.max(44, Math.min(93, Math.round(cSpec.rep * 0.88 + (4 - Math.min(3, spec.tier)) * 1.5)));
+      const uniqueCrest = ensureUniqueClubCrest(
+        cSpec.crest,
+        cSpec.colors[0],
+        cSpec.colors[1],
+        `${cId}::${cSpec.nameEn}`,
+        usedCrestSignatures,
+      );
 
       clubs[cId] = {
         id: cId,
@@ -628,7 +863,7 @@ export function generateWorldUniverse(
         secondaryColor: cSpec.colors[1],
         accentColor: cSpec.colors[2],
         kitPattern: cSpec.kitPattern,
-        crest: cSpec.crest,
+        crest: uniqueCrest,
         attackRating: Math.min(95, Math.max(38, baseStrength + rng.int(-2, 2))),
         midfieldRating: Math.min(95, Math.max(38, baseStrength + rng.int(-2, 2))),
         defenseRating: Math.min(95, Math.max(38, baseStrength + rng.int(-2, 2))),
@@ -685,8 +920,14 @@ export function generateWorldUniverse(
 
     for (let i = 0; i < 8; i++) {
       const cId = `club_${homeNation.id}_t0_${i}`;
-      const colors = CLUB_COLORS[i % CLUB_COLORS.length]!;
       const entry = academyPool[i % academyPool.length]!;
+      const visuals = buildUniqueGrassrootsVisuals(
+        cId,
+        entry.en,
+        homeNation.id,
+        i,
+        usedCrestSignatures,
+      );
       const baseRating = 44 + rng.int(-3, 5) + Math.round(homeNation.academyInfrastructure * 0.08);
       clubs[cId] = {
         id: cId,
@@ -706,11 +947,11 @@ export function generateWorldUniverse(
         tacticalStyle: rng.pick(TACTICS),
         managerName: `${rng.pick(FIRST_NAMES_M)} ${rng.pick(LAST_NAMES)}`,
         managerPatience: rng.int(45, 85),
-        primaryColor: colors[0],
-        secondaryColor: colors[1],
-        accentColor: colors[2],
-        kitPattern: buildDeterministicKitPattern(i),
-        crest: buildDeterministicClubCrest(i),
+        primaryColor: visuals.primaryColor,
+        secondaryColor: visuals.secondaryColor,
+        accentColor: visuals.accentColor,
+        kitPattern: visuals.kitPattern,
+        crest: visuals.crest,
         attackRating: baseRating,
         midfieldRating: baseRating,
         defenseRating: baseRating,

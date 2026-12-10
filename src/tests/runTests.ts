@@ -2255,6 +2255,77 @@ function testManagerCareerAndTrophyCompendium(): void {
   for (const sym of ['managerRecord', 'PixelTrophy', 'managers']) {
     assert.ok(hofSrc.includes(sym), `HallOfFamePage missing managerial legend integration: ${sym}`);
   }
+
+  // 6. Club Crest Visual Uniqueness across Catalog, Dynamic Tier-0 Starters & Legacy Save Migration
+  const worldSigSet = new Set<string>();
+  for (const cl of Object.values(world.clubs)) {
+    const sig = `${cl.primaryColor.toLowerCase()}|${cl.secondaryColor.toLowerCase()}|${cl.crest?.shape}|${cl.crest?.pattern}|${cl.crest?.symbol}`;
+    assert.equal(worldSigSet.has(sig), false, `Duplicate club crest visual signature detected for ${cl.id} (${cl.name}): ${sig}`);
+    worldSigSet.add(sig);
+  }
+
+  // Dynamic Tier 0 starter clubs in different nations (e.g. ned, jpn, ksa) must NOT share identical crest/colors
+  const starterCrestSigs = new Set<string>();
+  for (const nid of ['ned', 'jpn', 'ksa', 'bra', 'ger']) {
+    const nat = NATIONS.find((n) => n.id === nid) ?? birth;
+    const natBirth = { ...birth, nationId: nid, regionTier: nat.regionTier ?? birth.regionTier };
+    const natWorld = generateWorldUniverse(`CREST-${nid}`, 'male', natBirth);
+    const starterId = Object.keys(natWorld.clubs).find((id) => id === `club_${nid}_t0_0`);
+    assert.ok(starterId, `Expected dynamic Tier 0 starter club for ${nid}`);
+    const stClub = natWorld.clubs[starterId!]!;
+    assert.ok(stClub.crest, `Expected crest on starter club ${nid}`);
+    const sig = `${stClub.primaryColor}|${stClub.secondaryColor}|${stClub.crest.shape}|${stClub.crest.pattern}|${stClub.crest.symbol}`;
+    assert.equal(starterCrestSigs.has(sig), false, `Tier 0 starter clubs must have distinct pixel crests across nations (${nid}: ${sig})`);
+    starterCrestSigs.add(sig);
+  }
+
+  // Legacy identical Tier-0 save slots must retroactively upgrade to unique crests on normalizeLoadedSlot
+  const makeLegacyStarterSlot = (nid: string, nameEn: string): SaveSlot => ({
+    slotId: `legacy_${nid}`,
+    updatedAt: new Date().toISOString(),
+    player: { ...player, contract: { ...player.contract, clubId: `club_${nid}_t0_0` } },
+    world: {
+      ...world,
+      clubs: {
+        ...world.clubs,
+        [`club_${nid}_t0_0`]: {
+          id: `club_${nid}_t0_0`,
+          name: nameEn,
+          shortCode: nid.toUpperCase(),
+          nationId: nid,
+          leagueId: `lg_${nid}_t0`,
+          tier: 0,
+          reputation: 22,
+          budget: 25000,
+          stadiumName: `${nameEn} Pitch`,
+          stadiumCapacity: 1000,
+          tacticalStyle: 'gegenpress',
+          managerName: 'Coach',
+          managerPatience: 70,
+          primaryColor: '#dc2626',
+          secondaryColor: '#f8fafc',
+          accentColor: '#facc15',
+          kitPattern: 'solid',
+          crest: { shape: 'shield', pattern: 'split', symbol: 'lion' },
+          attackRating: 48,
+          midfieldRating: 48,
+          defenseRating: 48,
+        },
+      },
+    },
+    managerMode: null,
+  });
+
+  const upNed = normalizeLoadedSlot(makeLegacyStarterSlot('ned', 'Amstel Youth XI')).world.clubs['club_ned_t0_0']!;
+  const upJpn = normalizeLoadedSlot(makeLegacyStarterSlot('jpn', 'Shibuya Street FC')).world.clubs['club_jpn_t0_0']!;
+  const upKsa = normalizeLoadedSlot(makeLegacyStarterSlot('ksa', 'Najd Oasis Youth')).world.clubs['club_ksa_t0_0']!;
+  assert.ok(upNed.crest && upJpn.crest && upKsa.crest, 'Upgraded legacy starter clubs must have crests');
+  const upgradedSigs = new Set([
+    `${upNed.primaryColor}|${upNed.secondaryColor}|${upNed.crest.shape}|${upNed.crest.pattern}|${upNed.crest.symbol}`,
+    `${upJpn.primaryColor}|${upJpn.secondaryColor}|${upJpn.crest.shape}|${upJpn.crest.pattern}|${upJpn.crest.symbol}`,
+    `${upKsa.primaryColor}|${upKsa.secondaryColor}|${upKsa.crest.shape}|${upKsa.crest.pattern}|${upKsa.crest.symbol}`,
+  ]);
+  assert.equal(upgradedSigs.size, 3, 'Legacy generic Tier 0 save slots must upgrade to distinct club crests');
 }
 
 testZeroUnicodeEmojis();
