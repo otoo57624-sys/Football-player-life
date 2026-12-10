@@ -1,0 +1,117 @@
+# MASTER PROMPT: ULTRA-DEEP 16-BIT PIXEL-ART FOOTBALL CAREER & LIFE SIMULATION ("1 IN 8 BILLION" FATE-DETERMINED SANDBOX)
+
+Act as a Principal Game Systems Architect, 2D Pixel-Art Rendering & Sports Simulation Engineer, Procedural World & League Designer, Narrative Progression Designer, Chiptune Web-Audio Engineer, and Senior TypeScript/React Engineer. Architect and build a massive, deeply playable, production-grade **16-bit Pixel-Art Football Career & Life Simulation Game** from scratch using `TypeScript` and `React`, engineered for effortless touch and desktop play across mobile phones, tablets, and desktop browsers with zero shortcuts, zero stub logic, zero `any` type hacks, and full save-file persistence.
+
+---
+
+## 1. CORE IDENTITY, 16-BIT PIXEL-ART ENGINE & STRICT VISUAL STANDARDS
+
+1. **Authentic 16-Bit Pixel-Art Visual Engine (Zero Unicode Emojis):**
+   - Render the entire visual presentation in crisp, cohesive **16-bit pixel art** (`image-rendering: pixelated`, `shape-rendering="crispEdges"`, pixel-framed panels, stadium turf dithering, floodlight beams, and pixel-rendered typography accents).
+   - **Absolute Zero Unicode Emojis:** Never place any Unicode emoji anywhere in UI components, data tables, commentary logs, event choices, or localization dictionaries. Build a comprehensive bespoke pixel-art sprite and icon renderer (`<PixelIcon />` and `<PixelSprite />`) covering every football item, boot, ball, kit, training drill, tactical arrow, stat icon, fitness/injury indicator, trophy, medal, media microphone, contract scroll, luxury asset, weather icon, emotional mood state, and UI button.
+   - **Dynamic Procedural Pixel Portraits & On-Pitch Sprites:** Render modular 16-bit pixel portraits (skin tone, face structure, hairstyles, hair colors, facial hair, eyebrows, eye shapes, eye colors, expressions, sweat/fatigue states, bandages when injured, and authentic club/national team kits with dynamic primary/secondary/accent colors and collar patterns) synchronized with the player's on-pitch 2D pixel sprite.
+2. **Procedural Chiptune BGM & Stadium Web-Audio Engine:**
+   - Synthesize a zero-dependency Web Audio API 16-bit chiptune music player (title anthem, training/club menu groove, tense match-day buildup, cup final theme, and career legacy ballad) paired with crisp procedural stadium sound effects (referee whistle, ball kick thud, crossbar metallic ping, net swish, crowd roar swell, crowd groan, camera shutter flash, and UI pixel clicks) with independent BGM/SFX volume sliders and mute controls.
+3. **Universal Gear Settings Access on Every Screen & Auto-Fit Responsive UI:**
+   - Mount a persistent, high-contrast **Pixel Gear Settings Button** across the title screen and **every single active gameplay screen, match canvas, tactical screen, event modal, and post-career screen** so players can open full settings at any instant without losing their current state.
+   - Include a responsive **UI Scale & Auto-Fit System** (`50%`–`150%` manual slider plus smart viewport auto-fit) so every panel, scoreboard, pitch canvas, and button fits cleanly on portrait/landscape mobile screens, tablets, and wide monitors without overflow or text clipping.
+4. **Complete Bilingual Parity (Thai & English) & Strict Thai Typographic Spacing:**
+   - Support instant switching between **Thai (`th`)** and **English (`en`)** across 100% of screens, commentary, events, awards, and menus with zero missing keys or raw fallbacks.
+   - **Mandatory Bilateral Spacing in Thai:** Whenever numeric digits or English/Latin words, club/league names, stats, or variables appear adjacent to Thai characters within any Thai string (both static dictionary entries and dynamically interpolated runtime text), enforce clean space characters **both immediately before and immediately after** the number or Latin segment so Latin/numeric glyphs never collide directly with Thai letters.
+   - Include selectable clean Thai web fonts and display the creator attribution cleanly on the title screen as `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English).
+
+---
+
+## 2. "1 IN 8 BILLION" FATE-DETERMINED BIRTH & PLAYER CREATION
+
+1. **Strictly Non-Selectable Birthright with Unlimited Free Rerolls:**
+   - Players must **never** be able to manually pick their birth country, football infrastructure tier, family wealth class, genetic physique, or starting potential from dropdowns or meta-progression unlocks.
+   - Instead, deterministically roll the newborn soul's complete starting destiny from the active World Seed:
+     - **Birth Nation & Regional Football Culture:** Spanning elite footballing powerhouses, passionate developing football nations, tactical defensive strongholds, and remote countries where football is barely funded—affecting local scouting visibility, youth academy quality, climate, and international tournament difficulty.
+     - **Family Socioeconomic Standing:** From destitute street-level households struggling to afford boots, working-class families, and middle-class households to wealthy sports-connected families—affecting starting funds, early nutrition/stamina recovery, family financial obligations, and early academy access.
+     - **Natural Biological & Genetic Profile:** Dominant foot (left, right, or rare two-footed), height/build archetype, natural positional affinities (across forward, attacking/central/defensive midfield, fullback/center-back, and goalkeeper roles), injury proneness, and hidden potential ceiling (which can still be pushed beyond initial limits through extreme grit, mentorship, and breakthrough seasons).
+   - Feature a prominent, gold-bordered **Thematic Birthright Motto Callout** on the creation screen celebrating rising from nothing through sheer determination (`"ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!"` in Thai and its natural English equivalent), paired with an unlimited, zero-cost **Reroll Destiny** button that re-rolls only the fate-determined birth attributes while preserving the player's customized appearance, name, gender, and chosen starter position preference.
+2. **Full Player Identity & Appearance Customization:**
+   - Allow full player control over **Character Name**, **Gender** (supporting both men's and women's professional football ecosystems seamlessly), **World Seed** (with random generator), and **Full 16-Bit Pixel Appearance Customization**.
+
+---
+
+## 3. LIVING WORLD FOOTBALL ECOSYSTEM, PROCEDURAL LEAGUES & CLUBS
+
+1. **Multi-Tiered Global Football Pyramid:**
+   - Generate a persistent, living football universe driven by the World Seed featuring:
+     - **Grassroots & Youth Tiers:** Street/sandlot pickup circuits, school/university tournaments, and professional club youth academies.
+     - **Domestic League Pyramids:** Multiple divisions per nation with authentic promotion and relegation battles, domestic knockout cups, super cups, and youth reserve squads.
+     - **Continental & Global Competitions:** Continental club champions tournaments, secondary continental cups, international friendly windows, continental national championships, and the quadrennial **World Cup** (including qualification campaigns).
+2. **Dynamic AI Clubs, Managers, Teammates & Rivalries:**
+   - Simulate hundreds of AI clubs with distinct tactical philosophies (high-pressing, counter-attacking, possession build-up, low-block physicality, wing play), club prestige, financial budgets, stadium capacities, fan expectations, and ruthless or patient managers.
+   - Populate dressing rooms with persistent AI teammates and rivals who age, develop, decline, transfer between clubs, compete for your starting spot, form on-pitch partnerships, or spark locker-room feuds.
+
+---
+
+## 4. 2D PIXEL-ART MATCH ENGINE & TACTICAL KEY-MOMENT GAMEPLAY
+
+1. **Live 2D Pixel-Art Pitch Simulation:**
+   - Render a detailed 2D pixel-art stadium pitch (varying grass mow patterns, weather effects such as clear sun, pouring rain, snow, wind, and night floodlights, animated crowd stands, and corner flags) where all 22 pixel players move dynamically according to team formations, ball position, stamina, and tactical instructions.
+   - Display a live match HUD with scoreboard, match clock, stoppage time, player stamina gauge, live match rating (`1.0`–`10.0`), tactical mentality toggle, and scrolling play-by-play commentary.
+2. **Interactive Key Highlight Moments (Skill, Risk & Tactical Choice):**
+   - Pause the live pitch simulation during pivotal match sequences involving the player (through-ball runs, one-on-ones with the keeper, edge-of-box shooting windows, set-piece free kicks and corners, penalty kicks, last-man defensive tackles, goalkeeper reflex saves, or late-game counter-attacks).
+   - Present rich tactical decisions tailored to the player's exact on-pitch role and position—each displaying live success odds calculated from relevant attributes, weak-foot accuracy, current stamina, morale, weather, and defender pressure:
+     - **Attacking Actions:** Power drive, placed finesse shot, chip over rushing keeper, knuckleball set-piece, first-time volley, skill-move dribble past defender, draw foul in the box, lay-off pass to overlapping teammate, or dummy run.
+     - **Playmaking & Midfield Actions:** Thread killer through-ball, switch play to weak flank, hold up ball to relieve pressure, long-range strike, or press to win possession high.
+     - **Defensive & Goalkeeping Actions:** Timed standing tackle, high-risk sliding interception, tactical professional foul (risking yellow/red card), aerial clearance, offside trap step-up, penalty dive direction read, or sweeping rush off the line.
+   - Animate the immediate outcome directly on the 2D pixel pitch with ball trajectories, keeper dives, net ripples, referee card animations, and crowd reactions.
+3. **Post-Match Breakdown & Manager Evaluation:**
+   - Deliver detailed post-match analytics (goals, assists, key passes, shots on target, tackles won, saves, distance covered, match rating, Man of the Match honors, and manager feedback affecting starting lineup status).
+
+---
+
+## 5. DEEP TRAINING, TACTICAL DEVELOPMENT, FITNESS & INJURY SIMULATION
+
+1. **Granular Football Attributes & Playstyle Traits:**
+   - Track specialized technical, physical, mental, and goalkeeping attributes (acceleration, sprint speed, finishing, shot power, long shots, short passing, vision, crossing, dribbling, ball control, tackling, marking, heading, stamina, strength, agility, composure, work rate, positioning, reflexes, handling, and distribution).
+   - Unlock and equip **Signature Playstyle Traits** as attributes reach thresholds (such as dead-ball specialist, clinical poacher, deep-lying orchestrator, box-to-box engine, fearless interceptor, or penalty-box wall).
+2. **Weekly Schedule, Training Drills & Physical Conditioning:**
+   - Manage weekly time allocation between team tactical sessions, targeted individual skill drills, gym conditioning, recovery/physiotherapy, media appearances, and personal rest.
+   - Simulate realistic match congestion, fatigue accumulation, and authentic sports injuries (hamstring strains, ankle sprains, ligament tears, concussions) with medical rehabilitation choices (safe full recovery vs. risking painkiller injections to play a crucial final at the cost of long-term physical decline).
+
+---
+
+## 6. CONTRACTS, TRANSFERS, AGENTS, FINANCES & MULTI-PATH OFF-PITCH LIFE
+
+1. **Full Contract Negotiation & Global Transfer Market:**
+   - Negotiate contract length, weekly wages, appearance/goal bonuses, release clauses, and promised squad role (prospect, rotation, regular starter, key star, club captain).
+   - Handle loan spells for young players, transfer requests, deadline-day bidding wars, rival club betrayals (and furious fan backlash), and loyalty bonuses for one-club legends.
+   - Hire and switch **Sports Agents** with varying negotiation clout, commission fees, media spin capabilities, and shady vs. ethical practices.
+2. **Personal Finances, Lifestyle, Investments & Family Support:**
+   - Manage personal bank balance, taxes, supporting family back home (sending money to lift a humble family out of poverty), lifestyle upgrades (apartments, villas, supercars, personal chefs, private physiotherapists that boost recovery), business investments, and charity foundations.
+3. **Branching Off-Pitch Life & Media Narrative Events (Heroic, Disciplined, or Rebellious):**
+   - Experience hundreds of branching narrative events across youth, prime, and veteran years:
+     - **Press Conferences & Social Media:** Humble team-first answers, confident superstar bravado, mind games against rival managers, or controversial outbursts.
+     - **Discipline vs. Nightlife Temptations:** Maintain monastic athletic discipline for longevity into your late thirties, or indulge in party nightlife, sponsorship scandals, dressing-room clashes, and tabloid drama.
+     - **Locker-Room & Relationship Dynamics:** Build friendships with teammates, mentor young academy rookies, navigate romantic relationships, handle demanding parents/agents, and withstand match-fixing bribes or corrupt club directors.
+
+---
+
+## 7. NATIONAL TEAM GLORY, AWARDS, RECORDS, ACHIEVEMENTS & POST-RETIREMENT LEGACY
+
+1. **International Career & Major Tournaments:**
+   - Earn youth and senior national team call-ups, captain your country, carry an underdog nation through miracle qualifiers, or compete for continental and world championships under immense national pressure.
+2. **Comprehensive Trophy Cabinet, Individual Awards & Record Books:**
+   - Compete for seasonal Player of the Year awards, Golden Boot, Playmaker Award, Golden Glove, Young Player of the Year, Team of the Year selections, and the prestigious **World Best Player Trophy**.
+   - Track all-time club, league, national team, and global career records so players can chase historical milestones.
+3. **Massive Achievement System & Hall of Fame / Post-Retirement Transition:**
+   - Include a massive multi-category **Achievement Registry** (with bespoke pixel trophies) and multiple **Career Endings** (One-Club Immortal, Global Mercenary Icon, World Cup Hero, Tragedy of Unfulfilled Potential Cut Short by Injury, Controversial Rebel Legend, or Grassroots Inspirational Icon), plus the option upon retirement to either immortalize the player in the **Hall of Fame** or transition into a **Club Manager / Coach** in the same living universe.
+
+---
+
+## 8. AUTOMATED VERIFICATION, TEST SUITE & PRODUCTION BUILD
+
+1. **Comprehensive Automated Test Suite:**
+   - Build and run automated tests verifying:
+     - Zero Unicode emojis exist anywhere in source code or localization dictionaries.
+     - Strict bilateral spaces around all numbers and English/Latin words inside Thai text across static dictionaries and runtime interpolation.
+     - Fate-determined birth generation deterministically rolls country, family background, and traits with unlimited free rerolls and zero manual origin pickers.
+     - Full season progression, 2D match simulation, interactive highlight resolutions, contract transfers, injury recovery, award calculations, and save/load serialization execute cleanly with zero errors.
+2. **Clean Production Build & Project Handover Log:**
+   - Ensure `npm run build` compiles cleanly with zero TypeScript or bundling warnings/errors, and document the complete architecture and implemented systems in `PROGRESS.md` in both English and Thai.

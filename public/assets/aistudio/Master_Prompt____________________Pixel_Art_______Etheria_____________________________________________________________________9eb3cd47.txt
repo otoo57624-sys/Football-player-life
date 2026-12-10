@@ -1,0 +1,65 @@
+# MASTER PROMPT: ETHERIA-GRADE 16-BIT PIXEL PORTRAIT OVERHAUL + ULTRA-DEEP AUTHENTIC FOOTBALL CAREER & LIFE SIMULATION
+
+Act as a Principal Game Systems Architect, 16-Bit Pixel-Art & Procedural Sprite Engineer, Sports Simulation Designer, Narrative Progression Designer, and Senior TypeScript/React Engineer. Deliver production-grade `TypeScript` + `React` code with zero shortcuts, zero stub logic, zero `any` type hacks, and full backward save compatibility.
+
+Inspect the entire repository first and read `PROGRESS.md` to understand the current codebase architecture. You have full architectural freedom to refactor, modularize, and expand the codebase cleanly while keeping all existing save data compatible and preserving every core rule of the project.
+
+---
+
+## 1. ETHERIA-GRADE 16-BIT PIXEL PORTRAIT & SPRITE ENGINE OVERHAUL
+
+**Visual Craft & Aesthetic Mandate:**
+Upgrade the character portrait generator and on-pitch 2D pixel sprites from flat, blocky shapes into rich, expressive, multi-layered **16-bit pixel-art busts** matching the classic RPG/simulation portrait craftsmanship of Etheria:
+
+1. **High-Resolution Layered Pixel Bust Architecture (`48x48` or `64x64` Crisp Pixel Grid):**
+   - Render portraits on a crisp pixel canvas/SVG grid (`image-rendering: pixelated`, `shape-rendering="crispEdges"`) with **explicit 1-pixel dark outlines**, multi-tone **cel-shaded skin lighting** (base tone, warm mid-shadow, deep jaw/neck shadow, nose bridge/cheek highlight), **detailed expressive anime/16-bit eyes** (upper lash line, sclera, colored iris, pupil, white specular catchlight, and expressive eyebrows), sculpted nose/mouth expressions, and collarbones/neck shading.
+   - Include an atmospheric pixel-art **starry/stadium-night vignette backdrop** with subtle pixel sparkles/floodlight bokeh inside a decorative gold-trimmed pixel portrait frame.
+2. **Massive Modular Customization Library (Synchronized Across Portrait & Pitch):**
+   - Provide **dozens of distinct, hand-crafted pixel templates** across every visual layer, with live `<` / `>` cycling arrows, numeric counters, and a one-click **Randomize Appearance** button:
+     - **Face & Jaw Structures:** Multiple distinct face shapes and brow/cheekbone proportions.
+     - **Hairstyles & Hair Colors:** Dozens of multi-layered hairstyles (front bangs, side locks, back hair silhouette, spiky, curly, tousled, ponytail, braids, fades, undercut, long flowing hair) with 3-tone shading (base, highlight sheen, deep shadow) across 30+ natural and dyed hair colors.
+     - **Eyes & Expressions:** Multiple eye shapes, iris colors, and dynamic facial expressions (determined, confident smile, stoic, cheerful, fierce, exhausted, injured).
+     - **Facial Hair, Markings & Accessories:** Beards, stubble, mustaches, eyebrow scars, cheek bandages, sweat drops, headbands, captain armbands, and off-pitch casual/formal attire alongside authentic club and national team football kits (striped, halved, hooped, sash, gradient trim, collar styles, and dynamic club crest emblems).
+3. **100% Bespoke Pixel-Art Iconography (Zero Unicode Emojis):**
+   - Ensure every single UI icon, stat badge, trophy, training drill, weather state, mood meter, news badge, and settings gear across the entire game uses crisp custom pixel-art icons with **zero Unicode emojis anywhere**.
+
+---
+
+## 2. UNIVERSAL UI STANDARDS, CREDITS & THAI TYPOGRAPHIC PRECISION
+
+1. **Title Screen Creator Attribution & Universal Settings Gear:**
+   - Display only `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) cleanly inside a non-overlapping gold-bordered pixel badge on the title screen.
+   - Keep the persistent **Pixel Gear Settings Button** accessible on **every single screen and modal**, offering live language switching (`th` / `en`), Thai font selection (`Chakra Petch`, `Noto Serif Thai`, `IBM Plex Sans Thai`), UI auto-fit & `50%`–`150%` scaling, chiptune BGM/SFX volume controls, and multi-slot save management.
+2. **Strict Thai Bilateral Typographic Spacing:**
+   - Enforce clean spaces **both before and after every number and English/Latin word** embedded inside Thai sentences across 100% of static localization entries and dynamically interpolated runtime strings.
+3. **Non-Selectable Fate-Determined Birth with Unlimited Free Rerolls:**
+   - Keep birth nation, football culture tier, family socioeconomic background, dominant foot, and innate potential strictly randomized by seed with **zero manual dropdowns**, paired with unlimited zero-cost **Reroll Destiny** buttons and the prominent gold-bordered motto plaque:
+     - Thai (`th`): `"ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!"`
+     - English (`en`): `"You don't need to be born with everything—building your legacy from nothing is far more thrilling!"`
+
+---
+
+## 3. ULTRA-DEEP AUTHENTIC FOOTBALL CAREER, TACTICAL ROLES & OFF-PITCH LIFE EXPANSION
+
+Focus exclusively on crafting a **deep, authentic, realistic professional football career and life simulation** (do **not** build dark/villain crime systems yet—dedicate all depth to genuine sporting progression, tactical mastery, club culture, and human drama):
+
+1. **Deep Multi-Tier Career Pyramid & Role Mastery:**
+   - Expand every tier of the football pyramid—from neighborhood dirt pitches, school championships, and youth academies to regional lower divisions, top-flight domestic leagues, domestic knockout cups, continental club competitions, and senior national team tournaments including continental championships and the World Cup.
+   - Deepen every positional archetype (poachers, target forwards, inverted wingers, classic playmakers, box-to-box midfielders, holding anchors, attacking fullbacks, ball-playing center-backs, and goalkeepers) with specialized tactical assignments, position-specific training drills, unlockable **Signature Playstyle Traits**, and position-tailored match objectives.
+2. **Granular Weekly Training, Conditioning, Tactics & Injury Rehabilitation:**
+   - Expand weekly schedule management with targeted individual skill drills, team tactical chemistry sessions, gym strength/conditioning, recovery/physiotherapy, video analysis, and rest.
+   - Deepen physical conditioning, match sharpness, fatigue accumulation, and realistic sports injury recovery (choosing between conservative rehabilitation for long-term durability vs. rushing back for vital fixtures).
+3. **Rich Contracts, Transfers, Agents, Club Dynamics & Off-Pitch Life:**
+   - Deepen contract negotiations (wages, appearance/goal/clean-sheet bonuses, release clauses, squad role guarantees, captaincy progression), loan spells for youth development, transfer window bidding wars, loyalty to one club vs. chasing trophies abroad, and agent representation.
+   - Build a rich, authentic off-pitch life simulation: supporting family back home, managing personal finances, real estate and business investments, sponsorship and boot deals, media press conferences, fan community outreach, dressing-room friendships, mentoring younger academy teammates, and navigating realistic sporting dilemmas (fighting back from being benched, adapting to a new manager's tactical system, overcoming a goal drought, or handling transfer rumors).
+4. **Richer 2D Pixel Match Engine & Tactical Highlight Moments:**
+   - Upgrade live 2D pixel-art matches with stadium tier visuals (local community fields up to roaring floodlit mega-stadiums), weather effects, animated pixel crowds, dynamic formation movement, live match ratings, and multi-choice **Interactive Highlight Moments** driven by the player's exact attributes, stamina, weak foot, and tactical situation.
+5. **Expanded Trophies, Records, Achievements & Post-Retirement Legacy:**
+   - Massively expand seasonal and career awards (Golden Boot, Playmaker Award, Golden Glove, Young Player of the Year, League Player of the Year, World Best Player Trophy), historical club/league/national record books, categorized pixel-badged achievements, and detailed post-retirement career endings (including transitioning into a **Club Manager / Coach**).
+
+---
+
+## 4. VERIFICATION & HANDOVER
+
+1. Update automated tests to verify the upgraded layered pixel portrait renderer, zero Unicode emojis, strict Thai bilateral spacing, fate-determined birth rerolls, expanded authentic career events/activities, and match highlight resolution.
+2. Verify `npm run build` completes cleanly with zero TypeScript or bundling errors, and document all upgrades in `PROGRESS.md` in both English and Thai.

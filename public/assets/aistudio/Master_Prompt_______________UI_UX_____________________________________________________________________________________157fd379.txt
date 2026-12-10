@@ -1,0 +1,59 @@
+# MASTER PROMPT: ULTIMATE 16-BIT PIXEL UI/UX & INTERACTIVE MOTION/ANIMATION OVERHAUL (PRESERVING ALL EXISTING GAMEPLAY SYSTEMS)
+
+Act as a Principal UI/UX Architect, 16-Bit Pixel-Art Interface & Motion Designer, Web-Audio Tactile Feedback Engineer, and Senior TypeScript/React Engineer. Deliver production-grade `TypeScript` + `React` code with zero shortcuts, zero stub logic, zero `any` type hacks, and 100% preservation of all existing gameplay mechanics, progression systems, career events, match logic, and save-file compatibility.
+
+Inspect the entire repository first and read `PROGRESS.md` to understand the current UI components and state structure. **Do not alter, remove, or rebalance existing gameplay mechanics, career rules, events, or progression formulas**—focus 100% of this upgrade on elevating the visual presentation, layout craftsmanship, micro-interactions, and animations to the highest possible standard.
+
+---
+
+## 1. ULTIMATE 16-BIT CHAMPIONSHIP UI/UX VISUAL OVERHAUL
+
+**Visual Polish & Interface Architecture Mandate:**
+Redesign and polish every screen, panel, card, navigation bar, stat gauge, modal, and interactive control into a breathtaking, cohesive **16-Bit Championship Stadium & RPG Interface** while keeping every existing feature easily accessible:
+
+1. **Master-Crafted 16-Bit Pixel Frames, Ornaments & Surface Depth:**
+   - Upgrade all panels and cards with multi-layered pixel-art borders, double-beveled championship gold frames, ornate pixel corner brackets, recessed dark-slate stat wells, warm parchment narrative cards, subtle woven/turf micro-textures, and rich atmospheric depth.
+   - Add living animated background scenery across screens (drifting stadium spotlight beams, floating golden dust motes, gentle twinkling night-sky stars, animated pixel stadium banners, and subtle pitch-line parallax) that enhances atmosphere without distracting from readability.
+2. **Crystal-Clear Visual Hierarchy & Responsive Auto-Fit Layout:**
+   - Polish spacing, padding, card proportions, and typography hierarchy across the Title screen, Character Creation screen, Main Career Hub, Weekly Training & Tactics views, Transfer/Contract screens, Live 2D Match screen, Trophy Cabinet, and Retirement Legacy screens.
+   - Ensure flawless responsiveness across portrait/landscape mobile phones, tablets, and desktop monitors (`50%`–`150%` UI scale slider + smart viewport auto-fit) with zero overlapping elements or text clipping.
+3. **100% Bespoke Pixel-Art Iconography (Zero Unicode Emojis):**
+   - Refine and unify every icon across the interface using crisp custom pixel-art components (`image-rendering: pixelated`, `shape-rendering="crispEdges"`), ensuring **zero Unicode emojis anywhere** in the codebase.
+
+---
+
+## 2. MASSIVE INTERACTIVE CLICK ANIMATIONS, PARTICLES & TACTILE "JUICE"
+
+**Every Click & Action Must Feel Alive Mandate:**
+Infuse the entire interface with responsive, ultra-satisfying tactile micro-animations, particle effects, and synchronized 16-bit audio feedback:
+
+1. **Physical 3D Pixel-Bevel Button Physics & Hover/Press States:**
+   - Upgrade every button, reroll trigger, `<` / `>` customization arrow, training drill card, contract action, match highlight choice, and tab selector with crisp physical depression on press (`active` depth shift), smooth hover elevation, luminous gold/emerald border glow, and directional light-sheen sweeps.
+2. **Global GPU-Accelerated Pixel Particle & Floating Feedback Engine:**
+   - Build a lightweight, high-FPS overlay particle and floating-popup system triggered by player interactions:
+     - **Click & Action Sparks:** Crisp pixel spark bursts at the cursor/tap coordinates on key button presses, destiny rerolls, appearance randomizations, and tab switches.
+     - **Celebration Confetti & Gold Bursts:** Radiant golden pixel stars and confetti bursts when signing contracts, winning matches, earning promotions, unlocking playstyles, or claiming trophies.
+     - **Floating Stat & Resource Popups:** Smoothly rising `+Stat`, `+Stamina`, `+Morale`, `+Reputation`, and currency change popups directly above clicked training drills, rest actions, or event choices.
+     - **Match Impact Effects:** Subtle screen shake, goal-flash vignette, net-ripple highlight, and whistle pulse during decisive match moments.
+3. **Smooth Animated Transitions, Number Counters & Stat Bars:**
+   - Add smooth choreographed entrance/exit transitions for modals, event cards, match highlight popups, and screen switches (including staggered card cascade reveals).
+   - Animate all numeric displays (bank balance, weekly wage, attributes, age/week progression, match rating, fan count, and league points) with smooth count-up/count-down interpolation, and animate all progress/stamina/morale bars with smooth width transitions and glowing fill pulses.
+   - Synchronize UI animations with crisp procedural 16-bit Web Audio tactile clicks, hover ticks, swooshes, coin chimes, and celebration stingers (respecting existing audio volume/mute settings and including an optional reduced-motion accessibility toggle inside Settings).
+
+---
+
+## 3. PRESERVE ALL STRICT PROJECT STANDARDS & EXISTING GAMEPLAY
+
+1. **Strict Preservation of Core Rules:**
+   - Keep `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) cleanly styled on the Title screen.
+   - Keep the persistent **Pixel Gear Settings Button** accessible on **every single screen and modal**.
+   - Keep non-selectable fate-determined birth origins with unlimited free rerolls and the prominent gold-bordered motto plaque (`"ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!"` / `"You don't need to be born with everything—building your legacy from nothing is far more thrilling!"`).
+   - Preserve 100% English/Thai bilingual parity, selectable Thai fonts, and **strict bilateral spaces around all numbers and English/Latin words inside Thai strings**.
+   - Preserve all existing career systems, weekly progression, portrait customization, match engine logic, achievements, and save-file compatibility intact.
+
+---
+
+## 4. VERIFICATION & HANDOVER
+
+1. Update and run the automated test suite to verify zero regressions in gameplay, save compatibility, zero Unicode emojis, strict Thai bilateral spacing, and clean mounting of the new UI animation/particle systems.
+2. Verify `npm run build` compiles cleanly with zero TypeScript or bundling errors, and document the UI & animation overhaul in `PROGRESS.md` in both English and Thai.

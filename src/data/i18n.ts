@@ -1,0 +1,413 @@
+import type { Language } from '../engine/types';
+
+/**
+ * Enforces mandatory bilateral spacing in Thai strings wherever Thai characters
+ * appear directly adjacent to ASCII digits or Latin/English words.
+ */
+export function enforceThaiBilateralSpacing(text: string): string {
+  let out = text.replace(/([\u0E00-\u0E7F])([A-Za-z0-9$€£])/g, '$1 $2');
+  out = out.replace(/([A-Za-z0-9%])([\u0E00-\u0E7F])/g, '$1 $2');
+  out = out.replace(/ {2,}/g, ' ');
+  return out;
+}
+
+export function tr(
+  lang: Language,
+  en: string,
+  th: string,
+  vars?: Record<string, string | number>,
+): string {
+  let template = lang === 'th' ? th : en;
+  if (vars) {
+    for (const [key, val] of Object.entries(vars)) {
+      const strVal = String(val);
+      const token = `{${key}}`;
+      template = template.split(token).join(strVal);
+    }
+  }
+  return lang === 'th' ? enforceThaiBilateralSpacing(template) : template;
+}
+
+export type TranslationPair = {
+  en: string;
+  th: string;
+};
+
+export const I18N = {
+  appTitle: {
+    en: 'Football Player Life',
+    th: 'ชีวิตนักฟุตบอล',
+  },
+  appEdition: {
+    en: '1 in 8,000,000,000 Edition',
+    th: 'เวอร์ชัน 1 ใน 8,000,000,000',
+  },
+  creatorCredit: {
+    en: 'Created by auto',
+    th: 'จัดทำโดยออโต้',
+  },
+  birthrightPlaque: {
+    en: "You don't need to be born with everything—building your legacy from nothing is far more thrilling!",
+    th: 'ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!',
+  },
+  newCareer: {
+    en: 'New Career',
+    th: 'เริ่มเส้นทางใหม่',
+  },
+  continueCareer: {
+    en: 'Continue Career',
+    th: 'เล่นต่อจากเซฟ',
+  },
+  hallOfFame: {
+    en: 'Hall of Fame',
+    th: 'หอเกียรติยศ',
+  },
+  saveSlots: {
+    en: 'Save Slots',
+    th: 'ช่องบันทึกเกม',
+  },
+  settings: {
+    en: 'Settings',
+    th: 'ตั้งค่าระบบ',
+  },
+  close: {
+    en: 'Close',
+    th: 'ปิดหน้าต่าง',
+  },
+  language: {
+    en: 'Language',
+    th: 'ภาษาแสดงผล',
+  },
+  thaiFont: {
+    en: 'Thai Display Font',
+    th: 'ฟอนต์ภาษาไทย',
+  },
+  uiScale: {
+    en: 'UI Scale',
+    th: 'ขนาดหน้าจอ UI',
+  },
+  autoFitViewport: {
+    en: 'Auto-Fit to Screen',
+    th: 'ปรับขนาดพอดีหน้าจออัตโนมัติ',
+  },
+  bgmVolume: {
+    en: 'BGM Volume',
+    th: 'ระดับเสียงเพลง BGM',
+  },
+  sfxVolume: {
+    en: 'SFX Volume',
+    th: 'ระดับเสียงเอฟเฟกต์ SFX',
+  },
+  mute: {
+    en: 'Mute',
+    th: 'ปิดเสียง',
+  },
+  unmute: {
+    en: 'On',
+    th: 'เปิดเสียง',
+  },
+  matchSpeed: {
+    en: 'Match Sim Speed',
+    th: 'ความเร็วจำลองการแข่ง',
+  },
+  reducedMotion: {
+    en: 'Reduced Motion',
+    th: 'ลดแอนิเมชันเพื่อถนอมสายตา',
+  },
+  backToTitle: {
+    en: 'Return to Title',
+    th: 'กลับหน้าแรก',
+  },
+  exportSave: {
+    en: 'Export JSON Save',
+    th: 'ส่งออกไฟล์เซฟ JSON',
+  },
+  importSave: {
+    en: 'Import JSON Save',
+    th: 'นำเข้าไฟล์เซฟ JSON',
+  },
+  createTitle: {
+    en: 'Forge Your Destiny',
+    th: 'กำหนดตัวตนและชะตาชีวิต',
+  },
+  playerIdentity: {
+    en: 'Player Identity & Etheria Pixel Studio',
+    th: 'ข้อมูลนักเตะและสตูดิโอตัวละคร 16-bit',
+  },
+  randomizeAppearance: {
+    en: 'Randomize Look',
+    th: 'สุ่มรูปลักษณ์',
+  },
+  fateDeterminedTitle: {
+    en: 'Fate-Determined Origin (Non-Selectable)',
+    th: 'ชาติกำเนิดตามโชคชะตา (ไม่สามารถเลือกเองได้)',
+  },
+  fateNotice: {
+    en: 'Your birth nation, football tier, family wealth, physique, and hidden ceiling are strictly rolled by World Seed.',
+    th: 'ประเทศเกิด ระดับวงการฟุตบอล ฐานะครอบครัว รูปร่าง และเพดานพรสวรรค์ถูกสุ่มจาก World Seed ทั้งหมด',
+  },
+  rerollDestiny: {
+    en: 'Reroll Destiny (Free)',
+    th: 'สุ่มชะตาชีวิตใหม่ (ฟรี)',
+  },
+  beginCareer: {
+    en: 'Kick Off Career',
+    th: 'เริ่มต้นเส้นทางอาชีพ',
+  },
+  playerName: {
+    en: 'Player Name',
+    th: 'ชื่อนักเตะ',
+  },
+  gender: {
+    en: 'Division / Gender',
+    th: 'ประเภทการแข่งขัน',
+  },
+  male: {
+    en: "Men's Football",
+    th: 'ฟุตบอลชาย',
+  },
+  female: {
+    en: "Women's Football",
+    th: 'ฟุตบอลหญิง',
+  },
+  worldSeed: {
+    en: 'World Seed',
+    th: 'รหัสโลก World Seed',
+  },
+  starterPosition: {
+    en: 'Starter Position Focus',
+    th: 'ตำแหน่งเริ่มต้นที่ฝึกฝน',
+  },
+  faceShape: {
+    en: 'Face & Jaw',
+    th: 'โครงหน้าและกราม',
+  },
+  skinTone: {
+    en: 'Skin Tone',
+    th: 'สีผิว',
+  },
+  hairStyle: {
+    en: 'Hairstyle',
+    th: 'ทรงผม',
+  },
+  hairColor: {
+    en: 'Hair Color',
+    th: 'สีผม',
+  },
+  facialHair: {
+    en: 'Facial Hair',
+    th: 'หนวดเครา',
+  },
+  eyebrowStyle: {
+    en: 'Eyebrows',
+    th: 'ทรงคิ้ว',
+  },
+  eyeShape: {
+    en: 'Eye Style',
+    th: 'ทรงตา',
+  },
+  eyeColor: {
+    en: 'Iris Color',
+    th: 'สีดวงตา',
+  },
+  marking: {
+    en: 'Face Marking',
+    th: 'รอยแผลและพลาสเตอร์',
+  },
+  accessory: {
+    en: 'Accessory',
+    th: 'เครื่องประดับ',
+  },
+  kitStyle: {
+    en: 'Kit / Attire',
+    th: 'ลวดลายชุดแข่ง',
+  },
+  birthNation: {
+    en: 'Birth Nation',
+    th: 'ประเทศเกิด',
+  },
+  footballTier: {
+    en: 'Football Region Tier',
+    th: 'ระดับวงการฟุตบอล',
+  },
+  familyStanding: {
+    en: 'Family Background',
+    th: 'ฐานะครอบครัว',
+  },
+  heightBuild: {
+    en: 'Frame & Height',
+    th: 'รูปร่างและส่วนสูง',
+  },
+  dominantFoot: {
+    en: 'Dominant Foot',
+    th: 'เท้าที่ถนัด',
+  },
+  hiddenPotentialHint: {
+    en: 'Hidden Ceiling',
+    th: 'เพดานพรสวรรค์ซ่อนเร้น',
+  },
+  wealth_destitute: {
+    en: 'Street-Level Poverty',
+    th: 'ยากจนระดับข้างถนน',
+  },
+  wealth_working: {
+    en: 'Working-Class Household',
+    th: 'ครอบครัวผู้ใช้แรงงาน',
+  },
+  wealth_middle: {
+    en: 'Middle-Class Family',
+    th: 'ครอบครัวชนชั้นกลาง',
+  },
+  wealth_wealthy: {
+    en: 'Wealthy Sports Household',
+    th: 'ครอบครัวฐานะดีสายกีฬา',
+  },
+  foot_right: {
+    en: 'Right Foot',
+    th: 'เท้าขวา',
+  },
+  foot_left: {
+    en: 'Left Foot',
+    th: 'เท้าซ้าย',
+  },
+  foot_both: {
+    en: 'Two-Footed (Rare)',
+    th: 'ถนัดสองเท้า (หายาก)',
+  },
+  build_lean: {
+    en: 'Lean & Agile',
+    th: 'ผอมเพรียวคล่องตัว',
+  },
+  build_athletic: {
+    en: 'Balanced Athletic',
+    th: 'สมส่วนนักกีฬา',
+  },
+  build_stocky: {
+    en: 'Stocky Powerhouse',
+    th: 'ล่ำสันแข็งแกร่ง',
+  },
+  build_towering: {
+    en: 'Towering Aerial Frame',
+    th: 'สูงใหญ่เด่นลูกกลางอากาศ',
+  },
+  tab_overview: {
+    en: 'Club Hub',
+    th: 'ศูนย์กลางอาชีพ',
+  },
+  tab_training: {
+    en: 'Training & Health',
+    th: 'ฝึกซ้อมและสุขภาพ',
+  },
+  tab_world: {
+    en: 'World & Tables',
+    th: 'ลีกและโลกฟุตบอล',
+  },
+  tab_transfers: {
+    en: 'Contracts & Market',
+    th: 'สัญญาและตลาดซื้อขาย',
+  },
+  tab_life: {
+    en: 'Life & Finances',
+    th: 'ชีวิตและการเงิน',
+  },
+  tab_legacy: {
+    en: 'Trophies & Records',
+    th: 'ถ้วยรางวัลและสถิติ',
+  },
+  advanceWeek: {
+    en: 'Advance Week',
+    th: 'ดำเนินสัปดาห์ถัดไป',
+  },
+  playMatch: {
+    en: 'Play Matchday',
+    th: 'ลงสนามนัดนี้',
+  },
+  retirePlayer: {
+    en: 'Retire & Seal Legacy',
+    th: 'แขวนสตั๊ดและสรุปตำนาน',
+  },
+  nextMatch: {
+    en: 'Next Fixture',
+    th: 'นัดการแข่งขันถัดไป',
+  },
+  seasonLabel: {
+    en: 'Season',
+    th: 'ฤดูกาล',
+  },
+  weekLabel: {
+    en: 'Week',
+    th: 'สัปดาห์',
+  },
+  ageLabel: {
+    en: 'Age',
+    th: 'อายุ',
+  },
+  ovrLabel: {
+    en: 'OVR',
+    th: 'พลังรวม OVR',
+  },
+  energyLabel: {
+    en: 'Energy',
+    th: 'พลังงาน',
+  },
+  moraleLabel: {
+    en: 'Morale',
+    th: 'ขวัญกำลังใจ',
+  },
+  sharpnessLabel: {
+    en: 'Sharpness',
+    th: 'ความเฉียบคม',
+  },
+  fundsLabel: {
+    en: 'Funds',
+    th: 'เงินทุนส่วนตัว',
+  },
+  kickoff: {
+    en: 'Kick Off',
+    th: 'เขี่ยบอลเริ่มแข่ง',
+  },
+  secondHalf: {
+    en: 'Start 2nd Half',
+    th: 'เริ่มครึ่งหลัง',
+  },
+  finishMatch: {
+    en: 'Continue Career',
+    th: 'กลับสู่ศูนย์กลางอาชีพ',
+  },
+  keyMomentTitle: {
+    en: 'Key Highlight Moment',
+    th: 'จังหวะสำคัญชี้ชะตา',
+  },
+  successOdds: {
+    en: 'Success Odds',
+    th: 'โอกาสสำเร็จ',
+  },
+  staminaHud: {
+    en: 'Stamina',
+    th: 'ความฟิต',
+  },
+  ratingHud: {
+    en: 'Match Rating',
+    th: 'เรตติ้งในสนาม',
+  },
+  mentality_defensive: {
+    en: 'Defensive',
+    th: 'เน้นเกมรับ',
+  },
+  mentality_balanced: {
+    en: 'Balanced',
+    th: 'สมดุล',
+  },
+  mentality_attacking: {
+    en: 'Attacking',
+    th: 'บุกเต็มกำลัง',
+  },
+  noEmptySaveSlots: {
+    en: 'No saved careers found yet.',
+    th: 'ยังไม่มีข้อมูลเซฟอาชีพที่บันทึกไว้',
+  },
+  emptyHallOfFame: {
+    en: 'No legends inducted into the Hall of Fame yet.',
+    th: 'ยังไม่มีนักเตะระดับตำนานในหอเกียรติยศ',
+  },
+} as const;

@@ -1,0 +1,46 @@
+name: Build itch.io HTML5 Release
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build and Package dist for itch.io
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Package dist contents into zip archive
+        run: |
+          cd dist
+          zip -r ../football-player-life-itch.zip .
+
+      - name: Upload itch.io release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: football-player-life-itch
+          path: football-player-life-itch.zip
+          retention-days: 30

@@ -1,0 +1,732 @@
+export type Language = 'th' | 'en';
+
+export type ThaiFont = 'chakra' | 'noto-serif' | 'ibm-plex';
+
+export type Gender = 'male' | 'female';
+
+export type PreferredFoot = 'right' | 'left' | 'both';
+
+export type BodyBuild = 'lean' | 'athletic' | 'stocky' | 'towering';
+
+export type FamilyWealth = 'destitute' | 'working' | 'middle' | 'wealthy';
+
+export type PositionGroup = 'FWD' | 'AM' | 'CM' | 'DM' | 'DEF' | 'GK';
+
+export type PlayerRole =
+  | 'ST'
+  | 'LW'
+  | 'RW'
+  | 'CAM'
+  | 'CM'
+  | 'CDM'
+  | 'LB'
+  | 'RB'
+  | 'CB'
+  | 'GK';
+
+export type TacticalStyle =
+  | 'gegenpress'
+  | 'counter'
+  | 'tiki_taka'
+  | 'low_block'
+  | 'wing_play';
+
+export type MatchMentality = 'defensive' | 'balanced' | 'attacking';
+
+export type MatchWeather = 'clear' | 'rain' | 'snow' | 'wind' | 'night';
+
+export type GameScreen =
+  | 'TITLE'
+  | 'CREATE'
+  | 'CAREER'
+  | 'MATCH'
+  | 'ENDING'
+  | 'HALL_OF_FAME';
+
+export type SettingsState = {
+  language: Language;
+  thaiFont: ThaiFont;
+  uiScale: number; // 50 to 150
+  autoFit: boolean;
+  bgmVolume: number; // 0 to 1
+  sfxVolume: number; // 0 to 1
+  bgmMuted: boolean;
+  sfxMuted: boolean;
+  matchSpeed: 1 | 2 | 4;
+  reducedMotion?: boolean;
+};
+
+export type PortraitExpression =
+  | 'determined'
+  | 'confident'
+  | 'stoic'
+  | 'cheerful'
+  | 'fierce'
+  | 'exhausted'
+  | 'injured'
+  | 'happy'
+  | 'neutral'
+  | 'tense';
+
+export type AppearanceConfig = {
+  skinTone: number; // 0..7
+  hairStyle: number; // 0..17
+  hairColor: number; // 0..31
+  facialHair: number; // 0..7
+  eyebrowStyle: number; // 0..5
+  eyeShape: number; // 0..5
+  eyeColor: number; // 0..9
+  faceShape?: number; // 0..4
+  marking?: number; // 0..5
+  accessory?: number; // 0..5
+  kitStyle?: number; // 0..5
+};
+
+export type Attributes = {
+  acceleration: number;
+  sprintSpeed: number;
+  finishing: number;
+  shotPower: number;
+  longShots: number;
+  shortPassing: number;
+  vision: number;
+  crossing: number;
+  dribbling: number;
+  ballControl: number;
+  tackling: number;
+  marking: number;
+  heading: number;
+  stamina: number;
+  strength: number;
+  agility: number;
+  composure: number;
+  workRate: number;
+  positioning: number;
+  reflexes: number;
+  handling: number;
+  distribution: number;
+};
+
+export type PlaystyleTraitId =
+  | 'dead_ball'
+  | 'poacher'
+  | 'orchestrator'
+  | 'box_to_box'
+  | 'interceptor'
+  | 'box_wall'
+  | 'speed_demon'
+  | 'flair_wizard';
+
+export type PlaystyleTrait = {
+  id: PlaystyleTraitId;
+  nameTh: string;
+  nameEn: string;
+  descTh: string;
+  descEn: string;
+  icon: PixelIconId;
+  requirements: Partial<Record<keyof Attributes, number>>;
+};
+
+export type Nation = {
+  id: string;
+  nameEn: string;
+  nameTh: string;
+  code: string;
+  regionTier: 1 | 2 | 3 | 4;
+  climate: 'temperate' | 'tropical' | 'cold' | 'arid';
+  footballCulture: number; // 15..98
+  academyInfrastructure: number; // 10..95
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  currencyMultiplier: number;
+  namingStyle:
+    | 'latin'
+    | 'british'
+    | 'iberian'
+    | 'east_asian'
+    | 'thai'
+    | 'african'
+    | 'nordic';
+};
+
+export type BirthDestiny = {
+  seed: string;
+  nationId: string;
+  regionTier: 1 | 2 | 3 | 4;
+  familyWealth: FamilyWealth;
+  familyObligationWeekly: number;
+  familyDebtOrSupport: number;
+  heightCm: number;
+  build: BodyBuild;
+  foot: PreferredFoot;
+  naturalAffinities: Record<PositionGroup, number>;
+  injuryProneness: number; // 10..90
+  hiddenPotentialCeiling: number; // 58..99
+  gritBonus: number; // 0..12
+  startingFunding: number;
+  academyAccessBoost: number;
+  narrativeTag: 'street_survivor' | 'rural_dreamer' | 'working_grit' | 'academy_heir';
+};
+
+export type SquadRole = 'prospect' | 'rotation' | 'starter' | 'key_star' | 'captain';
+
+export type Contract = {
+  clubId: string;
+  weeklyWage: number;
+  yearsRemaining: number;
+  appearanceBonus: number;
+  goalBonus: number;
+  releaseClause: number;
+  squadRole: SquadRole;
+  signedSeason: number;
+  loyaltySeasons: number;
+};
+
+export type Agent = {
+  id: string;
+  nameEn: string;
+  nameTh: string;
+  clout: number; // 20..95
+  commissionPct: number; // 4..15
+  ethicalRating: number; // 15..95
+  mediaSpin: number; // 20..95
+  specialtyTh: string;
+  specialtyEn: string;
+  minReputation: number;
+};
+
+export type AiTeammate = {
+  id: string;
+  name: string;
+  age: number;
+  role: PlayerRole;
+  ovr: number;
+  potential: number;
+  relationship: number; // -100..100
+  isRival: boolean;
+  goalsSeason: number;
+  assistsSeason: number;
+  appearance: AppearanceConfig;
+};
+
+export type Club = {
+  id: string;
+  name: string;
+  shortCode: string;
+  nationId: string;
+  leagueId: string;
+  tier: number; // 0 = grassroots/academy, 1 = top division, 2 = div 2, 3 = div 3
+  reputation: number; // 10..99
+  budget: number;
+  stadiumName: string;
+  stadiumCapacity: number;
+  tacticalStyle: TacticalStyle;
+  managerName: string;
+  managerPatience: number; // 20..95
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  attackRating: number;
+  midfieldRating: number;
+  defenseRating: number;
+  rivalClubId?: string;
+};
+
+export type LeagueStandingRow = {
+  clubId: string;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  points: number;
+};
+
+export type League = {
+  id: string;
+  nameEn: string;
+  nameTh: string;
+  nationId: string;
+  tier: number; // 0 = grassroots/youth, 1..3 = pro tiers
+  clubIds: string[];
+  standings: LeagueStandingRow[];
+};
+
+export type CompetitionType =
+  | 'grassroots'
+  | 'league'
+  | 'domestic_cup'
+  | 'continental_cup'
+  | 'international_qualifier'
+  | 'world_cup';
+
+export type Fixture = {
+  id: string;
+  week: number;
+  competitionType: CompetitionType;
+  competitionNameEn: string;
+  competitionNameTh: string;
+  homeClubId: string;
+  awayClubId: string;
+  played: boolean;
+  homeGoals: number;
+  awayGoals: number;
+  isNationalTeam?: boolean;
+};
+
+export type InjuryState = {
+  id: string;
+  nameEn: string;
+  nameTh: string;
+  severity: 'minor' | 'moderate' | 'severe';
+  weeksRemaining: number;
+  usedPainkillers: boolean;
+};
+
+export type TrainingFocus =
+  | 'shooting'
+  | 'passing'
+  | 'dribbling'
+  | 'defending'
+  | 'physical'
+  | 'goalkeeping'
+  | 'tactics'
+  | 'video_analysis'
+  | 'recovery';
+
+export type LifestyleAsset = {
+  id: string;
+  category: 'boots' | 'housing' | 'vehicle' | 'staff' | 'investment' | 'charity';
+  nameEn: string;
+  nameTh: string;
+  descEn: string;
+  descTh: string;
+  cost: number;
+  weeklyUpkeep: number;
+  weeklyIncome: number;
+  recoveryBonus: number;
+  moraleBonus: number;
+  reputationBonus: number;
+  icon: PixelIconId;
+};
+
+export type TransferOffer = {
+  id: string;
+  clubId: string;
+  weeklyWage: number;
+  years: number;
+  appearanceBonus: number;
+  goalBonus: number;
+  releaseClause: number;
+  squadRole: SquadRole;
+  isLoan: boolean;
+  isRivalClub: boolean;
+  expiresWeek: number;
+};
+
+export type LifeEventChoice = {
+  id: string;
+  labelEn: string;
+  labelTh: string;
+  resultEn: string;
+  resultTh: string;
+  effects: {
+    money?: number;
+    morale?: number;
+    energy?: number;
+    discipline?: number;
+    fame?: number;
+    managerTrust?: number;
+    fanApproval?: number;
+    teammateBond?: number;
+    familyBond?: number;
+    integrity?: number;
+    attributeBoost?: Partial<Record<keyof Attributes, number>>;
+    injuryRisk?: number;
+    triggerScandal?: boolean;
+  };
+};
+
+export type LifeEvent = {
+  id: string;
+  category:
+    | 'media'
+    | 'locker_room'
+    | 'family'
+    | 'temptation'
+    | 'sponsorship'
+    | 'tactics'
+    | 'form'
+    | 'romance'
+    | 'charity';
+  titleEn: string;
+  titleTh: string;
+  bodyEn: string;
+  bodyTh: string;
+  icon: PixelIconId;
+  choices: LifeEventChoice[];
+};
+
+export type Achievement = {
+  id: string;
+  category: 'career' | 'match' | 'trophies' | 'international' | 'life' | 'destiny';
+  nameEn: string;
+  nameTh: string;
+  descEn: string;
+  descTh: string;
+  icon: PixelIconId;
+  unlockedWeek?: number;
+  unlockedSeason?: number;
+};
+
+export type AwardRecord = {
+  season: number;
+  age: number;
+  awardId: string;
+  nameEn: string;
+  nameTh: string;
+  clubName: string;
+};
+
+export type SeasonSummary = {
+  season: number;
+  age: number;
+  clubName: string;
+  leagueNameEn: string;
+  leagueNameTh: string;
+  appearances: number;
+  goals: number;
+  assists: number;
+  cleanSheets: number;
+  saves: number;
+  avgRating: number;
+  leaguePosition: number;
+  trophiesWonEn: string[];
+  trophiesWonTh: string[];
+};
+
+export type HighlightActionType =
+  | 'power_shot'
+  | 'finesse_shot'
+  | 'chip_shot'
+  | 'knuckle_free_kick'
+  | 'first_time_volley'
+  | 'skill_dribble'
+  | 'draw_foul'
+  | 'layoff_pass'
+  | 'dummy_run'
+  | 'through_ball'
+  | 'switch_flank'
+  | 'hold_up'
+  | 'long_strike'
+  | 'high_press'
+  | 'standing_tackle'
+  | 'sliding_intercept'
+  | 'tactical_foul'
+  | 'aerial_clear'
+  | 'offside_trap'
+  | 'gk_dive_left'
+  | 'gk_dive_right'
+  | 'gk_rush_out'
+  | 'gk_reflex_parry';
+
+export type HighlightOption = {
+  action: HighlightActionType;
+  labelEn: string;
+  labelTh: string;
+  descEn: string;
+  descTh: string;
+  successOdds: number; // 5..95
+  riskLevel: 'low' | 'medium' | 'high';
+};
+
+export type HighlightScenarioType =
+  | 'one_on_one'
+  | 'edge_of_box'
+  | 'free_kick'
+  | 'penalty_kick'
+  | 'midfield_break'
+  | 'wing_cross'
+  | 'last_man_defense'
+  | 'aerial_corner'
+  | 'gk_penalty_faceoff'
+  | 'gk_one_on_one';
+
+export type HighlightMoment = {
+  id: string;
+  minute: number;
+  scenario: HighlightScenarioType;
+  titleEn: string;
+  titleTh: string;
+  promptEn: string;
+  promptTh: string;
+  defenderPressure: number;
+  options: HighlightOption[];
+};
+
+export type PitchPlayerEntity = {
+  id: string;
+  isUser: boolean;
+  team: 'home' | 'away';
+  role: PlayerRole;
+  x: number; // 0..100
+  y: number; // 0..100
+  targetX: number;
+  targetY: number;
+  shirtNumber: number;
+};
+
+export type MatchCommentaryLine = {
+  id: string;
+  minute: number;
+  type: 'info' | 'highlight' | 'goal' | 'card' | 'save' | 'injury';
+  textEn: string;
+  textTh: string;
+};
+
+export type MatchOutcomeAnimation = {
+  type: 'goal' | 'saved' | 'miss' | 'tackle_won' | 'foul_card' | 'pass_success';
+  startX: number;
+  startY: number;
+  endX: number;
+  endY: number;
+  timer: number;
+  bannerEn: string;
+  bannerTh: string;
+};
+
+export type MatchSession = {
+  fixture: Fixture;
+  isHomeUser: boolean;
+  homeClub: Club;
+  awayClub: Club;
+  weather: MatchWeather;
+  minute: number;
+  stoppageTime: number;
+  phase: 'pre_match' | 'playing' | 'highlight' | 'halftime' | 'fulltime';
+  mentality: MatchMentality;
+  homeGoals: number;
+  awayGoals: number;
+  ballX: number;
+  ballY: number;
+  ballTargetX: number;
+  ballTargetY: number;
+  possessionHome: number;
+  entities: PitchPlayerEntity[];
+  playerStamina: number;
+  playerRating: number;
+  playerGoals: number;
+  playerAssists: number;
+  playerShots: number;
+  playerShotsOnTarget: number;
+  playerKeyPasses: number;
+  playerTacklesWon: number;
+  playerSaves: number;
+  yellowCards: number;
+  redCarded: boolean;
+  distanceKm: number;
+  motmName: string;
+  managerFeedbackEn: string;
+  managerFeedbackTh: string;
+  activeHighlight: HighlightMoment | null;
+  lastAnimation: MatchOutcomeAnimation | null;
+  commentary: MatchCommentaryLine[];
+  highlightsRemaining: number[];
+};
+
+export type CareerEndingId =
+  | 'one_club_immortal'
+  | 'global_mercenary_icon'
+  | 'world_cup_hero'
+  | 'injury_tragedy'
+  | 'controversial_rebel'
+  | 'grassroots_inspiration';
+
+export type CareerEnding = {
+  id: CareerEndingId;
+  titleEn: string;
+  titleTh: string;
+  epilogueEn: string;
+  epilogueTh: string;
+  legacyScore: number;
+  icon: PixelIconId;
+};
+
+export type ManagerModeState = {
+  active: boolean;
+  clubId: string;
+  tacticalStyle: TacticalStyle;
+  seasonsManaged: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  trophiesWon: number;
+  boardConfidence: number;
+};
+
+export type PlayerState = {
+  name: string;
+  gender: Gender;
+  age: number;
+  preferredPosition: PositionGroup;
+  primaryRole: PlayerRole;
+  appearance: AppearanceConfig;
+  birth: BirthDestiny;
+  attributes: Attributes;
+  equippedTraits: PlaystyleTraitId[];
+  unlockedTraits: PlaystyleTraitId[];
+  ovr: number;
+  energy: number; // 0..100
+  morale: number; // 0..100
+  sharpness: number; // 0..100
+  discipline: number; // 0..100
+  integrity: number; // 0..100
+  fame: number; // 0..100
+  fanApproval: number; // 0..100
+  managerTrust: number; // 0..100
+  familyBond: number; // 0..100
+  relationshipStatus: 'single' | 'dating' | 'married';
+  money: number;
+  careerEarnings: number;
+  weeklyLivingCost: number;
+  ownedAssetIds: string[];
+  agentId: string;
+  contract: Contract;
+  injury: InjuryState | null;
+  longTermWear: number; // 0..100
+  nationalTeamCapped: boolean;
+  nationalCaps: number;
+  nationalGoals: number;
+  nationalCaptain: boolean;
+  careerAppearances: number;
+  careerGoals: number;
+  careerAssists: number;
+  careerCleanSheets: number;
+  careerSaves: number;
+  careerMotm: number;
+  careerYellows: number;
+  careerReds: number;
+  seasonAppearances: number;
+  seasonGoals: number;
+  seasonAssists: number;
+  seasonCleanSheets: number;
+  seasonSaves: number;
+  seasonRatingSum: number;
+  seasonMotm: number;
+  trophiesWon: { season: number; nameEn: string; nameTh: string; type: CompetitionType }[];
+  awardsWon: AwardRecord[];
+  seasonHistory: SeasonSummary[];
+  unlockedAchievementIds: Record<string, { season: number; week: number }>;
+  oneClubSeasons: number;
+  clubsPlayedCount: number;
+  scandalsCount: number;
+  retired: boolean;
+  ending: CareerEnding | null;
+};
+
+export type WorldState = {
+  seed: string;
+  season: number;
+  week: number; // 1..40 per season
+  nations: Nation[];
+  leagues: League[];
+  clubs: Record<string, Club>;
+  teammates: AiTeammate[];
+  fixtures: Fixture[];
+  transferOffers: TransferOffer[];
+  records: {
+    mostCareerGoals: { holder: string; value: number; isPlayer: boolean };
+    mostCareerAssists: { holder: string; value: number; isPlayer: boolean };
+    mostSeasonGoals: { holder: string; value: number; isPlayer: boolean };
+    mostNationalCaps: { holder: string; value: number; isPlayer: boolean };
+    mostWorldBestAwards: { holder: string; value: number; isPlayer: boolean };
+  };
+  newsFeed: { id: string; week: number; season: number; textEn: string; textTh: string }[];
+};
+
+export type HallOfFameEntry = {
+  id: string;
+  name: string;
+  gender: Gender;
+  nationId: string;
+  primaryRole: PlayerRole;
+  peakOvr: number;
+  careerAppearances: number;
+  careerGoals: number;
+  careerAssists: number;
+  trophiesCount: number;
+  awardsCount: number;
+  endingId: CareerEndingId;
+  endingTitleEn: string;
+  endingTitleTh: string;
+  legacyScore: number;
+  appearance: AppearanceConfig;
+  kitPrimary: string;
+  kitSecondary: string;
+  inductedDate: string;
+};
+
+export type SaveSlot = {
+  slotId: string;
+  updatedAt: string;
+  player: PlayerState;
+  world: WorldState;
+  managerMode: ManagerModeState | null;
+};
+
+export type PixelIconId =
+  | 'gear'
+  | 'ball'
+  | 'boot'
+  | 'whistle'
+  | 'trophy'
+  | 'medal'
+  | 'plaque'
+  | 'kit'
+  | 'shield'
+  | 'heart'
+  | 'medical'
+  | 'bandage'
+  | 'lightning'
+  | 'coin'
+  | 'contract'
+  | 'mic'
+  | 'megaphone'
+  | 'calendar'
+  | 'dumbbell'
+  | 'tactics'
+  | 'globe'
+  | 'sun'
+  | 'rain'
+  | 'snow'
+  | 'night'
+  | 'wind'
+  | 'star'
+  | 'crown'
+  | 'lock'
+  | 'unlock'
+  | 'home'
+  | 'car'
+  | 'card_yellow'
+  | 'card_red'
+  | 'arrow_up'
+  | 'arrow_down'
+  | 'arrow_left'
+  | 'arrow_right'
+  | 'sound_on'
+  | 'sound_off'
+  | 'music'
+  | 'play'
+  | 'pause'
+  | 'fast_forward'
+  | 'reroll'
+  | 'flag'
+  | 'chart'
+  | 'user'
+  | 'briefcase'
+  | 'save'
+  | 'folder'
+  | 'check'
+  | 'close';

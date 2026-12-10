@@ -1,0 +1,464 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+
+export type FxTone = 'gold' | 'emerald' | 'sky' | 'rose';
+export type ImpactKind = 'goal' | 'post' | 'foul';
+
+type SparkParticle = {
+  id: number;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  size: number;
+  color: string;
+};
+
+type ConfettiParticle = {
+  id: number;
+  x: number;
+  y: number;
+  dx: number;
+  dy: number;
+  rot: number;
+  w: number;
+  h: number;
+  color: string;
+};
+
+type FloatingPopup = {
+  id: number;
+  x: number;
+  y: number;
+  text: string;
+  tone: FxTone;
+};
+
+type PixelFxContextValue = {
+  reducedMotion: boolean;
+  emitSparks: (x: number, y: number, tone?: FxTone, count?: number) => void;
+  emitConfetti: (originX?: number, originY?: number) => void;
+  emitFloatingText: (x: number, y: number, text: string, tone?: FxTone) => void;
+  triggerImpact: (kind: ImpactKind) => void;
+};
+
+const TONE_PALETTES: Record<FxTone, string[]> = {
+  gold: ['#fef08a', '#facc15', '#eab308', '#ffffff'],
+  emerald: ['#a7f3d0', '#34d399', '#10b981', '#fef08a'],
+  sky: ['#bae6fd', '#38bdf8', '#0284c7', '#ffffff'],
+  rose: ['#fecdd3', '#fb7185', '#e11d48', '#fef08a'],
+};
+
+const CONFETTI_COLORS = [
+  '#facc15',
+  '#34d399',
+  '#38bdf8',
+  '#fb7185',
+  '#fde047',
+  '#f8fafc',
+];
+
+const NOOP_FX: PixelFxContextValue = {
+  reducedMotion: false,
+  emitSparks: () => undefined,
+  emitConfetti: () => undefined,
+  emitFloatingText: () => undefined,
+  triggerImpact: () => undefined,
+};
+
+const PixelFxContext = createContext<PixelFxContextValue>(NOOP_FX);
+
+export function usePixelFx(): PixelFxContextValue {
+  return useContext(PixelFxContext);
+}
+
+export function PixelFxProvider({
+  reducedMotion,
+  children,
+}: {
+  reducedMotion: boolean;
+  children: ReactNode;
+}) {
+  const [sparks, setSparks] = useState<SparkParticle[]>([]);
+  const [confetti, setConfetti] = useState<ConfettiParticle[]>([]);
+  const [popups, setPopups] = useState<FloatingPopup[]>([]);
+  const [impact, setImpact] = useState<{ kind: ImpactKind; seq: number } | null>(null);
+  const seqRef = useRef(1);
+
+  const emitSparks = useCallback(
+    (x: number, y: number, tone: FxTone = 'gold', count = 8) => {
+      if (reducedMotion || typeof window === 'undefined') return;
+      const palette = TONE_PALETTES[tone];
+      const created: SparkParticle[] = [];
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + ((i % 3) - 1) * 0.18;
+        const dist = 16 + ((i * 11) % 22);
+        created.push({
+          id: seqRef.current++,
+          x,
+          y,
+          dx: Math.round(Math.cos(angle) * dist),
+          dy: Math.round(Math.sin(angle) * dist - 6),
+          size: i % 2 === 0 ? 4 : 3,
+          color: palette[i % palette.length]!,
+        });
+      }
+      setSparks((prev) => [...prev.slice(-40), ...created]);
+      window.setTimeout(() => {
+        const ids = new Set(created.map((p) => p.id));
+        setSparks((prev) => prev.filter((p) => !ids.has(p.id)));
+      }, 420);
+    },
+    [reducedMotion],
+  );
+
+  const emitConfetti = useCallback(
+    (originX?: number, originY?: number) => {
+      if (reducedMotion || typeof window === 'undefined') return;
+      const cx = originX ?? Math.round(window.innerWidth / 2);
+      const cy = originY ?? Math.round(window.innerHeight * 0.34);
+      const created: ConfettiParticle[] = [];
+      for (let i = 0; i < 28; i++) {
+        const spread = ((i % 14) - 6.5) * 26;
+        created.push({
+          id: seqRef.current++,
+          x: cx + ((i % 5) - 2) * 14,
+          y: cy + ((i % 3) - 1) * 10,
+          dx: Math.round(spread + ((i % 3) - 1) * 18),
+          dy: 90 + (i % 6) * 24,
+          rot: (i % 2 === 0 ? 1 : -1) * (140 + i * 18),
+          w: i % 3 === 0 ? 7 : 5,
+          h: i % 2 === 0 ? 5 : 4,
+          color: CONFETTI_COLORS[i % CONFETTI_COLORS.length]!,
+        });
+      }
+      setConfetti((prev) => [...prev.slice(-56), ...created]);
+      window.setTimeout(() => {
+        const ids = new Set(created.map((p) => p.id));
+        setConfetti((prev) => prev.filter((p) => !ids.has(p.id)));
+      }, 1050);
+    },
+    [reducedMotion],
+  );
+
+  const emitFloatingText = useCallback(
+    (x: number, y: number, text: string, tone: FxTone = 'emerald') => {
+      if (typeof window === 'undefined') return;
+      const id = seqRef.current++;
+      const clampedX = Math.max(70, Math.min(window.innerWidth - 70, x));
+      const clampedY = Math.max(48, Math.min(window.innerHeight - 40, y));
+      setPopups((prev) => [...prev.slice(-12), { id, x: clampedX, y: clampedY, text, tone }]);
+      window.setTimeout(() => {
+        setPopups((prev) => prev.filter((p) => p.id !== id));
+      }, reducedMotion ? 600 : 950);
+    },
+    [reducedMotion],
+  );
+
+  const triggerImpact = useCallback(
+    (kind: ImpactKind) => {
+      if (reducedMotion || typeof window === 'undefined') return;
+      const seq = seqRef.current++;
+      setImpact({ kind, seq });
+      window.setTimeout(() => {
+        setImpact((curr) => (curr && curr.seq === seq ? null : curr));
+      }, 520);
+    },
+    [reducedMotion],
+  );
+
+  // Global delegated tactile pixel sparks for every .pixel-btn click/tap
+  useEffect(() => {
+    if (reducedMotion || typeof window === 'undefined') return;
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      const btn = target?.closest('.pixel-btn') as HTMLButtonElement | null;
+      if (!btn || btn.disabled) return;
+      const rect = btn.getBoundingClientRect();
+      const px = e.clientX > 0 ? e.clientX : rect.left + rect.width / 2;
+      const py = e.clientY > 0 ? e.clientY : rect.top + rect.height / 2;
+      const cls = btn.className;
+      const tone: FxTone = cls.includes('emerald')
+        ? 'emerald'
+        : cls.includes('sky')
+          ? 'sky'
+          : cls.includes('rose')
+            ? 'rose'
+            : 'gold';
+      emitSparks(px, py, tone, 6);
+    };
+    window.addEventListener('pointerdown', handlePointerDown, { passive: true });
+    return () => window.removeEventListener('pointerdown', handlePointerDown);
+  }, [reducedMotion, emitSparks]);
+
+  const value = useMemo<PixelFxContextValue>(
+    () => ({
+      reducedMotion,
+      emitSparks,
+      emitConfetti,
+      emitFloatingText,
+      triggerImpact,
+    }),
+    [reducedMotion, emitSparks, emitConfetti, emitFloatingText, triggerImpact],
+  );
+
+  return (
+    <PixelFxContext.Provider value={value}>
+      <div className={impact ? 'animate-impact-shake' : ''}>{children}</div>
+
+      {/* Match Impact Stadium Flash Vignette */}
+      {impact && (
+        <div
+          key={impact.seq}
+          className="fixed inset-0 z-50 pointer-events-none animate-goal-flash"
+          style={{
+            background:
+              impact.kind === 'goal'
+                ? 'radial-gradient(circle at 50% 45%, rgba(250,204,21,0.34), rgba(16,185,129,0.22), transparent 72%)'
+                : impact.kind === 'post'
+                  ? 'radial-gradient(circle at 50% 45%, rgba(56,189,248,0.28), transparent 70%)'
+                  : 'radial-gradient(circle at 50% 45%, rgba(244,63,94,0.26), transparent 70%)',
+          }}
+        />
+      )}
+
+      {/* GPU-Accelerated Overlay Layer for Pixel Sparks, Confetti & Floating Stat Popups */}
+      <div
+        className="fixed inset-0 z-50 pointer-events-none overflow-hidden"
+        aria-hidden="true"
+      >
+        {sparks.map((s) => (
+          <span
+            key={s.id}
+            style={
+              {
+                position: 'fixed',
+                left: s.x,
+                top: s.y,
+                width: s.size,
+                height: s.size,
+                backgroundColor: s.color,
+                boxShadow: '0 0 0 1px #050911',
+                '--dx': `${s.dx}px`,
+                '--dy': `${s.dy}px`,
+                animation: 'pixel-spark-fly 380ms cubic-bezier(0.16, 1, 0.3, 1) forwards',
+              } as CSSProperties
+            }
+          />
+        ))}
+
+        {confetti.map((c) => (
+          <span
+            key={c.id}
+            style={
+              {
+                position: 'fixed',
+                left: c.x,
+                top: c.y,
+                width: c.w,
+                height: c.h,
+                backgroundColor: c.color,
+                boxShadow: '0 0 0 1px #050911',
+                '--dx': `${c.dx}px`,
+                '--dy': `${c.dy}px`,
+                '--rot': `${c.rot}deg`,
+                animation: 'pixel-confetti-fall 960ms cubic-bezier(0.16, 1, 0.3, 1) forwards',
+              } as CSSProperties
+            }
+          />
+        ))}
+
+        {popups.map((p) => {
+          const colorClass =
+            p.tone === 'gold'
+              ? 'text-amber-300 border-amber-500 bg-amber-950/90'
+              : p.tone === 'emerald'
+                ? 'text-emerald-300 border-emerald-500 bg-emerald-950/90'
+                : p.tone === 'sky'
+                  ? 'text-sky-300 border-sky-500 bg-sky-950/90'
+                  : 'text-rose-300 border-rose-500 bg-rose-950/90';
+          return (
+            <span
+              key={p.id}
+              className={`fixed px-2 py-0.5 text-xs font-bold border-2 shadow-md whitespace-nowrap ${colorClass}`}
+              style={{
+                left: p.x,
+                top: p.y,
+                animation: reducedMotion
+                  ? undefined
+                  : 'pixel-float-up 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards',
+              }}
+            >
+              {p.text}
+            </span>
+          );
+        })}
+      </div>
+    </PixelFxContext.Provider>
+  );
+}
+
+const STARS = [
+  { left: '7%', top: '8%', delay: '0s' },
+  { left: '16%', top: '14%', delay: '1.1s' },
+  { left: '28%', top: '6%', delay: '2.2s' },
+  { left: '44%', top: '11%', delay: '0.6s' },
+  { left: '62%', top: '7%', delay: '1.7s' },
+  { left: '76%', top: '13%', delay: '2.5s' },
+  { left: '89%', top: '9%', delay: '0.9s' },
+];
+
+const MOTES = [
+  { left: '12%', bottom: '18%', delay: '0s' },
+  { left: '34%', bottom: '12%', delay: '2.1s' },
+  { left: '58%', bottom: '20%', delay: '4.2s' },
+  { left: '78%', bottom: '15%', delay: '1.4s' },
+  { left: '91%', bottom: '22%', delay: '3.3s' },
+];
+
+export function StadiumAtmosphere({ reducedMotion }: { reducedMotion: boolean }) {
+  return (
+    <div
+      className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
+      aria-hidden="true"
+    >
+      {/* Night-Sky Twinkling Pixel Stars */}
+      {STARS.map((star, idx) => (
+        <span
+          key={idx}
+          className={`absolute w-1 h-1 bg-amber-100/75 ${
+            reducedMotion ? '' : 'animate-star-twinkle'
+          }`}
+          style={{
+            left: star.left,
+            top: star.top,
+            animationDelay: star.delay,
+          }}
+        />
+      ))}
+
+      {/* Stadium Spotlight Beams */}
+      <div
+        className={`absolute -top-12 left-[6%] w-40 h-[55vh] bg-gradient-to-b from-amber-200/10 via-sky-300/5 to-transparent ${
+          reducedMotion ? '' : 'animate-beam-sway'
+        }`}
+      />
+      <div
+        className={`absolute -top-12 right-[8%] w-44 h-[58vh] bg-gradient-to-b from-emerald-200/10 via-amber-200/5 to-transparent ${
+          reducedMotion ? '' : 'animate-beam-sway'
+        }`}
+        style={{ animationDelay: '-4.2s' }}
+      />
+
+      {/* Rising Golden Dust Motes */}
+      {!reducedMotion &&
+        MOTES.map((mote, idx) => (
+          <span
+            key={idx}
+            className="absolute w-1.5 h-1.5 bg-amber-300/60 animate-mote-rise"
+            style={{
+              left: mote.left,
+              bottom: mote.bottom,
+              animationDelay: mote.delay,
+            }}
+          />
+        ))}
+
+      {/* Subtle Stadium Pitch Horizon Line & Pixel Pennants */}
+      <div className="absolute bottom-0 inset-x-0 h-20 bg-gradient-to-t from-emerald-950/35 to-transparent border-t border-emerald-500/10" />
+    </div>
+  );
+}
+
+export function AnimatedNumber({
+  value,
+  formatter = (n) => String(Math.round(n)),
+  decimals = 0,
+}: {
+  value: number;
+  formatter?: (n: number) => string;
+  decimals?: number;
+}) {
+  const { reducedMotion } = usePixelFx();
+  const [display, setDisplay] = useState(value);
+  const currentRef = useRef(value);
+
+  useEffect(() => {
+    if (reducedMotion || currentRef.current === value || typeof window === 'undefined') {
+      currentRef.current = value;
+      setDisplay(value);
+      return;
+    }
+
+    const startVal = currentRef.current;
+    const diff = value - startVal;
+    const duration = 260;
+    const startTime = performance.now();
+    let rafId = 0;
+
+    const tick = (now: number) => {
+      const elapsed = Math.min(1, (now - startTime) / duration);
+      const eased = 1 - Math.pow(1 - elapsed, 3);
+      const next = startVal + diff * eased;
+      const rounded =
+        decimals > 0 ? Number(next.toFixed(decimals)) : Math.round(next);
+      currentRef.current = next;
+      setDisplay(rounded);
+      if (elapsed < 1) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        currentRef.current = value;
+        setDisplay(value);
+      }
+    };
+
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [value, decimals, reducedMotion]);
+
+  return <span className="tabular-nums">{formatter(display)}</span>;
+}
+
+export function PixelStatBar({
+  value,
+  max = 100,
+  color = 'emerald',
+  heightClass = 'h-2.5',
+}: {
+  value: number;
+  max?: number;
+  color?: 'emerald' | 'sky' | 'amber' | 'rose';
+  heightClass?: string;
+}) {
+  const pct = Math.max(0, Math.min(100, (value / max) * 100));
+  const fillClass =
+    color === 'emerald'
+      ? 'bg-emerald-500'
+      : color === 'sky'
+        ? 'bg-sky-400'
+        : color === 'amber'
+          ? 'bg-amber-400'
+          : 'bg-rose-500';
+
+  return (
+    <div
+      className={`w-full ${heightClass} bg-slate-950 border-2 border-slate-700 relative overflow-hidden`}
+    >
+      <div
+        className={`h-full ${fillClass} transition-[width] duration-300 ease-out relative`}
+        style={{ width: `${pct}%` }}
+      >
+        <span className="absolute inset-x-0 top-0 h-0.5 bg-white/35 animate-bar-pulse" />
+      </div>
+    </div>
+  );
+}
