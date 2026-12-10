@@ -1,11 +1,13 @@
-import type { CSSProperties } from 'react';
-import { I18N, tr } from '../../data/i18n';
+import { useState, type CSSProperties } from 'react';
+import { I18N, enforceThaiBilateralSpacing, tr } from '../../data/i18n';
 import { NATIONS } from '../../data/worldCatalog';
 import { pixelAudio } from '../../engine/audio';
+import { COACHING_LICENSE_LABELS } from '../../engine/managerCareerEngine';
 import type { HallOfFameEntry, Language } from '../../engine/types';
 import { AnimatedNumber, PixelStatBar } from '../PixelFx';
 import { PixelIcon } from '../PixelIcon';
 import { PixelNationCrest, PixelPortrait } from '../PixelPortrait';
+import { PixelTrophy } from '../PixelTrophy';
 
 type HallOfFamePageProps = {
   language: Language;
@@ -14,6 +16,11 @@ type HallOfFamePageProps = {
 };
 
 export function HallOfFamePage({ language, entries, onBack }: HallOfFamePageProps) {
+  const [filter, setFilter] = useState<'all' | 'players' | 'managers'>('all');
+  const filtered =
+    filter === 'managers'
+      ? entries.filter((e) => Boolean(e.managerRecord))
+      : entries;
   const maxLegacy = Math.max(100, ...entries.map((e) => e.legacyScore));
 
   return (
@@ -37,15 +44,45 @@ export function HallOfFamePage({ language, entries, onBack }: HallOfFamePageProp
           </span>
           <span>{tr(language, I18N.hallOfFame.en, I18N.hallOfFame.th)}</span>
         </h1>
+
+        <div className="flex items-center gap-1.5">
+          {(
+            [
+              { id: 'all' as const, en: 'All Legends', th: 'ตำนานทั้งหมด' },
+              { id: 'players' as const, en: 'Player Icons', th: 'ยอดนักเตะ' },
+              { id: 'managers' as const, en: 'Managerial Legends', th: 'ตำนานกุนซือ' },
+            ]
+          ).map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => {
+                pixelAudio.playSfx('click');
+                setFilter(f.id);
+              }}
+              className={`pixel-btn px-2.5 py-1 text-[11px] font-bold ${
+                filter === f.id ? 'pixel-btn-gold text-slate-950' : 'pixel-btn-slate'
+              }`}
+            >
+              {tr(language, f.en, f.th)}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {entries.length === 0 ? (
+      {filtered.length === 0 ? (
         <div className="pixel-panel p-8 text-center text-sky-100 text-sm">
-          {tr(language, I18N.emptyHallOfFame.en, I18N.emptyHallOfFame.th)}
+          {filter === 'managers'
+            ? tr(
+                language,
+                'No retired legends have logged managerial careers yet. Retire a player and step onto the touchline!',
+                'ยังไม่มีตำนานที่บันทึกสถิติผู้จัดการทีม แขวนสตั๊ดแล้วผันตัวเป็นกุนซือเพื่อจารึกชื่อที่นี่!',
+              )
+            : tr(language, I18N.emptyHallOfFame.en, I18N.emptyHallOfFame.th)}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {entries.map((entry, idx) => {
+          {filtered.map((entry, idx) => {
             const nation = NATIONS.find((n) => n.id === entry.nationId) ?? NATIONS[0]!;
             const panelCls =
               idx === 0
@@ -64,6 +101,10 @@ export function HallOfFamePage({ language, entries, onBack }: HallOfFamePageProp
                     ? 'text-emerald-300'
                     : 'text-slate-300';
             const barColor = idx === 0 ? 'amber' : idx === 1 ? 'cyan' : 'emerald';
+            const mgrRec = entry.managerRecord;
+            const licLabel = mgrRec
+              ? COACHING_LICENSE_LABELS[mgrRec.licenseTier] ?? COACHING_LICENSE_LABELS.continental_c
+              : null;
 
             return (
               <div
@@ -96,6 +137,32 @@ export function HallOfFamePage({ language, entries, onBack }: HallOfFamePageProp
                       `${entry.primaryRole} · OVR ${entry.peakOvr} · ${entry.careerAppearances} นัด · ${entry.careerGoals} ประตู · ${entry.trophiesCount} ถ้วยแชมป์`,
                     )}
                   </p>
+
+                  {mgrRec && licLabel && (
+                    <div className="pixel-panel-dark p-2 flex items-center gap-2 text-[11px]">
+                      <PixelTrophy
+                        trophyId={mgrRec.managerTrophiesCount > 0 ? 'tr_eng_t1' : 'aw_manager_year'}
+                        size={28}
+                        locked={mgrRec.managerTrophiesCount === 0}
+                      />
+                      <div className="min-w-0">
+                        <p className="font-bold text-emerald-300 truncate">
+                          {tr(language, `Coach: ${mgrRec.managedClubName}`, enforceThaiBilateralSpacing(`กุนซือ: ${mgrRec.managedClubName}`))} ·{' '}
+                          {tr(language, licLabel.shortEn, licLabel.shortEn)}
+                        </p>
+                        <p className="text-slate-300 tabular-nums">
+                          {tr(
+                            language,
+                            `${mgrRec.wins}W-${mgrRec.draws}D-${mgrRec.losses}L · ${mgrRec.managerTrophiesCount} Mgr Trophies`,
+                            enforceThaiBilateralSpacing(
+                              `ชนะ ${mgrRec.wins} เสมอ ${mgrRec.draws} แพ้ ${mgrRec.losses} · ${mgrRec.managerTrophiesCount} แชมป์โค้ช`,
+                            ),
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
                       <span className="text-emerald-300">

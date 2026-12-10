@@ -3,7 +3,6 @@ import { pixelAudio } from './engine/audio';
 import {
   addHallOfFameEntry,
   applyMatchResult,
-  createManagerModeFromCareer,
   deleteSaveSlot,
   loadHallOfFame,
   loadSaveSlots,
@@ -11,15 +10,23 @@ import {
   resolveFixtureClub,
   retirePlayerAndCreateEnding,
   saveGameSlot,
+  updateHallOfFameManagerRecord,
 } from './engine/careerEngine';
-import { createMatchSession } from './engine/matchEngine';
+import {
+  createManagerCareerWithPath,
+  finalizeManagerMatch,
+  getNextManagerFixture,
+} from './engine/managerCareerEngine';
+import { createManagerMatchSession, createMatchSession } from './engine/matchEngine';
 import type {
   AppearanceConfig,
   BirthDestiny,
+  CustomClubDraft,
   Fixture,
   GameScreen,
   Gender,
   HallOfFameEntry,
+  ManagerEntryPath,
   ManagerModeState,
   MatchSession,
   PlayerState,
@@ -250,12 +257,46 @@ export function App() {
 
   const handleFinishMatch = (finalSession: MatchSession) => {
     if (!player || !world) return;
+    if (finalSession.isManagerMatch && managerMode) {
+      const res = finalizeManagerMatch({
+        manager: managerMode,
+        player,
+        world,
+        fixture: finalSession.fixture,
+        homeGoals: finalSession.homeGoals,
+        awayGoals: finalSession.awayGoals,
+      });
+      const nextHof = updateHallOfFameManagerRecord(player, res.manager, res.world);
+      setHofEntries(nextHof);
+      setManagerMode(res.manager);
+      setWorld(res.world);
+      setMatchSession(null);
+      persistActiveState(player, res.world, res.manager);
+      setScreen('CAREER');
+      return;
+    }
     const res = applyMatchResult(player, world, finalSession);
     setPlayer(res.player);
     setWorld(res.world);
     setMatchSession(null);
     persistActiveState(res.player, res.world);
     setScreen('CAREER');
+  };
+
+  const handlePlayManagerMatch = () => {
+    if (!world || !managerMode) return;
+    const fixture = getNextManagerFixture(managerMode, world);
+    const homeClub = resolveFixtureClub(fixture.homeClubId, world);
+    const awayClub = resolveFixtureClub(fixture.awayClubId, world);
+    const session = createManagerMatchSession({
+      fixture,
+      homeClub,
+      awayClub,
+      manager: managerMode,
+      seed: world.seed,
+    });
+    setMatchSession(session);
+    setScreen('MATCH');
   };
 
   const handleRetire = () => {
@@ -268,11 +309,22 @@ export function App() {
     setScreen('ENDING');
   };
 
-  const handleBecomeManager = () => {
+  const handleBecomeManager = (
+    path: ManagerEntryPath = 'current_club',
+    options?: { offerId?: string; customClub?: CustomClubDraft },
+  ) => {
     if (!player || !world) return;
-    const mgr = createManagerModeFromCareer(player, world);
-    setManagerMode(mgr);
-    persistActiveState(player, world, mgr);
+    const { manager, world: nextWorld } = createManagerCareerWithPath(
+      player,
+      world,
+      path,
+      options,
+    );
+    const nextHof = updateHallOfFameManagerRecord(player, manager, nextWorld);
+    setHofEntries(nextHof);
+    setManagerMode(manager);
+    setWorld(nextWorld);
+    persistActiveState(player, nextWorld, manager);
     setScreen('CAREER');
   };
 
@@ -422,6 +474,7 @@ export function App() {
                 );
               }}
               onPlayMatch={handlePlayMatch}
+              onPlayManagerMatch={handlePlayManagerMatch}
               onRetire={handleRetire}
             />
           )}

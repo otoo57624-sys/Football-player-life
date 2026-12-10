@@ -2,6 +2,7 @@ import { EXPANDED_APPEARANCE_LIMITS } from '../data/appearanceCatalog';
 import { computeTalentModifiers, rollBirthTalents } from '../data/birthTalentsCatalog';
 import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog';
 import { enforceThaiBilateralSpacing } from '../data/i18n';
+import { resolveCompetitionMetadata, resolveCompetitionTrophyId } from '../data/trophyCompendium';
 import { AGENTS, NATIONS } from '../data/worldCatalog';
 import { createDefaultOffPitchProfile } from './offPitchEngine';
 import { createRng } from './prng';
@@ -69,15 +70,6 @@ export function buildDeterministicClubCrest(index: number): ClubCrestConfig {
 export function buildDeterministicKitPattern(index: number): ClubKitPattern {
   return KIT_PATTERNS[index % KIT_PATTERNS.length]!;
 }
-
-const CONTINENTAL_CLUB_CUPS: Record<ContinentId, { en: string; th: string }> = {
-  europe: { en: 'European Champions Cup', th: 'ฟุตบอลแชมเปียนส์คัพยุโรป' },
-  asia: { en: 'Asian Champions Cup', th: 'ฟุตบอลแชมเปียนส์คัพเอเชีย' },
-  south_america: { en: 'South American Liberators Cup', th: 'ฟุตบอลถ้วยสโมสรอเมริกาใต้' },
-  north_america: { en: 'North American Champions Cup', th: 'ฟุตบอลแชมเปียนส์คัพอเมริกาเหนือ' },
-  africa: { en: 'African Champions Cup', th: 'ฟุตบอลแชมเปียนส์คัพแอฟริกา' },
-  oceania: { en: 'Oceania Champions Cup', th: 'ฟุตบอลแชมเปียนส์คัพโอเชียเนีย' },
-};
 
 const CONTINENTAL_NATIONS_CUPS: Record<ContinentId, { en: string; th: string }> = {
   europe: { en: 'European Nations Cup', th: 'ฟุตบอลชิงแชมป์แห่งชาติยุโรป' },
@@ -825,7 +817,7 @@ export function generateTeammatesForClub(club: Club, gender: Gender, seed: strin
   });
 }
 
-const RESERVED_CUP_WEEKS = new Set([8, 12, 16, 20, 24, 28, 32, 36, 38]);
+const RESERVED_CUP_WEEKS = new Set([4, 8, 12, 16, 20, 24, 28, 32, 36, 38]);
 const LEAGUE_WEEK_SLOTS = Array.from({ length: 40 }, (_, i) => i + 1).filter(
   (w) => !RESERVED_CUP_WEEKS.has(w),
 );
@@ -846,6 +838,12 @@ export function generateSeasonFixturesForLeague(
   const anchorClub = clubs[anchorClubId]!;
   const leagueNation = NATIONS.find((nat) => nat.id === league.nationId) ?? NATIONS[0]!;
   const continent: ContinentId = league.continent ?? leagueNation.continent ?? 'europe';
+  const leagueTrophyId = resolveCompetitionTrophyId({
+    competitionType: league.tier === 0 ? 'grassroots' : 'league',
+    nationId: league.nationId,
+    continent,
+    leagueId: league.id,
+  });
 
   // Generate round pairings for double round-robin (or triple if <= 6 clubs)
   const rotating = teamIds.slice(1);
@@ -867,7 +865,7 @@ export function generateSeasonFixturesForLeague(
     }
   }
 
-  // Spread rounds cleanly across the 31 open league weeks in 1..40 (Week 1 always included)
+  // Spread rounds cleanly across the 30 open league weeks in 1..40 (Week 1 always included)
   const totalRounds = roundPairings.length;
   for (let idx = 0; idx < totalRounds; idx++) {
     const slotIdx = Math.min(
@@ -890,6 +888,7 @@ export function generateSeasonFixturesForLeague(
         competitionType: league.tier === 0 ? 'grassroots' : 'league',
         competitionNameEn: league.nameEn,
         competitionNameTh: league.nameTh,
+        trophyId: leagueTrophyId,
         homeClubId: m.home,
         awayClubId: m.away,
         played: false,
@@ -912,15 +911,50 @@ export function generateSeasonFixturesForLeague(
     return clubs[fallbackId]!;
   };
 
+  // Week 4: Season-Opening Domestic Super Cup (Community Shield / Champions Cup) for Tier 1 clubs
+  if (league.tier === 1) {
+    const superOpp = pickDomesticOpp(1);
+    const superMeta = resolveCompetitionMetadata({
+      competitionType: 'super_cup',
+      nationId: league.nationId,
+      nationEn: leagueNation.nameEn,
+      nationTh: leagueNation.nameTh,
+      continent,
+      clubReputation: anchorClub.reputation,
+      league,
+      club: anchorClub,
+    });
+    fixtures.push({
+      id: `cup_super_s${season}_w4`,
+      week: 4,
+      competitionType: 'super_cup',
+      competitionNameEn: superMeta.nameEn,
+      competitionNameTh: superMeta.nameTh,
+      trophyId: superMeta.trophyId,
+      homeClubId: anchorClubId,
+      awayClubId: superOpp.id,
+      played: false,
+      homeGoals: 0,
+      awayGoals: 0,
+      isDerby: anchorClub.rivalClubId === superOpp.id || superOpp.rivalClubId === anchorClub.id,
+    });
+  }
+
   // Week 8, 16, 24: Domestic Knockout Cup (or Youth Shield for Tier 0)
+  const domMeta = resolveCompetitionMetadata({
+    competitionType: 'domestic_cup',
+    nationId: league.nationId,
+    nationEn: leagueNation.nameEn,
+    nationTh: leagueNation.nameTh,
+    continent,
+    clubReputation: anchorClub.reputation,
+    league,
+    club: anchorClub,
+  });
   const cupTitleEn =
-    league.tier === 0
-      ? `${leagueNation.nameEn} Youth Shield`
-      : `${leagueNation.nameEn} Knockout Cup`;
+    league.tier === 0 ? `${leagueNation.nameEn} Youth Shield` : domMeta.nameEn;
   const cupTitleTh = enforceThaiBilateralSpacing(
-    league.tier === 0
-      ? `โล่เยาวชน ${leagueNation.nameTh}`
-      : `ฟุตบอลถ้วยน็อกเอาต์ ${leagueNation.nameTh}`,
+    league.tier === 0 ? `โล่เยาวชน ${leagueNation.nameTh}` : domMeta.nameTh,
   );
   for (const [idx, cupWeek] of [8, 16, 24].entries()) {
     const opp = pickDomesticOpp(idx + 2);
@@ -932,6 +966,7 @@ export function generateSeasonFixturesForLeague(
       competitionNameEn: cupWeek === 24 ? `${cupTitleEn} Final` : cupTitleEn,
       competitionNameTh:
         cupWeek === 24 ? enforceThaiBilateralSpacing(`${cupTitleTh} รอบชิงชนะเลิศ`) : cupTitleTh,
+      trophyId: domMeta.trophyId,
       homeClubId: hostFirst ? anchorClubId : opp.id,
       awayClubId: hostFirst ? opp.id : anchorClubId,
       played: false,
@@ -945,14 +980,25 @@ export function generateSeasonFixturesForLeague(
   {
     const opp12 = pickDomesticOpp(5);
     const isPro = league.tier >= 1;
+    const lgMeta = resolveCompetitionMetadata({
+      competitionType: 'league_cup',
+      nationId: league.nationId,
+      nationEn: leagueNation.nameEn,
+      nationTh: leagueNation.nameTh,
+      continent,
+      clubReputation: anchorClub.reputation,
+      league,
+      club: anchorClub,
+    });
     fixtures.push({
       id: `cup_lg_s${season}_w12`,
       week: 12,
       competitionType: isPro ? 'league_cup' : 'domestic_cup',
-      competitionNameEn: isPro ? `${leagueNation.nameEn} League Cup` : `${leagueNation.nameEn} Academy Cup`,
+      competitionNameEn: isPro ? lgMeta.nameEn : `${leagueNation.nameEn} Academy Cup`,
       competitionNameTh: enforceThaiBilateralSpacing(
-        isPro ? `ลีกคัพ ${leagueNation.nameTh}` : `อคาเดมีคัพ ${leagueNation.nameTh}`,
+        isPro ? lgMeta.nameTh : `อคาเดมีคัพ ${leagueNation.nameTh}`,
       ),
+      trophyId: lgMeta.trophyId,
       homeClubId: anchorClubId,
       awayClubId: opp12.id,
       played: false,
@@ -971,13 +1017,23 @@ export function generateSeasonFixturesForLeague(
       continentalOppPool.length > 0
         ? continentalOppPool[(season * 7 + anchorClub.reputation) % continentalOppPool.length]!
         : pickDomesticOpp(7);
-    const contCup = CONTINENTAL_CLUB_CUPS[continent];
+    const contMeta = resolveCompetitionMetadata({
+      competitionType: 'continental_cup',
+      nationId: league.nationId,
+      nationEn: leagueNation.nameEn,
+      nationTh: leagueNation.nameTh,
+      continent,
+      clubReputation: anchorClub.reputation,
+      league,
+      club: anchorClub,
+    });
     fixtures.push({
       id: `cup_cont_s${season}_w28`,
       week: 28,
       competitionType: 'continental_cup',
-      competitionNameEn: contCup.en,
-      competitionNameTh: enforceThaiBilateralSpacing(contCup.th),
+      competitionNameEn: contMeta.nameEn,
+      competitionNameTh: contMeta.nameTh,
+      trophyId: contMeta.trophyId,
       homeClubId: anchorClubId,
       awayClubId: contOpp.id,
       played: false,
@@ -993,15 +1049,26 @@ export function generateSeasonFixturesForLeague(
       globalOppPool.length > 0
         ? globalOppPool[(season * 11 + 3) % globalOppPool.length]!
         : contOpp;
+    const worldClubMeta = resolveCompetitionMetadata({
+      competitionType: 'global_club_cup',
+      nationId: league.nationId,
+      nationEn: leagueNation.nameEn,
+      nationTh: leagueNation.nameTh,
+      continent,
+      clubReputation: anchorClub.reputation,
+      league,
+      club: anchorClub,
+    });
 
     fixtures.push({
       id: `cup_elite_s${season}_w36`,
       week: 36,
       competitionType: isGlobalFinal ? 'global_club_cup' : 'continental_cup',
-      competitionNameEn: isGlobalFinal ? 'Global Club Championship' : `${contCup.en} Final`,
+      competitionNameEn: isGlobalFinal ? worldClubMeta.nameEn : `${contMeta.nameEn} Final`,
       competitionNameTh: enforceThaiBilateralSpacing(
-        isGlobalFinal ? 'ฟุตบอลชิงแชมป์สโมสรโลก' : `${contCup.th} รอบชิงชนะเลิศ`,
+        isGlobalFinal ? worldClubMeta.nameTh : `${contMeta.nameTh} รอบชิงชนะเลิศ`,
       ),
+      trophyId: isGlobalFinal ? worldClubMeta.trophyId : contMeta.trophyId,
       homeClubId: season % 2 === 0 ? anchorClubId : globalOpp.id,
       awayClubId: season % 2 === 0 ? globalOpp.id : anchorClubId,
       played: false,
@@ -1010,16 +1077,27 @@ export function generateSeasonFixturesForLeague(
     });
   } else {
     const opp28 = pickDomesticOpp(8);
+    const lgMeta2 = resolveCompetitionMetadata({
+      competitionType: 'league_cup',
+      nationId: league.nationId,
+      nationEn: leagueNation.nameEn,
+      nationTh: leagueNation.nameTh,
+      continent,
+      clubReputation: anchorClub.reputation,
+      league,
+      club: anchorClub,
+    });
     fixtures.push({
       id: `cup_lg_s${season}_w28`,
       week: 28,
       competitionType: league.tier >= 1 ? 'league_cup' : 'domestic_cup',
-      competitionNameEn: league.tier >= 1 ? `${leagueNation.nameEn} League Cup Final` : `${leagueNation.nameEn} Youth Cup Final`,
+      competitionNameEn: league.tier >= 1 ? `${lgMeta2.nameEn} Final` : `${leagueNation.nameEn} Youth Cup Final`,
       competitionNameTh: enforceThaiBilateralSpacing(
         league.tier >= 1
-          ? `ลีกคัพ ${leagueNation.nameTh} รอบชิงชนะเลิศ`
+          ? `${lgMeta2.nameTh} รอบชิงชนะเลิศ`
           : `เยาวชนคัพ ${leagueNation.nameTh} รอบชิงชนะเลิศ`,
       ),
+      trophyId: lgMeta2.trophyId,
       homeClubId: opp28.id,
       awayClubId: anchorClubId,
       played: false,
@@ -1080,6 +1158,11 @@ export function generateSeasonFixturesForLeague(
           ? contNatCup.th
           : 'ฟุตบอลทีมชาติกระชับมิตร',
     ),
+    trophyId: isWorldCupYear
+      ? 'tr_world_nations_cup'
+      : isContinentalNationsYear
+        ? 'tr_continental_nations_cups'
+        : undefined,
     homeClubId: `nat_${homeNat.id}`,
     awayClubId: `nat_${natOpp32.id}`,
     played: false,
@@ -1097,6 +1180,7 @@ export function generateSeasonFixturesForLeague(
       competitionNameTh: enforceThaiBilateralSpacing(
         isWorldCupYear ? 'ฟุตบอลโลกชิงแชมป์โลก รอบชิงชนะเลิศ' : `${contNatCup.th} รอบชิงชนะเลิศ`,
       ),
+      trophyId: isWorldCupYear ? 'tr_world_nations_cup' : 'tr_continental_nations_cups',
       homeClubId: `nat_${homeNat.id}`,
       awayClubId: `nat_${natOpp38.id}`,
       played: false,

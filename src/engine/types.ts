@@ -406,6 +406,7 @@ export type CompetitionType =
   | 'league'
   | 'domestic_cup'
   | 'league_cup'
+  | 'super_cup'
   | 'continental_cup'
   | 'global_club_cup'
   | 'international_qualifier'
@@ -418,6 +419,7 @@ export type Fixture = {
   competitionType: CompetitionType;
   competitionNameEn: string;
   competitionNameTh: string;
+  trophyId?: string;
   homeClubId: string;
   awayClubId: string;
   played: boolean;
@@ -962,6 +964,17 @@ export type MatchSession = {
   aiTacticalState?: MatchAiTacticalState;
   psychologicalTagEn?: string;
   psychologicalTagTh?: string;
+  // Live 2D Touchline Manager Coaching Mode
+  isManagerMatch?: boolean;
+  managerFormation?: ManagerFormation;
+  managerTacticStyle?: TacticalStyle;
+  managerSubsUsed?: number;
+  managerMaxSubs?: number;
+  activeTouchlineShout?: TouchlineShout;
+  teamTalkType?: TeamTalkType;
+  halftimeTalkDone?: boolean;
+  managerBench?: ManagerMatchSubCandidate[];
+  subbedInIds?: string[];
 };
 
 export type SquadRivalryState = {
@@ -994,6 +1007,210 @@ export type CareerEnding = {
   icon: PixelIconId;
 };
 
+export type TrophyCompendiumCategory =
+  | 'england'
+  | 'europe_domestic'
+  | 'asia_thailand'
+  | 'americas_africa'
+  | 'continental'
+  | 'world_nations'
+  | 'awards';
+
+export type PixelTrophyDesign =
+  | 'crowned_gold_cup'
+  | 'silver_gold_amphora'
+  | 'fluted_silver_cup'
+  | 'ornate_urn'
+  | 'three_handled_chalice'
+  | 'engraved_shield'
+  | 'laurel_gilt_cup'
+  | 'royal_goblet'
+  | 'scudetto_wings'
+  | 'gold_amphora'
+  | 'meisterschale_platter'
+  | 'pokal_chalice'
+  | 'hexagone_ring'
+  | 'silver_pitcher'
+  | 'lotus_gold_spire'
+  | 'teak_silver_cup'
+  | 'platter_ring'
+  | 'taeguk_winged_cup'
+  | 'crescent_spire_cup'
+  | 'wreath_globe_cup'
+  | 'sun_emblem_cup'
+  | 'big_ears_amphora'
+  | 'marbled_silver_chalice'
+  | 'emerald_conference_cup'
+  | 'spiral_flame'
+  | 'liberators_figure'
+  | 'orbital_world_globe'
+  | 'spiral_ribbon_globe'
+  | 'lotus_bowl'
+  | 'golden_ball'
+  | 'golden_boot'
+  | 'golden_glove'
+  | 'golden_boy'
+  | 'manager_laurel';
+
+export type TrophyCompendiumEntry = {
+  id: string;
+  category: TrophyCompendiumCategory;
+  competitionType: CompetitionType | 'individual_award';
+  nationId?: string;
+  continent?: ContinentId;
+  leagueId?: string;
+  nameEn: string;
+  nameTh: string;
+  formatEn: string;
+  formatTh: string;
+  designDescEn: string;
+  designDescTh: string;
+  design: PixelTrophyDesign;
+  tierWeight: number;
+  primaryColor: string;
+  secondaryColor: string;
+  ribbonColor: string;
+};
+
+export type CoachingLicenseTier =
+  | 'continental_c'
+  | 'continental_b'
+  | 'continental_a'
+  | 'pro_diploma';
+
+export type ManagerFormation =
+  | '4-3-3'
+  | '4-2-3-1'
+  | '3-5-2'
+  | '4-4-2_diamond'
+  | '3-4-3'
+  | '5-3-2';
+
+export type PressingIntensity = 'low' | 'balanced' | 'high' | 'gegenpress';
+
+export type DefensiveLineHeight = 'deep' | 'medium' | 'high';
+
+export type PassingTempo = 'short' | 'mixed' | 'direct';
+
+export type TeamTalkType =
+  | 'inspirational'
+  | 'tactical_focus'
+  | 'hairdryer'
+  | 'calm_encouraging';
+
+export type TouchlineShout =
+  | 'push_forward'
+  | 'park_the_bus'
+  | 'high_press'
+  | 'exploit_flanks';
+
+export type ManagerEntryPath = 'ladder_offers' | 'current_club' | 'custom_club';
+
+export type ManagerAttributes = {
+  tacticalKnowledge: number;
+  manManagement: number;
+  youthDevelopment: number;
+  attackingCoaching: number;
+  defensiveOrganization: number;
+  mediaComposure: number;
+};
+
+export type ManagerTacticalSetup = {
+  formation: ManagerFormation;
+  tacticalStyle: TacticalStyle;
+  pressingIntensity: PressingIntensity;
+  defensiveLine: DefensiveLineHeight;
+  passingTempo: PassingTempo;
+  keyInstruction: PreMatchInstruction;
+};
+
+export type ManagerSquadPlayer = {
+  id: string;
+  name: string;
+  age: number;
+  role: PlayerRole;
+  ovr: number;
+  potential: number;
+  stamina: number; // 0..100
+  morale: number; // 0..100
+  form: number; // 5.0..9.5
+  egoLevel: number; // 0..100
+  isYouthProspect: boolean;
+  injuredWeeks: number;
+  startingXI: boolean;
+};
+
+export type ManagerMatchSubCandidate = {
+  id: string;
+  name: string;
+  role: PlayerRole;
+  ovr: number;
+  stamina: number;
+};
+
+export type ManagerBoardObjective = {
+  type: 'title' | 'continental' | 'top_half' | 'promotion' | 'survival' | 'international_glory';
+  targetRank: number;
+  summaryEn: string;
+  summaryTh: string;
+};
+
+export type ManagerJobOffer = {
+  id: string;
+  clubId: string;
+  clubNameEn: string;
+  clubNameTh: string;
+  nationId: string;
+  leagueId: string;
+  tier: number;
+  isNationalTeam: boolean;
+  requiredLicense: CoachingLicenseTier;
+  requiredReputation: number;
+  weeklySalary: number;
+  boardExpectationEn: string;
+  boardExpectationTh: string;
+  targetRank: number;
+};
+
+export type ManagerTrophyRecord = {
+  season: number;
+  trophyId: string;
+  nameEn: string;
+  nameTh: string;
+  clubName: string;
+  type: CompetitionType | 'individual_award';
+};
+
+export type ManagerSeasonRecord = {
+  season: number;
+  clubName: string;
+  leagueNameEn: string;
+  leagueNameTh: string;
+  played: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  leaguePosition: number;
+  boardConfidence: number;
+  trophiesWonEn: string[];
+  trophiesWonTh: string[];
+};
+
+export type CustomClubDraft = {
+  nameEn: string;
+  nameTh: string;
+  shortCode: string;
+  nationId: string;
+  leagueId: string;
+  stadiumNameEn: string;
+  stadiumNameTh: string;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  kitPattern: ClubKitPattern;
+  crest: ClubCrestConfig;
+};
+
 export type ManagerModeState = {
   active: boolean;
   clubId: string;
@@ -1004,6 +1221,29 @@ export type ManagerModeState = {
   losses: number;
   trophiesWon: number;
   boardConfidence: number;
+  entryPath?: ManagerEntryPath;
+  licenseTier?: CoachingLicenseTier;
+  licenseProgress?: number; // 0..100
+  reputation?: number; // 10..99
+  managerStats?: ManagerAttributes;
+  tactics?: ManagerTacticalSetup;
+  squad?: ManagerSquadPlayer[];
+  boardObjective?: ManagerBoardObjective;
+  jobOffers?: ManagerJobOffer[];
+  managedTrophies?: ManagerTrophyRecord[];
+  managerAwards?: ManagerTrophyRecord[];
+  seasonHistory?: ManagerSeasonRecord[];
+  lastTeamTalk?: {
+    type: TeamTalkType;
+    summaryEn: string;
+    summaryTh: string;
+  };
+  sackedCount?: number;
+  customClubCreated?: boolean;
+  seasonWins?: number;
+  seasonDraws?: number;
+  seasonLosses?: number;
+  managerMatchWeekIndex?: number;
 };
 
 export type OffPitchActivityCategory = 'mastery' | 'social' | 'business' | 'community';
@@ -1150,7 +1390,7 @@ export type PlayerState = {
   seasonSaves: number;
   seasonRatingSum: number;
   seasonMotm: number;
-  trophiesWon: { season: number; nameEn: string; nameTh: string; type: CompetitionType }[];
+  trophiesWon: { season: number; nameEn: string; nameTh: string; type: CompetitionType; trophyId?: string }[];
   awardsWon: AwardRecord[];
   seasonHistory: SeasonSummary[];
   unlockedAchievementIds: Record<string, { season: number; week: number }>;
@@ -1192,6 +1432,17 @@ export type WorldState = {
   newsFeed: { id: string; week: number; season: number; textEn: string; textTh: string }[];
 };
 
+export type ManagerHallOfFameSummary = {
+  seasonsManaged: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  managerTrophiesCount: number;
+  licenseTier: CoachingLicenseTier;
+  reputation: number;
+  managedClubName: string;
+};
+
 export type HallOfFameEntry = {
   id: string;
   name: string;
@@ -1212,6 +1463,7 @@ export type HallOfFameEntry = {
   kitPrimary: string;
   kitSecondary: string;
   inductedDate: string;
+  managerRecord?: ManagerHallOfFameSummary;
 };
 
 export type SaveSlot = {

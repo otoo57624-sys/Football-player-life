@@ -11,13 +11,23 @@ import type {
   HighlightMoment,
   HighlightOption,
   HighlightScenarioType,
+  ManagerFormation,
+  ManagerModeState,
   MatchSession,
   MatchWeather,
   PitchPlayerEntity,
   PlayerRole,
   PlayerState,
+  TeamTalkType,
+  TouchlineShout,
 } from './types';
 import { ROLE_TO_GROUP } from './worldGen';
+import {
+  FORMATION_LAYOUTS,
+  MANAGER_FORMATION_LABELS,
+  TEAM_TALK_LABELS,
+  TOUCHLINE_SHOUT_LABELS,
+} from './managerCareerEngine';
 import {
   buildOppositionScoutingReport,
   evaluatePrecisionTiming,
@@ -206,6 +216,338 @@ function buildPitchEntities(
   });
 
   return entities;
+}
+
+export function getFormationPitchSlots(
+  formation: ManagerFormation,
+  team: 'home' | 'away',
+): { role: PlayerRole; x: number; y: number }[] {
+  const slots = FORMATION_LAYOUTS[formation] ?? FORMATION_LAYOUTS['4-3-3'];
+  if (team === 'home') {
+    return slots.map((s) => ({ ...s }));
+  }
+  return slots.map((s) => ({
+    role: s.role,
+    x: 100 - s.x,
+    y: 100 - s.y,
+  }));
+}
+
+export function createManagerMatchSession(params: {
+  fixture: Fixture;
+  homeClub: Club;
+  awayClub: Club;
+  manager: ManagerModeState;
+  seed: string;
+}): MatchSession {
+  const { fixture, homeClub, awayClub, manager, seed } = params;
+  const rng = createRng(`MGR_MATCH::${seed}::${fixture.id}`);
+  const isHomeUser = fixture.homeClubId === manager.clubId;
+  const weathers: MatchWeather[] = ['clear', 'rain', 'wind', 'night', 'snow'];
+  const weather = rng.weightedPick([
+    { item: weathers[0]!, weight: 48 },
+    { item: weathers[1]!, weight: 22 },
+    { item: weathers[2]!, weight: 14 },
+    { item: weathers[3]!, weight: 12 },
+    { item: weathers[4]!, weight: 4 },
+  ]);
+
+  const formation: ManagerFormation = manager.tactics?.formation ?? '4-3-3';
+  const tacticStyle = manager.tactics?.tacticalStyle ?? manager.tacticalStyle;
+  const homeSlots = isHomeUser ? getFormationPitchSlots(formation, 'home') : HOME_SLOTS;
+  const awaySlots = !isHomeUser ? getFormationPitchSlots(formation, 'away') : AWAY_SLOTS;
+
+  const entities: PitchPlayerEntity[] = [
+    ...homeSlots.map((slot, idx) => ({
+      id: `h_${idx}`,
+      isUser: false,
+      team: 'home' as const,
+      role: slot.role,
+      x: slot.x,
+      y: slot.y,
+      targetX: slot.x,
+      targetY: slot.y,
+      shirtNumber: idx + 1,
+      facing: 1 as const,
+      headingX: 1,
+      headingY: 0,
+      actionState: 'idle' as const,
+    })),
+    ...awaySlots.map((slot, idx) => ({
+      id: `a_${idx}`,
+      isUser: false,
+      team: 'away' as const,
+      role: slot.role,
+      x: slot.x,
+      y: slot.y,
+      targetX: slot.x,
+      targetY: slot.y,
+      shirtNumber: idx + 1,
+      facing: -1 as const,
+      headingX: -1,
+      headingY: 0,
+      actionState: 'idle' as const,
+    })),
+  ];
+
+  const squad = manager.squad ?? [];
+  const starters = squad.filter((p) => p.startingXI);
+  const avgStamina =
+    starters.length > 0
+      ? Math.round(starters.reduce((s, p) => s + p.stamina, 0) / starters.length)
+      : 88;
+  const managerBench = squad
+    .filter((p) => !p.startingXI && p.injuredWeeks <= 0)
+    .slice(0, 7)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      role: p.role,
+      ovr: p.ovr,
+      stamina: p.stamina,
+    }));
+
+  const oppClubObj = isHomeUser ? awayClub : homeClub;
+  const scoutingReport = buildOppositionScoutingReport(oppClubObj);
+  const oppFormation =
+    oppClubObj.tacticalStyle === 'low_block'
+      ? '5-3-2'
+      : oppClubObj.tacticalStyle === 'tiki_taka'
+        ? '4-3-3'
+        : oppClubObj.tacticalStyle === 'counter'
+          ? '4-4-2'
+          : '4-2-3-1';
+
+  const homeNameTh = homeClub.nameTh || homeClub.name;
+  const awayNameTh = awayClub.nameTh || awayClub.name;
+  const stadiumNameTh = homeClub.stadiumNameTh || homeClub.stadiumName;
+  const derbyPrefixEn = fixture.isDerby ? 'DERBY DAY! ' : fixture.isNationalTeam ? 'INTERNATIONAL MATCH! ' : '';
+  const derbyPrefixTh = fixture.isDerby ? 'ศึกดาร์บีแมตช์! ' : fixture.isNationalTeam ? 'ศึกทีมชาติ! ' : '';
+
+  return {
+    fixture,
+    isHomeUser,
+    homeClub,
+    awayClub,
+    weather,
+    minute: 0,
+    stoppageTime: rng.int(2, 5),
+    phase: 'pre_match',
+    mentality: tacticStyle === 'low_block' ? 'defensive' : tacticStyle === 'gegenpress' ? 'attacking' : 'balanced',
+    preMatchInstruction: manager.tactics?.keyInstruction ?? scoutingReport.recommendedInstruction,
+    scoutingReport,
+    homeGoals: 0,
+    awayGoals: 0,
+    ballX: 50,
+    ballY: 50,
+    ballTargetX: 50,
+    ballTargetY: 50,
+    ballPhysics: buildBallPhysics({
+      prevSeq: 0,
+      fromX: 50,
+      fromY: 50,
+      targetX: 50,
+      targetY: 50,
+      kind: 'kickoff',
+    }),
+    refereeSignal: 'kickoff',
+    setPieceType: 'kickoff',
+    goalCelebrationTicks: 0,
+    possessionHome: 50,
+    possessionTeam: 'home',
+    carrierId: 'h_10',
+    entities,
+    playerStamina: Math.max(45, Math.min(100, avgStamina)),
+    playerRating: 7.0,
+    playerGoals: 0,
+    playerAssists: 0,
+    playerShots: 0,
+    playerShotsOnTarget: 0,
+    playerKeyPasses: 0,
+    playerTacklesWon: 0,
+    playerSaves: 0,
+    yellowCards: 0,
+    redCarded: false,
+    distanceKm: 0,
+    motmName: `${isHomeUser ? homeClub.shortCode : awayClub.shortCode} XI`,
+    managerFeedbackEn: '',
+    managerFeedbackTh: '',
+    activeHighlight: null,
+    lastAnimation: null,
+    matchMoraleShift: 0,
+    isManagerMatch: true,
+    managerFormation: formation,
+    managerTacticStyle: tacticStyle,
+    managerSubsUsed: 0,
+    managerMaxSubs: 5,
+    teamTalkType: manager.lastTeamTalk?.type ?? 'tactical_focus',
+    halftimeTalkDone: false,
+    managerBench,
+    subbedInIds: [],
+    aiTacticalState: {
+      mentality: 'balanced',
+      formationLabel: oppFormation,
+      doubleMarkingUser: false,
+      subsUsed: 0,
+      lastAdaptationMinute: 0,
+    },
+    commentary: [
+      {
+        id: 'c_mgr_pre',
+        minute: 0,
+        type: 'info',
+        textEn: `${derbyPrefixEn}TOUCHLINE COACHING: ${homeClub.name} vs ${awayClub.name} at ${homeClub.stadiumName}. Formation ${formation} is set!`,
+        textTh: enforceThaiBilateralSpacing(
+          `${derbyPrefixTh}คุมเกมข้างสนาม: ${homeNameTh} พบ ${awayNameTh} ที่ ${stadiumNameTh} จัดแผน ${formation} พร้อมลุยแล้ว`,
+        ),
+      },
+    ],
+    highlightsRemaining: [],
+  };
+}
+
+export function switchManagerFormationInMatch(
+  session: MatchSession,
+  formation: ManagerFormation,
+): MatchSession {
+  const managedTeam: 'home' | 'away' = session.isHomeUser ? 'home' : 'away';
+  const slots = getFormationPitchSlots(formation, managedTeam);
+  const nextEntities = session.entities.map((ent) => {
+    if (ent.team !== managedTeam) return ent;
+    const slot = slots[ent.shirtNumber - 1];
+    if (!slot) return ent;
+    return {
+      ...ent,
+      role: slot.role,
+      targetX: slot.x,
+      targetY: slot.y,
+    };
+  });
+  const label = MANAGER_FORMATION_LABELS[formation];
+  return {
+    ...session,
+    managerFormation: formation,
+    entities: nextEntities,
+    commentary: [
+      {
+        id: `c_mgr_form_${session.minute}_${formation}`,
+        minute: session.minute,
+        type: 'info' as const,
+        textEn: `TOUCHLINE SWITCH: Coach rearranges the shape into ${label.en}!`,
+        textTh: enforceThaiBilateralSpacing(`ปรับแผนข้างสนาม: โค้ชสั่งเปลี่ยนระบบเป็น ${label.th}`),
+      },
+      ...session.commentary,
+    ].slice(0, 45),
+  };
+}
+
+export function applyManagerTouchlineShout(
+  session: MatchSession,
+  shout: TouchlineShout,
+): MatchSession {
+  const lbl = TOUCHLINE_SHOUT_LABELS[shout];
+  const nextMentality =
+    shout === 'push_forward'
+      ? 'attacking'
+      : shout === 'park_the_bus'
+        ? 'defensive'
+        : session.mentality;
+  return {
+    ...session,
+    activeTouchlineShout: shout,
+    mentality: nextMentality,
+    matchMoraleShift: (session.matchMoraleShift ?? 0) + 2,
+    psychologicalTagEn: lbl.en,
+    psychologicalTagTh: lbl.th,
+    commentary: [
+      {
+        id: `c_mgr_shout_${session.minute}_${shout}`,
+        minute: session.minute,
+        type: 'info' as const,
+        textEn: `TOUCHLINE SHOUT: "${lbl.en}" — ${lbl.descEn}`,
+        textTh: enforceThaiBilateralSpacing(`ตะโกนสั่งการข้างสนาม: "${lbl.th}" — ${lbl.descTh}`),
+      },
+      ...session.commentary,
+    ].slice(0, 45),
+  };
+}
+
+export function makeManagerSubstitution(
+  session: MatchSession,
+  outEntityId: string,
+  benchCandidateId: string,
+): MatchSession {
+  const used = session.managerSubsUsed ?? 0;
+  const maxSubs = session.managerMaxSubs ?? 5;
+  if (used >= maxSubs) return session;
+  const bench = session.managerBench ?? [];
+  const candidate = bench.find((b) => b.id === benchCandidateId);
+  if (!candidate) return session;
+
+  const managedTeam: 'home' | 'away' = session.isHomeUser ? 'home' : 'away';
+  const outEnt = session.entities.find(
+    (e) => e.id === outEntityId && e.team === managedTeam && e.role !== 'GK',
+  );
+  if (!outEnt) return session;
+
+  const nextEntities = session.entities.map((e) =>
+    e.id === outEnt.id
+      ? {
+          ...e,
+          actionState: 'run' as const,
+        }
+      : e,
+  );
+
+  return {
+    ...session,
+    entities: nextEntities,
+    managerSubsUsed: used + 1,
+    managerBench: bench.filter((b) => b.id !== benchCandidateId),
+    subbedInIds: [...(session.subbedInIds ?? []), candidate.id],
+    playerStamina: Math.min(100, Number((session.playerStamina + 6).toFixed(1))),
+    playerRating: Number(Math.min(10, session.playerRating + 0.15).toFixed(1)),
+    commentary: [
+      {
+        id: `c_mgr_sub_${session.minute}_${candidate.id}`,
+        minute: session.minute,
+        type: 'info' as const,
+        textEn: `SUBSTITUTION (${used + 1}/${maxSubs}): Fresh legs ${candidate.name} (${candidate.role}, OVR ${candidate.ovr}) enters the pitch!`,
+        textTh: enforceThaiBilateralSpacing(
+          `เปลี่ยนตัวสำรอง (${used + 1}/${maxSubs}): ส่ง ${candidate.name} (${candidate.role} · พลัง ${candidate.ovr}) ลงเติมความสดในสนาม`,
+        ),
+      },
+      ...session.commentary,
+    ].slice(0, 45),
+  };
+}
+
+export function deliverManagerMatchTeamTalk(
+  session: MatchSession,
+  talkType: TeamTalkType,
+): MatchSession {
+  const lbl = TEAM_TALK_LABELS[talkType];
+  const staminaBoost = talkType === 'calm_encouraging' ? 8 : 5;
+  const moraleGain = talkType === 'inspirational' ? 5 : talkType === 'hairdryer' ? 6 : 4;
+  return {
+    ...session,
+    teamTalkType: talkType,
+    halftimeTalkDone: session.phase === 'halftime' ? true : session.halftimeTalkDone,
+    playerStamina: Math.min(100, Number((session.playerStamina + staminaBoost).toFixed(1))),
+    matchMoraleShift: (session.matchMoraleShift ?? 0) + moraleGain,
+    psychologicalTagEn: lbl.en,
+    psychologicalTagTh: lbl.th,
+    commentary: [
+      {
+        id: `c_mgr_talk_${session.minute}_${talkType}`,
+        minute: session.minute,
+        type: 'info' as const,
+        textEn: `DRESSING ROOM TALK: ${lbl.en} — ${lbl.descEn}`,
+        textTh: enforceThaiBilateralSpacing(`ปลุกใจในห้องแต่งตัว: ${lbl.th} — ${lbl.descTh}`),
+      },
+      ...session.commentary,
+    ].slice(0, 45),
+  };
 }
 
 export function createMatchSession(params: {
@@ -1557,20 +1899,39 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
   // Move ball & players dynamically on the 2D pitch
   const aiAttMod = aiState.mentality === 'attacking' ? 3 : aiState.mentality === 'defensive' ? -2 : 0;
   const aiSubEnergyBoost = aiState.subsUsed * 0.8;
+  const mgrTacAttackMod = next.isManagerMatch
+    ? (next.mentality === 'attacking' ? 3.5 : next.mentality === 'defensive' ? -2.5 : 0) +
+      (next.activeTouchlineShout === 'push_forward' ? 3 : next.activeTouchlineShout === 'exploit_flanks' ? 2.5 : next.activeTouchlineShout === 'park_the_bus' ? -3 : 1.2) +
+      ((next.managerSubsUsed ?? 0) * 1.1) +
+      ((next.matchMoraleShift ?? 0) * 0.25)
+    : 0;
   const homeAttackStr =
     (next.homeClub.attackRating + next.homeClub.midfieldRating) / 2 +
     (next.isHomeUser && next.mentality === 'attacking' ? 4 : 0) +
-    (next.isHomeUser ? offBallImpact.attackBonus : aiAttMod + aiSubEnergyBoost);
+    (next.isHomeUser
+      ? next.isManagerMatch
+        ? mgrTacAttackMod
+        : offBallImpact.attackBonus
+      : aiAttMod + aiSubEnergyBoost);
   const awayAttackStr =
     (next.awayClub.attackRating + next.awayClub.midfieldRating) / 2 +
     (!next.isHomeUser && next.mentality === 'attacking' ? 4 : 0) +
-    (!next.isHomeUser ? offBallImpact.attackBonus : aiAttMod + aiSubEnergyBoost);
+    (!next.isHomeUser
+      ? next.isManagerMatch
+        ? mgrTacAttackMod
+        : offBallImpact.attackBonus
+      : aiAttMod + aiSubEnergyBoost);
 
   const homeShare = Math.round(
     Math.min(68, Math.max(32, 50 + (homeAttackStr - awayAttackStr) * 0.7 + rng.int(-4, 4))),
   );
   const basePoss = Number.isFinite(next.possessionHome) ? next.possessionHome : 50;
   next.possessionHome = Math.min(85, Math.max(15, Math.round((basePoss * 3 + homeShare) / 4)));
+
+  const managedSlots =
+    next.isManagerMatch && next.managerFormation
+      ? getFormationPitchSlots(next.managerFormation, next.isHomeUser ? 'home' : 'away')
+      : null;
 
   if (isGoalCelebrationActive) {
     // Keep ball settled inside goal net during celebration while teammates celebrate near corner flag
@@ -1585,7 +1946,8 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
         ent.x = ent.x + (ent.targetX - ent.x) * 0.35;
         ent.y = ent.y + (ent.targetY - ent.y) * 0.35;
       } else {
-        const basePool = ent.team === 'home' ? HOME_SLOTS : AWAY_SLOTS;
+        const isManagedEnt = next.isManagerMatch && ent.team === (next.isHomeUser ? 'home' : 'away');
+        const basePool = isManagedEnt && managedSlots ? managedSlots : ent.team === 'home' ? HOME_SLOTS : AWAY_SLOTS;
         const base = basePool[ent.shirtNumber - 1] ?? basePool[0]!;
         ent.actionState = 'idle';
         ent.targetX = base.x;
@@ -1623,7 +1985,8 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
       kind: 'kickoff',
     });
     for (const ent of next.entities) {
-      const basePool = ent.team === 'home' ? HOME_SLOTS : AWAY_SLOTS;
+      const isManagedEnt = next.isManagerMatch && ent.team === (next.isHomeUser ? 'home' : 'away');
+      const basePool = isManagedEnt && managedSlots ? managedSlots : ent.team === 'home' ? HOME_SLOTS : AWAY_SLOTS;
       const base = basePool[ent.shirtNumber - 1] ?? basePool[0]!;
       const kickSpotX = ent.id === kickerId ? 50 : ent.id === receiverId ? passTargetX : base.x;
       const kickSpotY = ent.id === kickerId ? 50 : ent.id === receiverId ? passTargetY : base.y;
@@ -1644,8 +2007,8 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
     const prevCarrier = next.entities.find((e) => e.id === session.carrierId);
     let possTeam: 'home' | 'away' = rng.chance(homeShare / 100) ? 'home' : 'away';
     const attackDir = possTeam === 'home' ? 1 : -1;
-    const isHighlightMinute = !next.redCarded && next.highlightsRemaining.includes(nextMinute);
-    const userEnt = next.entities.find((e) => e.isUser);
+    const isHighlightMinute = !next.isManagerMatch && !next.redCarded && next.highlightsRemaining.includes(nextMinute);
+    const userEnt = next.isManagerMatch ? undefined : next.entities.find((e) => e.isUser);
 
     let passKind: BallEventKind = 'pass';
     let passFromX = prevBallX;
@@ -1882,7 +2245,8 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
     }
 
     for (const ent of next.entities) {
-      const basePool = ent.team === 'home' ? HOME_SLOTS : AWAY_SLOTS;
+      const isManagedEnt = next.isManagerMatch && ent.team === (next.isHomeUser ? 'home' : 'away');
+      const basePool = isManagedEnt && managedSlots ? managedSlots : ent.team === 'home' ? HOME_SLOTS : AWAY_SLOTS;
       const base = basePool[ent.shirtNumber - 1] ?? basePool[0]!;
       const isHome = ent.team === 'home';
       const dir = isHome ? 1 : -1;
@@ -1967,7 +2331,23 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
         ty = base.y + (next.ballY - 50) * 0.34;
       }
 
-      if (ent.isUser) {
+      if (next.isManagerMatch && ent.team === (next.isHomeUser ? 'home' : 'away') && !isGk) {
+        const shout = next.activeTouchlineShout;
+        const mentDelta =
+          next.mentality === 'attacking' ? dir * 8 : next.mentality === 'defensive' ? -dir * 8 : 0;
+        tx += mentDelta;
+        if (shout === 'push_forward') {
+          tx += dir * 9;
+        } else if (shout === 'park_the_bus') {
+          tx -= dir * 10;
+        } else if (shout === 'exploit_flanks' && (ent.role === 'LW' || ent.role === 'RW' || ent.role === 'LB' || ent.role === 'RB')) {
+          ty += ty < 50 ? -9 : 9;
+          tx += dir * 4;
+        } else if (shout === 'high_press' && !isTeamInPossession) {
+          tx = tx * 0.65 + next.ballX * 0.35;
+          ty = ty * 0.65 + next.ballY * 0.35;
+        }
+      } else if (ent.isUser) {
         const mentalityShift =
           next.mentality === 'attacking' ? dir * 10 : next.mentality === 'defensive' ? -dir * 8 : 0;
         const cmdShift = ent.role === 'GK' ? 0 : offBallImpact.shiftX;
@@ -2037,14 +2417,27 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
       }
     }
 
-    // Background AI goal probabilities gated to attacking zone for continuous ball travel
+    // Background AI & Managed-Side goal probabilities gated to attacking zone for continuous ball travel
+    const mgrOffBonus = next.isManagerMatch
+      ? (next.mentality === 'attacking' ? 0.006 : next.mentality === 'defensive' ? -0.004 : 0) +
+        (next.activeTouchlineShout === 'push_forward' ? 0.005 : next.activeTouchlineShout === 'park_the_bus' ? -0.005 : 0.002) +
+        (next.managerSubsUsed ?? 0) * 0.002
+      : 0;
+    const mgrDefBonus = next.isManagerMatch
+      ? (next.mentality === 'defensive' ? 0.005 : 0) +
+        (next.activeTouchlineShout === 'park_the_bus' ? 0.006 : 0)
+      : 0;
     const homeGoalChance =
       next.ballX >= 64
-        ? 0.026 + (next.homeClub.attackRating - next.awayClub.defenseRating) * 0.001
+        ? 0.026 +
+          (next.homeClub.attackRating - next.awayClub.defenseRating) * 0.001 +
+          (next.isHomeUser ? mgrOffBonus : -mgrDefBonus)
         : 0;
     const awayGoalChance =
       next.ballX <= 36
-        ? 0.025 + (next.awayClub.attackRating - next.homeClub.defenseRating) * 0.001
+        ? 0.025 +
+          (next.awayClub.attackRating - next.homeClub.defenseRating) * 0.001 +
+          (!next.isHomeUser ? mgrOffBonus : -mgrDefBonus)
         : 0;
 
     if (!isHighlightMinute) {
@@ -2167,8 +2560,8 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
     return next;
   }
 
-  // Check highlight trigger
-  if (!next.redCarded && next.highlightsRemaining.includes(nextMinute)) {
+  // Check highlight trigger (player-mode only)
+  if (!next.isManagerMatch && !next.redCarded && next.highlightsRemaining.includes(nextMinute)) {
     next.highlightsRemaining = next.highlightsRemaining.filter((m) => m !== nextMinute);
     next.activeHighlight = createHighlightMoment(next, player, nextMinute);
     next.phase = 'highlight';
@@ -2180,27 +2573,65 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
     next.phase = 'fulltime';
     next.activeHighlight = null;
     next.highlightsRemaining = [];
-    const safeRating = Number.isFinite(next.playerRating) ? next.playerRating : 6.4;
-    const userRating = Number(Math.min(10.0, Math.max(4.5, safeRating)).toFixed(1));
-    next.playerRating = userRating;
-    if (userRating >= 8.2) {
-      next.motmName = player.name;
-      next.managerFeedbackEn = 'Masterclass display. You carried the team on your shoulders!';
-      next.managerFeedbackTh = enforceThaiBilateralSpacing(
-        'ฟอร์มระดับมาสเตอร์คลาส! คุณแบกทีมไว้บนบ่าได้อย่างยอดเยี่ยมตลอด 90 นาที',
+
+    if (next.isManagerMatch) {
+      const ourGoals = next.isHomeUser ? next.homeGoals : next.awayGoals;
+      const oppGoals = next.isHomeUser ? next.awayGoals : next.homeGoals;
+      const goalDiff = ourGoals - oppGoals;
+      const ourPoss = next.isHomeUser ? next.possessionHome : 100 - next.possessionHome;
+      const mgrRating = Number(
+        Math.min(
+          10.0,
+          Math.max(4.8, 6.8 + goalDiff * 0.7 + (ourPoss >= 54 ? 0.3 : 0) + (next.managerSubsUsed ?? 0) * 0.1),
+        ).toFixed(1),
       );
-    } else if (userRating >= 6.8) {
-      next.motmName = userRating >= 7.4 ? player.name : next.homeClub.shortCode + ' Captain';
-      next.managerFeedbackEn = 'Solid shift. Keep sharpening your decision-making in key zones.';
-      next.managerFeedbackTh = enforceThaiBilateralSpacing(
-        'ผลงานดีและสม่ำเสมอ รักษาความมุ่งมั่นและจังหวะตัดสินใจในพื้นที่สำคัญต่อไป',
-      );
+      next.playerRating = mgrRating;
+      const userSide = next.isHomeUser ? next.homeClub : next.awayClub;
+      next.motmName =
+        goalDiff > 0
+          ? `${userSide.shortCode} Key Tactician`
+          : goalDiff === 0
+            ? `${next.homeClub.shortCode} Playmaker`
+            : `${(next.isHomeUser ? next.awayClub : next.homeClub).shortCode} Forward`;
+      if (goalDiff > 0) {
+        next.managerFeedbackEn = `Touchline masterclass! Formation ${next.managerFormation ?? '4-3-3'} outmaneuvered the opposition.`;
+        next.managerFeedbackTh = enforceThaiBilateralSpacing(
+          `แก้เกมข้างสนามระดับมาสเตอร์คลาส! แผน ${next.managerFormation ?? '4-3-3'} เอาชนะคู่แข่งได้อย่างยอดเยี่ยม`,
+        );
+      } else if (goalDiff === 0) {
+        next.managerFeedbackEn = 'Hard-fought tactical draw; substitutions kept the squad competitive until the whistle.';
+        next.managerFeedbackTh = enforceThaiBilateralSpacing(
+          'เกมชิงเหลี่ยมแท็กติกสุดสูสี การแก้เกมข้างสนามช่วยประคองทีมเก็บแต้มสำคัญได้สำเร็จ',
+        );
+      } else {
+        next.managerFeedbackEn = 'Tough afternoon on the touchline; review defensive compactness and pressing triggers.';
+        next.managerFeedbackTh = enforceThaiBilateralSpacing(
+          'เกมนี้คู่แข่งจบสกอร์ได้คมกว่า กลับไปปรับความรัดกุมของแนวรับและจังหวะเพรสซิ่งในสนามซ้อม',
+        );
+      }
     } else {
-      next.motmName = next.awayClub.shortCode + ' Star';
-      next.managerFeedbackEn = 'Tough match. We need sharper intensity in training this week.';
-      next.managerFeedbackTh = enforceThaiBilateralSpacing(
-        'เป็นเกมที่ยากลำบาก สัปดาห์นี้ต้องเร่งความเข้มข้นในการฝึกซ้อมให้มากขึ้น',
-      );
+      const safeRating = Number.isFinite(next.playerRating) ? next.playerRating : 6.4;
+      const userRating = Number(Math.min(10.0, Math.max(4.5, safeRating)).toFixed(1));
+      next.playerRating = userRating;
+      if (userRating >= 8.2) {
+        next.motmName = player.name;
+        next.managerFeedbackEn = 'Masterclass display. You carried the team on your shoulders!';
+        next.managerFeedbackTh = enforceThaiBilateralSpacing(
+          'ฟอร์มระดับมาสเตอร์คลาส! คุณแบกทีมไว้บนบ่าได้อย่างยอดเยี่ยมตลอด 90 นาที',
+        );
+      } else if (userRating >= 6.8) {
+        next.motmName = userRating >= 7.4 ? player.name : next.homeClub.shortCode + ' Captain';
+        next.managerFeedbackEn = 'Solid shift. Keep sharpening your decision-making in key zones.';
+        next.managerFeedbackTh = enforceThaiBilateralSpacing(
+          'ผลงานดีและสม่ำเสมอ รักษาความมุ่งมั่นและจังหวะตัดสินใจในพื้นที่สำคัญต่อไป',
+        );
+      } else {
+        next.motmName = next.awayClub.shortCode + ' Star';
+        next.managerFeedbackEn = 'Tough match. We need sharper intensity in training this week.';
+        next.managerFeedbackTh = enforceThaiBilateralSpacing(
+          'เป็นเกมที่ยากลำบาก สัปดาห์นี้ต้องเร่งความเข้มข้นในการฝึกซ้อมให้มากขึ้น',
+        );
+      }
     }
 
     next.commentary.unshift({
@@ -2209,7 +2640,7 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
       type: 'info',
       textEn: `FULL TIME! Final score: ${next.homeClub.name} ${next.homeGoals} - ${next.awayGoals} ${next.awayClub.name}.`,
       textTh: enforceThaiBilateralSpacing(
-        `สิ้นเสียงนกหวีดยาว! จบเกม ${next.homeClub.name} ${next.homeGoals} - ${next.awayGoals} ${next.awayClub.name}`,
+        `สิ้นเสียงนกหวีดยาว! จบเกม ${next.homeClub.name} ${next.homeGoals} - ${next.awayClub.name} ${next.awayGoals}`,
       ),
     });
   }

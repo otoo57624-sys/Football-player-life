@@ -4,6 +4,7 @@ import { ACHIEVEMENTS } from '../../data/eventsAndAchievements';
 import {
   EVENT_CATEGORY_LABELS,
   I18N,
+  PRE_MATCH_INSTRUCTION_LABELS,
   RIVALRY_STATUS_LABELS,
   SCOUT_STATUS_LABELS,
   enforceThaiBilateralSpacing,
@@ -65,19 +66,46 @@ import {
   computeScoutWatchlist,
   negotiateTransferOffer,
 } from '../../engine/transferPoachingEngine';
+import {
+  COACHING_LICENSE_LABELS,
+  COACHING_LICENSE_ORDER,
+  DEFENSIVE_LINE_LABELS,
+  FORMATION_LAYOUTS,
+  MANAGER_FORMATIONS,
+  MANAGER_FORMATION_LABELS,
+  PASSING_TEMPO_LABELS,
+  PRESSING_INTENSITY_LABELS,
+  TEAM_TALK_LABELS,
+  acceptManagerJobOffer,
+  addressSquadEgo,
+  applyPreMatchTeamTalk,
+  enrollCoachingLicenseCourse,
+  enrichManagerModeState,
+  getNextManagerFixture,
+  promoteAcademyWonderkid,
+  setManagerTactics,
+  toggleSquadStarter,
+} from '../../engine/managerCareerEngine';
 import type {
   Attributes,
+  CoachingLicenseTier,
   ContinentId,
+  DefensiveLineHeight,
   Fixture,
   Language,
   LifeEvent,
+  ManagerFormation,
   ManagerModeState,
   OffPitchActivityCategory,
+  PassingTempo,
   PlayerState,
+  PreMatchInstruction,
+  PressingIntensity,
   RehabMode,
   ResolvedLifeEventResult,
   SquadRole,
   TacticalStyle,
+  TeamTalkType,
   TrainingFocus,
   TransferOffer,
   WorldState,
@@ -85,6 +113,7 @@ import type {
 import { AnimatedNumber, PixelStatBar, usePixelFx } from '../PixelFx';
 import { PixelIcon } from '../PixelIcon';
 import { PixelClubCrest, PixelNationCrest, PixelPortrait } from '../PixelPortrait';
+import { TrophyCabinetPanel } from '../TrophyCabinetPanel';
 
 type CareerTab = 'overview' | 'training' | 'world' | 'transfers' | 'life' | 'legacy';
 
@@ -99,6 +128,7 @@ type CareerHubPageProps = {
     managerMode?: ManagerModeState | null,
   ) => void;
   onPlayMatch: (fixture: Fixture) => void;
+  onPlayManagerMatch?: () => void;
   onRetire: () => void;
 };
 
@@ -139,9 +169,11 @@ export function CareerHubPage({
   managerMode,
   onUpdateState,
   onPlayMatch,
+  onPlayManagerMatch,
   onRetire,
 }: CareerHubPageProps) {
   const [tab, setTab] = useState<CareerTab>('overview');
+  const [mgrTab, setMgrTab] = useState<'dugout' | 'tactics' | 'squad' | 'jobs' | 'cabinet'>('dugout');
   const [hubOutfitMode, setHubOutfitMode] = useState<'match_kit' | 'off_pitch'>('match_kit');
   const [activeEvent, setActiveEvent] = useState<LifeEvent | null>(null);
   const [resolvedEventResult, setResolvedEventResult] = useState<ResolvedLifeEventResult | null>(
@@ -564,13 +596,72 @@ export function CareerHubPage({
     );
   };
 
-  // If retired & managing a club
+  // If retired & managing a club or national team
   if (managerMode && managerMode.active) {
-    const mgrClub = world.clubs[managerMode.clubId] ?? club;
+    const mgr = enrichManagerModeState(managerMode, player, world);
+    const mgrClub = resolveFixtureClub(mgr.clubId, world);
+    const nextMgrFixture = getNextManagerFixture(mgr, world);
+    const homeOpp = resolveFixtureClub(nextMgrFixture.homeClubId, world);
+    const awayOpp = resolveFixtureClub(nextMgrFixture.awayClubId, world);
+    const curLicense: CoachingLicenseTier = mgr.licenseTier ?? 'continental_c';
+    const curLicenseIdx = COACHING_LICENSE_ORDER.indexOf(curLicense);
+    const curLicenseInfo = COACHING_LICENSE_LABELS[curLicense];
+    const nextLicenseTier =
+      curLicenseIdx >= 0 && curLicenseIdx < COACHING_LICENSE_ORDER.length - 1
+        ? COACHING_LICENSE_ORDER[curLicenseIdx + 1]!
+        : null;
+    const mgrTactics = mgr.tactics ?? {
+      formation: '4-3-3' as ManagerFormation,
+      tacticalStyle: mgr.tacticalStyle,
+      pressingIntensity: 'balanced' as PressingIntensity,
+      defensiveLine: 'medium' as DefensiveLineHeight,
+      passingTempo: 'mixed' as PassingTempo,
+      keyInstruction: 'control_midfield' as PreMatchInstruction,
+    };
+    const mgrSquad = mgr.squad ?? [];
+    const starters = mgrSquad.filter((s) => s.startingXI);
+    const benchPlayers = mgrSquad.filter((s) => !s.startingXI);
+    const mgrLeague =
+      world.leagues.find((l) => l.id === mgrClub.leagueId) ??
+      world.leagues.find((l) => l.standings.some((r) => r.clubId === mgrClub.id));
+    const mgrRankIdx = mgrLeague
+      ? mgrLeague.standings.findIndex((r) => r.clubId === mgrClub.id)
+      : -1;
+    const mgrRank = mgrRankIdx >= 0 ? mgrRankIdx + 1 : 1;
+    const pitchDots = FORMATION_LAYOUTS[mgrTactics.formation] ?? FORMATION_LAYOUTS['4-3-3'];
+
+    const MGR_TABS: {
+      id: 'dugout' | 'tactics' | 'squad' | 'jobs' | 'cabinet';
+      en: string;
+      th: string;
+      icon: Parameters<typeof PixelIcon>[0]['id'];
+      activeClass: string;
+    }[] = [
+      { id: 'dugout', en: 'Dugout & Board', th: 'ซุ้มม้านั่งและบอร์ด', icon: 'kit', activeClass: 'pixel-btn-gold' },
+      { id: 'tactics', en: 'Tactics Board', th: 'กระดานแท็กติก', icon: 'tactics', activeClass: 'pixel-btn-emerald' },
+      { id: 'squad', en: 'Squad & Youth', th: 'ขุมกำลังและอคาเดมี', icon: 'shield', activeClass: 'pixel-btn-sapphire' },
+      { id: 'jobs', en: 'Job Market', th: 'ตลาดงานโค้ช', icon: 'globe', activeClass: 'pixel-btn-teal' },
+      { id: 'cabinet', en: 'Trophy Cabinet', th: 'ตู้ถ้วยแชมป์', icon: 'trophy', activeClass: 'pixel-btn-gold' },
+    ];
+
+    const mgrAttrList: {
+      key: keyof NonNullable<ManagerModeState['managerStats']>;
+      en: string;
+      th: string;
+    }[] = [
+      { key: 'tacticalKnowledge', en: 'Tactical Knowledge', th: 'ความรู้แท็กติก' },
+      { key: 'manManagement', en: 'Man Management', th: 'บริหารจิตวิทยานักเตะ' },
+      { key: 'youthDevelopment', en: 'Youth Development', th: 'ปั้นดาวรุ่งอคาเดมี' },
+      { key: 'attackingCoaching', en: 'Attacking Coaching', th: 'ฝึกสอนเกมรุก' },
+      { key: 'defensiveOrganization', en: 'Defensive Organization', th: 'จัดระเบียบเกมรับ' },
+      { key: 'mediaComposure', en: 'Media Composure', th: 'รับมือสื่อมวลชน' },
+    ];
+
     return (
-      <div className="min-h-screen py-5 px-3 sm:px-6 max-w-5xl mx-auto space-y-4">
-        <div className="pixel-panel-gold p-5 pr-24 sm:pr-32 flex flex-wrap items-center justify-between gap-4 overflow-hidden">
-          <div className="pixel-header-gradient -mx-5 -mt-5 w-[calc(100%+7rem)] h-2 mb-1 border-b border-amber-300/30" />
+      <div className="min-h-screen py-5 px-3 sm:px-6 max-w-6xl mx-auto space-y-4">
+        {/* Persistent Manager Header */}
+        <div className="pixel-panel-gold p-5 pr-20 sm:pr-32 flex flex-wrap items-center justify-between gap-4 overflow-hidden">
+          <div className="pixel-header-gradient -mx-5 -mr-20 sm:-mr-32 -mt-5 w-[calc(100%+7rem)] h-2 mb-1 border-b border-amber-300/30" />
           <div className="flex items-center gap-4">
             <PixelPortrait
               appearance={{ ...player.appearance, kitStyle: 5 }}
@@ -580,13 +671,23 @@ export function CareerHubPage({
               mood="confident"
               size={76}
             />
-            <div>
-              <p className="font-pixel text-[10px] text-amber-300">
-                {tr(language, 'MANAGER MODE', 'โหมดผู้จัดการทีม')}
-              </p>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-pixel text-[10px] text-amber-300">
+                  {tr(language, 'HEAD COACH HQ', 'ศูนย์บัญชาการผู้จัดการทีม')}
+                </span>
+                <span className="bg-emerald-950/90 border border-emerald-500 px-2 py-0.5 text-[10px] font-bold text-emerald-200">
+                  {tr(language, curLicenseInfo.en, curLicenseInfo.th)}
+                </span>
+                {mgr.customClubCreated && (
+                  <span className="bg-amber-950/90 border border-amber-400 px-2 py-0.5 text-[10px] font-bold text-amber-200">
+                    {tr(language, 'Owner-Manager', 'เจ้าของและผู้จัดการ')}
+                  </span>
+                )}
+              </div>
               <h1 className="text-xl font-bold text-white">{player.name}</h1>
               <div className="flex items-center gap-2 text-xs text-emerald-300 font-bold flex-wrap">
-                <PixelClubCrest club={mgrClub} size={18} />
+                <PixelClubCrest club={mgrClub} size={20} />
                 <span>
                   {getClubDisplayName(mgrClub, language)} · {tr(language, 'Season', 'ฤดูกาล')}{' '}
                   <AnimatedNumber value={world.season} /> · {tr(language, 'Week', 'สัปดาห์')}{' '}
@@ -595,79 +696,716 @@ export function CareerHubPage({
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              pixelAudio.playSfx('whistle');
-              const res = simulateManagerMatchWeek(managerMode, world);
-              setFeedbackBanner(tr(language, res.summaryEn, res.summaryTh));
-              onUpdateState(player, res.world, res.manager);
-            }}
-            className="pixel-btn pixel-btn-emerald px-5 py-3 text-sm font-bold flex items-center gap-2"
-          >
-            <PixelIcon id="play" size={16} />
-            <span>{tr(language, 'Manage Next Match', 'คุมทีมลงแข่งนัดถัดไป')}</span>
-          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {onPlayManagerMatch && (
+              <button
+                type="button"
+                onClick={() => {
+                  pixelAudio.playSfx('whistle');
+                  onPlayManagerMatch();
+                }}
+                className="pixel-btn pixel-btn-emerald px-4 py-2.5 text-xs sm:text-sm font-bold flex items-center gap-2"
+              >
+                <PixelIcon id="play" size={16} />
+                <span>{tr(language, 'Coach Live 2D Match', 'คุมทีมสดข้างสนาม 2D')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                pixelAudio.playSfx('click');
+                const res = simulateManagerMatchWeek(mgr, world);
+                setFeedbackBanner(tr(language, res.summaryEn, res.summaryTh));
+                onUpdateState(player, res.world, res.manager);
+              }}
+              className="pixel-btn pixel-btn-gold px-3.5 py-2.5 text-xs font-bold flex items-center gap-2"
+            >
+              <PixelIcon id="arrow_right" size={14} />
+              <span>{tr(language, 'Quick Sim Matchday', 'จำลองผลนัดนี้ทันที')}</span>
+            </button>
+          </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {/* 4 Summary Tiles */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div className="pixel-panel border-sky-400/50 p-3 text-center">
-            <p className="text-xs text-sky-200 font-bold">{tr(language, 'Record (W-D-L)', 'สถิติ (ชนะ-เสมอ-แพ้)')}</p>
-            <p className="font-pixel text-sm text-white mt-1">
-              <AnimatedNumber value={managerMode.wins} />-<AnimatedNumber value={managerMode.draws} />-<AnimatedNumber value={managerMode.losses} />
+            <p className="text-xs text-sky-200 font-bold">
+              {tr(language, 'Career Record (W-D-L)', 'สถิติคุมทีม (ชนะ-เสมอ-แพ้)')}
             </p>
+            <p className="font-pixel text-sm text-white mt-1">
+              <AnimatedNumber value={mgr.wins} />-<AnimatedNumber value={mgr.draws} />-<AnimatedNumber value={mgr.losses} />
+            </p>
+            {mgrLeague && (
+              <p className="text-[11px] text-sky-300 mt-1">
+                {tr(language, `League Pos #${mgrRank}`, enforceThaiBilateralSpacing(`อันดับตาราง #${mgrRank}`))}
+              </p>
+            )}
           </div>
           <div className="pixel-panel-emerald p-3 text-center">
-            <p className="text-xs text-emerald-200 font-bold">{tr(language, 'Board Trust', 'ความไว้ใจบอร์ด')}</p>
+            <p className="text-xs text-emerald-200 font-bold">
+              {tr(language, 'Board Trust & Target', 'ความเชื่อมั่นบอร์ดและเป้าหมาย')}
+            </p>
             <p className="font-pixel text-sm text-emerald-300 mt-1">
-              <AnimatedNumber value={managerMode.boardConfidence} />%
+              <AnimatedNumber value={mgr.boardConfidence} />%
+            </p>
+            <p className="text-[11px] text-emerald-100 mt-1 line-clamp-1">
+              {mgr.boardObjective
+                ? tr(language, mgr.boardObjective.summaryEn, mgr.boardObjective.summaryTh)
+                : tr(language, 'Upper Half Finish', 'จบครึ่งบนของตาราง')}
             </p>
           </div>
           <div className="pixel-panel-gold p-3 text-center">
-            <p className="text-xs text-amber-200 font-bold">{tr(language, 'Tactic', 'แท็กติกหลัก')}</p>
-            <p className="font-bold text-sm text-amber-300 mt-1">
-              {getTacticalStyleLabel(managerMode.tacticalStyle, language)}
+            <p className="text-xs text-amber-200 font-bold">
+              {tr(language, 'Reputation & Trophies', 'ชื่อเสียงและถ้วยแชมป์')}
+            </p>
+            <p className="font-pixel text-sm text-amber-300 mt-1">
+              <AnimatedNumber value={mgr.reputation ?? 48} /> {tr(language, 'REP', 'ชื่อเสียง')} ·{' '}
+              <AnimatedNumber value={mgr.managedTrophies?.length ?? mgr.trophiesWon} />
+            </p>
+            <p className="text-[11px] text-amber-100 mt-1">
+              {tr(language, mgrTactics.formation, mgrTactics.formation)} · {getTacticalStyleLabel(mgrTactics.tacticalStyle, language)}
             </p>
           </div>
           <div className="pixel-panel border-cyan-400/50 p-3 text-center">
-            <p className="text-xs text-cyan-200 font-bold">{tr(language, 'Player Legacy', 'ตำนานสมัยค้าแข้ง')}</p>
+            <p className="text-xs text-cyan-200 font-bold">
+              {tr(language, 'Player Legacy Score', 'คะแนนตำนานสมัยค้าแข้ง')}
+            </p>
             <p className="font-pixel text-sm text-cyan-300 mt-1">
               <AnimatedNumber value={player.ending?.legacyScore ?? 0} />
+            </p>
+            <p className="text-[11px] text-cyan-100 mt-1">
+              {tr(language, `Seasons Managed: ${mgr.seasonsManaged}`, enforceThaiBilateralSpacing(`คุมทีมแล้ว ${mgr.seasonsManaged} ฤดูกาล`))}
             </p>
           </div>
         </div>
 
-        <div className="pixel-panel p-4 space-y-3">
-          <h2 className="text-sm font-bold text-amber-300">
-            {tr(language, 'Select Club Tactical Philosophy', 'เลือกปรัชญาการคุมทีม')}
-          </h2>
-          <div className="flex flex-wrap gap-2">
-            {(['gegenpress', 'counter', 'tiki_taka', 'low_block', 'wing_play'] as TacticalStyle[]).map(
-              (tac) => (
-                <button
-                  key={tac}
-                  type="button"
-                  onClick={() => {
-                    pixelAudio.playSfx('click');
-                    onUpdateState(player, world, { ...managerMode, tacticalStyle: tac });
-                  }}
-                  className={`pixel-btn px-3 py-2 text-xs font-bold ${
-                    managerMode.tacticalStyle === tac
-                      ? 'pixel-btn-gold'
-                      : 'pixel-btn-slate'
+        {/* Feedback Banner */}
+        {feedbackBanner && (
+          <div className="pixel-panel-emerald p-3 flex items-center justify-between gap-2 text-xs text-emerald-100">
+            <span>{feedbackBanner}</span>
+            <button
+              type="button"
+              onClick={() => setFeedbackBanner('')}
+              className="pixel-btn pixel-btn-slate px-2 py-0.5 text-[10px]"
+            >
+              {tr(language, 'Dismiss', 'ปิด')}
+            </button>
+          </div>
+        )}
+
+        {/* 5 Manager Tabs */}
+        <nav className="flex flex-wrap gap-2">
+          {MGR_TABS.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => {
+                pixelAudio.playSfx('click');
+                setMgrTab(t.id);
+              }}
+              className={`pixel-btn px-3 py-2 text-xs font-bold flex items-center gap-1.5 ${
+                mgrTab === t.id ? t.activeClass : 'pixel-btn-slate'
+              }`}
+            >
+              <PixelIcon id={t.icon} size={14} />
+              <span>{tr(language, t.en, enforceThaiBilateralSpacing(t.th))}</span>
+            </button>
+          ))}
+        </nav>
+
+        {/* TAB 1: DUGOUT & BOARD */}
+        {mgrTab === 'dugout' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Next Fixture + Dressing Room Team Talk */}
+            <section className="pixel-panel p-4 space-y-3">
+              <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                <PixelIcon id="ball" size={16} />
+                <span>{tr(language, 'Next Fixture & Dressing Room Talk', 'แมตช์ถัดไปและคำพูดปลุกใจก่อนเกม')}</span>
+              </h2>
+              <div className="pixel-panel-dark p-3 space-y-2">
+                <p className="text-[11px] font-bold text-sky-300">
+                  {tr(language, nextMgrFixture.competitionNameEn, nextMgrFixture.competitionNameTh)} ·{' '}
+                  {tr(language, `Week ${nextMgrFixture.week}`, enforceThaiBilateralSpacing(`สัปดาห์ ${nextMgrFixture.week}`))}
+                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <PixelClubCrest club={homeOpp} size={24} />
+                    <span className="text-xs sm:text-sm font-bold text-white truncate">
+                      {getClubDisplayName(homeOpp, language)}
+                    </span>
+                  </div>
+                  <span className="font-pixel text-[10px] text-amber-300">VS</span>
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-xs sm:text-sm font-bold text-white truncate">
+                      {getClubDisplayName(awayOpp, language)}
+                    </span>
+                    <PixelClubCrest club={awayOpp} size={24} />
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-bold text-emerald-300">
+                  {tr(language, 'Deliver Pre-Match Team Talk', 'กล่าวปลุกใจลูกทีมในห้องแต่งตัว')}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {(Object.keys(TEAM_TALK_LABELS) as TeamTalkType[]).map((talkKey) => {
+                    const lbl = TEAM_TALK_LABELS[talkKey];
+                    const active = mgr.lastTeamTalk?.type === talkKey;
+                    return (
+                      <button
+                        key={talkKey}
+                        type="button"
+                        onClick={() => {
+                          pixelAudio.playSfx('click');
+                          const nextMgr = applyPreMatchTeamTalk(mgr, talkKey);
+                          setFeedbackBanner(
+                            tr(language, nextMgr.lastTeamTalk?.summaryEn ?? lbl.en, nextMgr.lastTeamTalk?.summaryTh ?? lbl.th),
+                          );
+                          onUpdateState(player, world, nextMgr);
+                        }}
+                        className={`pixel-btn p-2 text-left text-xs ${
+                          active ? 'pixel-btn-emerald' : 'pixel-btn-slate'
+                        }`}
+                      >
+                        <div className="font-bold">{tr(language, lbl.en, lbl.th)}</div>
+                        <div className="text-[10px] opacity-85 mt-0.5">
+                          {tr(language, lbl.descEn, lbl.descTh)}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+
+            {/* Coaching License & Attributes */}
+            <section className="pixel-panel p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                  <PixelIcon id="star" size={16} />
+                  <span>{tr(language, 'Coaching Badges & Manager Profile', 'ใบอนุญาตโค้ชและโปรไฟล์ผู้จัดการทีม')}</span>
+                </h2>
+                <span className="text-xs font-bold text-emerald-300">
+                  {curLicenseInfo.shortEn}
+                </span>
+              </div>
+
+              <div className="pixel-panel-dark p-3 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-white">
+                    {tr(language, curLicenseInfo.en, curLicenseInfo.th)}
+                  </span>
+                  {nextLicenseTier && (
+                    <span className="text-amber-300 tabular-nums">
+                      {tr(
+                        language,
+                        `Next: ${COACHING_LICENSE_LABELS[nextLicenseTier].shortEn} (${mgr.licenseProgress ?? 0}%)`,
+                        enforceThaiBilateralSpacing(`ขั้นถัดไป ${COACHING_LICENSE_LABELS[nextLicenseTier].shortEn} (${mgr.licenseProgress ?? 0}%)`),
+                      )}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-300">
+                  {tr(language, curLicenseInfo.descEn, curLicenseInfo.descTh)}
+                </p>
+                {nextLicenseTier && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      pixelAudio.playSfx('celebrate');
+                      const res = enrollCoachingLicenseCourse(mgr, player);
+                      setFeedbackBanner(tr(language, res.summaryEn, res.summaryTh));
+                      onUpdateState(player, world, res.manager);
+                    }}
+                    className="pixel-btn pixel-btn-gold w-full py-2 text-xs font-bold"
+                  >
+                    {tr(
+                      language,
+                      `Attend Coaching Course (+50% to ${COACHING_LICENSE_LABELS[nextLicenseTier].en})`,
+                      enforceThaiBilateralSpacing(`เข้าอบรมหลักสูตรโค้ช (+50% สู่ ${COACHING_LICENSE_LABELS[nextLicenseTier].th})`),
+                    )}
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                {mgrAttrList.map((attr) => {
+                  const val = mgr.managerStats?.[attr.key] ?? 60;
+                  return (
+                    <div key={attr.key} className="pixel-panel-dark p-2 space-y-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-slate-200">{tr(language, attr.en, enforceThaiBilateralSpacing(attr.th))}</span>
+                        <span className="font-bold text-amber-300 tabular-nums">{val}</span>
+                      </div>
+                      <PixelStatBar value={val} color="emerald" />
+                    </div>
+                  );
+                })}
+              </div>
+
+              {mgrLeague && mgrLeague.standings.length > 0 && (
+                <div className="pixel-panel-dark p-3 space-y-1.5">
+                  <p className="text-xs font-bold text-sky-300">
+                    {tr(language, `${mgrLeague.nameEn} Standings Snapshot`, enforceThaiBilateralSpacing(`ตารางคะแนน ${mgrLeague.nameTh}`))}
+                  </p>
+                  <div className="max-h-36 overflow-y-auto space-y-1 text-[11px] tabular-nums">
+                    {mgrLeague.standings.slice(0, 8).map((row, idx) => {
+                      const rowClub = resolveFixtureClub(row.clubId, world);
+                      const isMine = row.clubId === mgrClub.id;
+                      return (
+                        <div
+                          key={row.clubId}
+                          className={`flex items-center justify-between px-2 py-1 ${
+                            isMine ? 'bg-amber-500/20 border border-amber-400 text-amber-200 font-bold' : 'text-slate-300'
+                          }`}
+                        >
+                          <span className="truncate">
+                            {idx + 1}. {getClubDisplayName(rowClub, language)}
+                          </span>
+                          <span>
+                            {row.played}P · {row.points}pts
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* TAB 2: TACTICS BOARD */}
+        {mgrTab === 'tactics' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {/* Live 2D Tactical Pitch Preview */}
+            <section className="pixel-panel p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-amber-300">
+                  {tr(language, 'Tactical Formation Board', 'กระดานจัดวางแผนการเล่น')}
+                </h2>
+                <span className="text-xs font-bold text-emerald-300">
+                  {tr(
+                    language,
+                    MANAGER_FORMATION_LABELS[mgrTactics.formation].en,
+                    MANAGER_FORMATION_LABELS[mgrTactics.formation].th,
+                  )}
+                </span>
+              </div>
+              <div className="relative w-full aspect-[16/10] bg-emerald-900 border-2 border-emerald-400/70 overflow-hidden">
+                <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="w-full h-full">
+                  <rect x="0" y="0" width="100" height="100" fill="#14532d" />
+                  <rect x="4" y="4" width="92" height="92" fill="none" stroke="#86efac" strokeWidth="1" />
+                  <line x1="50" y1="4" x2="50" y2="96" stroke="#86efac" strokeWidth="0.8" />
+                  <circle cx="50" cy="50" r="10" fill="none" stroke="#86efac" strokeWidth="0.8" />
+                  <rect x="4" y="26" width="14" height="48" fill="none" stroke="#86efac" strokeWidth="0.8" />
+                  <rect x="82" y="26" width="14" height="48" fill="none" stroke="#86efac" strokeWidth="0.8" />
+                  {pitchDots.map((dot, idx) => (
+                    <g key={`${dot.role}_${idx}`}>
+                      <rect
+                        x={dot.x - 3.6}
+                        y={dot.y - 4.8}
+                        width="7.2"
+                        height="9.6"
+                        fill={dot.role === 'GK' ? '#facc15' : mgrClub.primaryColor}
+                        stroke="#0f172a"
+                        strokeWidth="0.9"
+                      />
+                      <text
+                        x={dot.x}
+                        y={dot.y + 1.5}
+                        textAnchor="middle"
+                        fontSize="3.4"
+                        fontWeight="bold"
+                        fill={dot.role === 'GK' ? '#0f172a' : '#ffffff'}
+                      >
+                        {dot.role}
+                      </text>
+                    </g>
+                  ))}
+                </svg>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {MANAGER_FORMATIONS.map((fmt) => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    onClick={() => {
+                      pixelAudio.playSfx('click');
+                      onUpdateState(player, world, setManagerTactics(mgr, { formation: fmt }));
+                    }}
+                    className={`pixel-btn px-3 py-1.5 text-xs font-bold ${
+                      mgrTactics.formation === fmt ? 'pixel-btn-emerald' : 'pixel-btn-slate'
+                    }`}
+                  >
+                    {fmt.replace('_diamond', ' Diamond')}
+                  </button>
+                ))}
+              </div>
+            </section>
+
+            {/* Tactical Philosophy & Sliders */}
+            <section className="pixel-panel p-4 space-y-3">
+              <h2 className="text-sm font-bold text-amber-300">
+                {tr(language, 'Playing Philosophy & Match Instructions', 'ปรัชญาฟุตบอลและคำสั่งแท็กติก')}
+              </h2>
+
+              <div className="space-y-1.5">
+                <p className="text-xs font-bold text-sky-200">{tr(language, 'Tactical Style', 'สไตล์การเล่นหลัก')}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {(['gegenpress', 'counter', 'tiki_taka', 'low_block', 'wing_play'] as TacticalStyle[]).map(
+                    (tac) => (
+                      <button
+                        key={tac}
+                        type="button"
+                        onClick={() => {
+                          pixelAudio.playSfx('click');
+                          onUpdateState(player, world, setManagerTactics(mgr, { tacticalStyle: tac }));
+                        }}
+                        className={`pixel-btn px-2.5 py-1.5 text-xs font-bold ${
+                          mgrTactics.tacticalStyle === tac ? 'pixel-btn-gold' : 'pixel-btn-slate'
+                        }`}
+                      >
+                        {getTacticalStyleLabel(tac, language)}
+                      </button>
+                    ),
+                  )}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-xs font-bold text-sky-200">{tr(language, 'Pressing Intensity', 'ความเข้มข้นในการเพรสซิ่ง')}</p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(Object.keys(PRESSING_INTENSITY_LABELS) as PressingIntensity[]).map((pKey) => (
+                    <button
+                      key={pKey}
+                      type="button"
+                      onClick={() => {
+                        pixelAudio.playSfx('click');
+                        onUpdateState(player, world, setManagerTactics(mgr, { pressingIntensity: pKey }));
+                      }}
+                      className={`pixel-btn px-2.5 py-1.5 text-xs font-bold ${
+                        mgrTactics.pressingIntensity === pKey ? 'pixel-btn-emerald' : 'pixel-btn-slate'
+                      }`}
+                    >
+                      {tr(language, PRESSING_INTENSITY_LABELS[pKey].en, PRESSING_INTENSITY_LABELS[pKey].th)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <p className="text-xs font-bold text-sky-200">{tr(language, 'Defensive Line', 'ความสูงแนวรับ')}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(Object.keys(DEFENSIVE_LINE_LABELS) as DefensiveLineHeight[]).map((dKey) => (
+                      <button
+                        key={dKey}
+                        type="button"
+                        onClick={() => {
+                          pixelAudio.playSfx('click');
+                          onUpdateState(player, world, setManagerTactics(mgr, { defensiveLine: dKey }));
+                        }}
+                        className={`pixel-btn px-2 py-1 text-[11px] font-bold ${
+                          mgrTactics.defensiveLine === dKey ? 'pixel-btn-sapphire' : 'pixel-btn-slate'
+                        }`}
+                      >
+                        {tr(language, DEFENSIVE_LINE_LABELS[dKey].en, DEFENSIVE_LINE_LABELS[dKey].th)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <p className="text-xs font-bold text-sky-200">{tr(language, 'Passing Tempo', 'จังหวะการจ่ายบอล')}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(Object.keys(PASSING_TEMPO_LABELS) as PassingTempo[]).map((tKey) => (
+                      <button
+                        key={tKey}
+                        type="button"
+                        onClick={() => {
+                          pixelAudio.playSfx('click');
+                          onUpdateState(player, world, setManagerTactics(mgr, { passingTempo: tKey }));
+                        }}
+                        className={`pixel-btn px-2 py-1 text-[11px] font-bold ${
+                          mgrTactics.passingTempo === tKey ? 'pixel-btn-sapphire' : 'pixel-btn-slate'
+                        }`}
+                      >
+                        {tr(language, PASSING_TEMPO_LABELS[tKey].en, PASSING_TEMPO_LABELS[tKey].th)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <p className="text-xs font-bold text-sky-200">{tr(language, 'Key Match Instruction', 'คำสั่งพิเศษประจำทีม')}</p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(Object.keys(PRE_MATCH_INSTRUCTION_LABELS) as PreMatchInstruction[]).map((instKey) => {
+                    const lbl = PRE_MATCH_INSTRUCTION_LABELS[instKey];
+                    return (
+                      <button
+                        key={instKey}
+                        type="button"
+                        onClick={() => {
+                          pixelAudio.playSfx('click');
+                          onUpdateState(player, world, setManagerTactics(mgr, { keyInstruction: instKey }));
+                        }}
+                        className={`pixel-btn px-2 py-1.5 text-[11px] font-bold ${
+                          mgrTactics.keyInstruction === instKey ? 'pixel-btn-gold' : 'pixel-btn-slate'
+                        }`}
+                      >
+                        {tr(language, lbl.en, lbl.th)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* TAB 3: SQUAD & YOUTH ACADEMY */}
+        {mgrTab === 'squad' && (
+          <section className="pixel-panel p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold text-amber-300">
+                  {tr(language, 'First-Team Selection & Youth Academy', 'การจัดตัว 11 คนแรกและปั้นดาวรุ่งอคาเดมี')}
+                </h2>
+                <p className="text-xs text-slate-300">
+                  {tr(
+                    language,
+                    `Starting XI: ${starters.length}/11 · Substitutes & Reserves: ${benchPlayers.length}`,
+                    enforceThaiBilateralSpacing(`ตัวจริง: ${starters.length}/11 · สำรองและเยาวชน: ${benchPlayers.length}`),
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  pixelAudio.playSfx('celebrate');
+                  const res = promoteAcademyWonderkid(mgr, world);
+                  setFeedbackBanner(tr(language, res.summaryEn, res.summaryTh));
+                  onUpdateState(player, world, res.manager);
+                }}
+                className="pixel-btn pixel-btn-emerald px-3.5 py-2 text-xs font-bold"
+              >
+                {tr(language, 'Promote Academy Wonderkid', 'ดันดาวรุ่งอคาเดมีขึ้นชุดใหญ่')}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {mgrSquad.map((sp) => (
+                <div
+                  key={sp.id}
+                  className={`p-3 border space-y-2 ${
+                    sp.startingXI
+                      ? 'bg-emerald-950/60 border-emerald-500/70'
+                      : 'bg-slate-900/80 border-slate-700'
                   }`}
                 >
-                  {getTacticalStyleLabel(tac, language)}
-                </button>
-              ),
-            )}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-pixel text-[9px] px-1.5 py-0.5 bg-slate-800 border border-slate-600 text-amber-300">
+                          {sp.role}
+                        </span>
+                        <span className="text-xs font-bold text-white truncate">{sp.name}</span>
+                        {sp.isYouthProspect && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 bg-cyan-950 border border-cyan-500 text-cyan-200">
+                            {tr(language, 'Youth', 'เยาวชน')}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-300 mt-0.5 tabular-nums">
+                        {tr(
+                          language,
+                          `Age ${sp.age} · OVR ${sp.ovr} · POT ${sp.potential} · Form ${sp.form}`,
+                          enforceThaiBilateralSpacing(`อายุ ${sp.age} · พลัง ${sp.ovr} · ศักยภาพ ${sp.potential} · ฟอร์ม ${sp.form}`),
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pixelAudio.playSfx('click');
+                        onUpdateState(player, world, toggleSquadStarter(mgr, sp.id));
+                      }}
+                      className={`pixel-btn px-2.5 py-1 text-[11px] font-bold shrink-0 ${
+                        sp.startingXI ? 'pixel-btn-gold' : 'pixel-btn-sapphire'
+                      }`}
+                    >
+                      {sp.startingXI ? tr(language, 'Starting XI', 'ตัวจริง') : tr(language, 'Send to XI', 'ส่งลงตัวจริง')}
+                    </button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <span className="text-slate-300 tabular-nums">
+                      {tr(
+                        language,
+                        `Fit ${sp.stamina}% · Morale ${sp.morale}% · Ego ${sp.egoLevel}%`,
+                        enforceThaiBilateralSpacing(`ฟิต ${sp.stamina}% · ขวัญ ${sp.morale}% · อีโก้ ${sp.egoLevel}%`),
+                      )}
+                    </span>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pixelAudio.playSfx('click');
+                          const res = addressSquadEgo(mgr, sp.id, 'reassure');
+                          setFeedbackBanner(tr(language, res.summaryEn, res.summaryTh));
+                          onUpdateState(player, world, res.manager);
+                        }}
+                        className="pixel-btn pixel-btn-slate px-2 py-0.5 text-[10px]"
+                      >
+                        {tr(language, 'Reassure', 'ให้กำลังใจ')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pixelAudio.playSfx('click');
+                          const res = addressSquadEgo(mgr, sp.id, 'discipline');
+                          setFeedbackBanner(tr(language, res.summaryEn, res.summaryTh));
+                          onUpdateState(player, world, res.manager);
+                        }}
+                        className="pixel-btn pixel-btn-crimson px-2 py-0.5 text-[10px]"
+                      >
+                        {tr(language, 'Discipline', 'คุมวินัย')}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* TAB 4: GLOBAL COACHING JOB MARKET & HISTORY */}
+        {mgrTab === 'jobs' && (
+          <div className="space-y-4">
+            <section className="pixel-panel p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-amber-300">
+                  {tr(language, 'Global Coaching Job Market (Clubs & National Teams)', 'ตลาดงานผู้จัดการทีมระดับสโมสรและทีมชาติ')}
+                </h2>
+                <span className="text-xs text-sky-200">
+                  {tr(
+                    language,
+                    `Your Profile: ${curLicenseInfo.shortEn} · Reputation ${mgr.reputation ?? 48}`,
+                    enforceThaiBilateralSpacing(`โปรไฟล์ของคุณ: ${curLicenseInfo.shortEn} · ชื่อเสียง ${mgr.reputation ?? 48}`),
+                  )}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {(mgr.jobOffers ?? []).map((offer) => {
+                  const offerClub = resolveFixtureClub(offer.clubId, world);
+                  const reqLicIdx = COACHING_LICENSE_ORDER.indexOf(offer.requiredLicense);
+                  const eligible =
+                    curLicenseIdx >= reqLicIdx && (mgr.reputation ?? 48) >= offer.requiredReputation;
+                  return (
+                    <div key={offer.id} className="pixel-panel-dark p-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <PixelClubCrest club={offerClub} size={26} />
+                          <div className="min-w-0">
+                            <p className="text-xs sm:text-sm font-bold text-white truncate">
+                              {tr(language, offer.clubNameEn, offer.clubNameTh)}
+                            </p>
+                            <p className="text-[11px] text-amber-300">
+                              {offer.isNationalTeam
+                                ? tr(language, 'National Team Head Coach', 'หัวหน้าผู้ฝึกสอนทีมชาติ')
+                                : tr(language, `Division Tier ${offer.tier}`, enforceThaiBilateralSpacing(`ดิวิชัน ${offer.tier}`))}
+                              {' · '}
+                              ${offer.weeklySalary.toLocaleString()}/{tr(language, 'wk', 'สัปดาห์')}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!eligible}
+                          onClick={() => {
+                            pixelAudio.playSfx('stamp');
+                            const res = acceptManagerJobOffer(mgr, world, offer.id);
+                            setFeedbackBanner(tr(language, res.summaryEn, res.summaryTh));
+                            onUpdateState(player, res.world, res.manager);
+                          }}
+                          className={`pixel-btn px-3 py-1.5 text-xs font-bold shrink-0 ${
+                            eligible ? 'pixel-btn-emerald' : 'pixel-btn-slate opacity-60'
+                          }`}
+                        >
+                          {eligible ? tr(language, 'Accept Job', 'รับงานนี้') : tr(language, 'Locked', 'ยังไม่ผ่านเกณฑ์')}
+                        </button>
+                      </div>
+                      <p className="text-[11px] text-slate-300">
+                        {tr(language, offer.boardExpectationEn, offer.boardExpectationTh)}
+                      </p>
+                      <p className={`text-[10px] font-bold ${eligible ? 'text-emerald-300' : 'text-rose-300'}`}>
+                        {tr(
+                          language,
+                          `Requires: ${COACHING_LICENSE_LABELS[offer.requiredLicense].shortEn} & Rep ${offer.requiredReputation}+`,
+                          enforceThaiBilateralSpacing(
+                            `เงื่อนไข: ${COACHING_LICENSE_LABELS[offer.requiredLicense].th} และชื่อเสียง ${offer.requiredReputation}+`,
+                          ),
+                        )}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            <section className="pixel-panel p-4 space-y-2.5">
+              <h3 className="text-sm font-bold text-amber-300">
+                {tr(language, 'Managerial Season History', 'ประวัติการคุมทีมรายฤดูกาล')}
+              </h3>
+              {!mgr.seasonHistory || mgr.seasonHistory.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  {tr(
+                    language,
+                    'Complete your first season as Head Coach to record your managerial history.',
+                    'คุมทีมจบฤดูกาลแรกเพื่อบันทึกประวัติศาสตร์ผู้จัดการทีมของคุณ',
+                  )}
+                </p>
+              ) : (
+                <div className="space-y-1.5 text-xs">
+                  {mgr.seasonHistory.map((sh) => (
+                    <div key={`${sh.season}_${sh.clubName}`} className="pixel-panel-dark p-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-bold text-amber-300">S{sh.season}</span> ·{' '}
+                        <span className="font-bold text-white">{sh.clubName}</span> ({tr(language, sh.leagueNameEn, sh.leagueNameTh)})
+                      </div>
+                      <div className="text-sky-200 tabular-nums">
+                        #{sh.leaguePosition} · {sh.wins}W-{sh.draws}D-{sh.losses}L · {tr(language, 'Trust', 'บอร์ด')} {sh.boardConfidence}%
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
           </div>
-          {feedbackBanner && (
-            <p className="text-xs text-emerald-300 bg-emerald-950/70 border border-emerald-700 p-2.5">
-              {feedbackBanner}
-            </p>
-          )}
-        </div>
+        )}
+
+        {/* TAB 5: MANAGER TROPHY CABINET & GLOBAL COMPENDIUM */}
+        {mgrTab === 'cabinet' && (
+          <TrophyCabinetPanel
+            language={language}
+            trophies={mgr.managedTrophies ?? []}
+            awards={(mgr.managerAwards ?? []).map((a, idx) => ({
+              season: a.season,
+              age: player.age,
+              awardId: a.trophyId ?? `mgr_aw_${idx}`,
+              trophyId: a.trophyId,
+              nameEn: a.nameEn,
+              nameTh: a.nameTh,
+              clubName: a.clubName,
+            }))}
+            titleEn="Managerial Silverware & Global Trophy Compendium"
+            titleTh="ตู้ถ้วยรางวัลผู้จัดการทีมและสารานุกรมแชมป์โลก"
+          />
+        )}
       </div>
     );
   }
@@ -2684,40 +3422,13 @@ export function CareerHubPage({
       {/* TAB 6: TROPHIES, RECORDS & ACHIEVEMENTS */}
       {tab === 'legacy' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <section className="pixel-panel p-4 space-y-2.5">
-              <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
-                <PixelIcon id="trophy" size={16} />
-                <span>
-                  {tr(language, 'Trophy Cabinet & Awards', 'ตู้ถ้วยแชมป์และรางวัลส่วนตัว')}
-                </span>
-              </h2>
-              {player.trophiesWon.length === 0 && player.awardsWon.length === 0 ? (
-                <p className="text-xs text-slate-400">
-                  {tr(language, 'No trophies or individual awards won yet.', 'ยังไม่มีถ้วยแชมป์หรือรางวัลส่วนตัวในขณะนี้')}
-                </p>
-              ) : (
-                <div className="space-y-1.5 max-h-56 overflow-y-auto">
-                  {player.trophiesWon.map((t, i) => (
-                    <div key={i} className="pixel-panel-dark p-2 text-xs text-amber-200 flex items-center gap-2">
-                      <PixelIcon id="trophy" size={14} />
-                      <span>
-                        S{t.season}: {tr(language, t.nameEn, t.nameTh)}
-                      </span>
-                    </div>
-                  ))}
-                  {player.awardsWon.map((a, i) => (
-                    <div key={i} className="pixel-panel-dark p-2 text-xs text-sky-200 flex items-center gap-2">
-                      <PixelIcon id="medal" size={14} />
-                      <span>
-                        S{a.season}: {tr(language, a.nameEn, a.nameTh)} ({a.clubName})
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
+          <TrophyCabinetPanel
+            language={language}
+            trophies={player.trophiesWon}
+            awards={player.awardsWon}
+          />
 
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <section className="pixel-panel p-4 space-y-2.5">
               <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
                 <PixelIcon id="chart" size={16} />

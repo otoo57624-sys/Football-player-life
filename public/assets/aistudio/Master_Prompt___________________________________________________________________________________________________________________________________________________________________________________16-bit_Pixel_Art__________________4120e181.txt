@@ -1,0 +1,130 @@
+# MASTER PROMPT: DEEP HEAD COACH / TACTICAL MANAGER CAREER SYSTEM (POST-RETIREMENT) + COMPLETE PRE-STRUCTURED GLOBAL TROPHY & CHAMPIONSHIP COMPENDIUM (100% COPYRIGHT-SAFE)
+
+Act as a Principal Game Systems Architect, Football Management & Tactical AI Designer, Global Football Competitions Historian, 16-Bit Pixel-Art Trophy Illustrator, and Senior TypeScript/React Engineer. Deliver **studio-grade, production-ready `TypeScript` + `React` code** with zero shortcuts, zero stub functions, zero `any` type hacks, and 100% backward save-file compatibility.
+
+Inspect the entire repository first and read `PROGRESS.md` to understand the current post-retirement system, club database, match engine, trophy cabinet, and UI components. Preserve all existing systems (`1 in 8 Billion` choice events, big-club poaching, business empire & high-capital custom club builder, pet companions, `1x`–`5x` match speeds, dead-center zero-scroll modals, Auto/Manual scaling, procedural chiptune jukebox, player-only pixel cut-ins, and save compatibility) while implementing both major systems below.
+
+---
+
+## 1. DEEP POST-RETIREMENT HEAD COACH & TACTICAL MANAGER CAREER SYSTEM (`ระบบเป็นโค้ชและผู้จัดการทีมหลังแขวนสตั๊ด`)
+
+**Full Managerial Career Simulation Mandate:**
+Upon retiring from playing (`แขวนสตั๊ด`), allow the player to pursue a rich, full-featured **Head Coach / Tactical Manager Career**—either by earning coaching badges and taking job offers at lower-division/youth clubs to climb the managerial ladder, stepping in as manager of an existing club, or serving as **Owner-Manager** of their own custom-founded club:
+
+1. **Coaching Licenses, Managerial Attributes & Reputation:**
+   - Progress through authentic coaching tiers (**Continental C License**, **B License**, **A License**, and **Pro Coaching Diploma**) alongside core managerial stats: **Tactical Knowledge**, **Man-Management**, **Youth Development**, **Attacking Coaching**, **Defensive Organization**, and **Media Composure**.
+2. **Pre-Match Tactics, Formations, Squad Selection & Touchline Management:**
+   - **Formation & Tactical System Designer:** Select formations (`4-3-3`, `4-2-3-1`, `3-5-2`, `4-4-2 Diamond`, `3-4-3`, `5-3-2`), set pressing intensity, defensive line height, passing tempo, and key player instructions.
+   - **Squad Rotation, Morale & Dressing-Room Management:** Pick the starting XI, manage player fatigue/injuries, promote promising youth academy wonderkids, handle star player egos, and deliver **Pre-Match & Halftime Team Talks** (`Inspirational`, `Tactical Focus`, `Hairdryer / Fiery`, `Calm & Encouraging`).
+   - **Live Touchline Coaching During `2D` Matches:** Watch your team execute your formation in the real-time `2D` match engine while making **live tactical substitutions**, **formation switches**, and **touchline shouts** (`Push Forward`, `Park the Bus`, `High Press`, `Exploit the Flanks`) to turn games around.
+3. **Managerial Job Market, Board Expectations, Sacking Risk & Managerial Trophy Cabinet:**
+   - Receive managerial job offers from clubs worldwide (and national teams!) based on your managerial reputation and trophies won.
+   - Meet board objectives (title challenge, continental qualification, promotion, or relegation survival) to build a legendary **Managerial Hall of Fame** alongside your playing career legacy.
+
+---
+
+## 2. COMPLETE PRE-STRUCTURED GLOBAL TROPHY & CHAMPIONSHIP COMPENDIUM (ZERO RESEARCH REQUIRED)
+
+**Complete, Ready-to-Use Global Competitions & Bespoke `16-Bit` Pixel-Art Trophies Mandate:**
+Implement **every single competition and trophy below** directly into the league simulation, seasonal calendar, news headlines, and the **3D/16-Bit Pixel-Art Trophy Cabinet**—using copyright-safe names modeled directly on real-world football formats, qualification pathways, and iconic trophy silhouettes (`image-rendering: pixelated`, `shape-rendering="crispEdges"`):
+
+### A. ENGLAND COMPETITIONS & TROPHIES
+1. **English Premier Division (`ดิวิชัน 1 อังกฤษ` — Tier 1 League Trophy):**
+   - *Format:* `20` clubs, `38` matches double round-robin; top `4` qualify for European Champions Cup, `5th` for European Silver Cup, bottom `3` relegated.
+   - *Trophy Pixel Design:* Golden crowned two-handled cup with royal blue/gold ribbons and lion base.
+2. **English Championship Trophy (`ดิวิชัน 2 อังกฤษ` — Tier 2 League Trophy):**
+   - *Format:* `24` clubs; top `2` automatic promotion + `3rd`–`6th` playoff winner promoted; bottom `3` relegated.
+   - *Trophy Pixel Design:* Tall silver-and-gold amphora cup with emerald base.
+3. **English Third Division Shield (`ดิวิชัน 3 อังกฤษ` — Tier 3 League Trophy):**
+   - *Format:* `24` clubs; top `2` automatic promotion + `3rd`–`6th` playoff winner promoted.
+   - *Trophy Pixel Design:* Classic silver fluted trophy cup on dark oak plinth.
+4. **English Heritage Challenge Cup (`ฟุตบอลถ้วยเอฟเอ อังกฤษ` — Domestic Knockout Cup):**
+   - *Format:* All English divisions (`Tier 1`–`3` + academies), single-elimination knockout rounds culminating in Wembley-style capital final; winner qualifies for European Silver Cup.
+   - *Trophy Pixel Design:* Iconic ornate silver two-handled urn cup with red-and-white ribbons.
+5. **English League Challenge Cup (`ลีกคัพ อังกฤษ` — Secondary Domestic Cup):**
+   - *Format:* Knockout tournament across English professional divisions.
+   - *Trophy Pixel Design:* Sleek three-handled silver chalice cup with royal ribbons.
+6. **English Charity Community Shield (`คอมมูนิตี้ ชิลด์ อังกฤษ` — Season-Opening Super Cup):**
+   - *Format:* Single curtain-raiser match between English Premier Division champion and English Heritage Challenge Cup winner.
+   - *Trophy Pixel Design:* Engraved silver-and-gold circular ceremonial shield.
+
+### B. SPAIN, ITALY, GERMANY, FRANCE & EUROPEAN DOMESTIC TROPHIES
+7. **Spanish First Division Crown (`ลีกสูงสุดสเปน` — Tier 1) & Spanish Second Division Cup (`ดิวิชัน 2 สเปน` — Tier 2):**
+   - *Trophy Pixel Design:* Classic Spanish silver-gilt laurel cup with red-and-gold ribbons.
+8. **Spanish Royal King's Cup (`ฟุตบอลถ้วยสเปน`) & Spanish Super Cup (`ซูเปอร์คัพ สเปน`):**
+   - *Trophy Pixel Design:* Ornate twin-handled royal silver goblet with crown finial.
+9. **Italian First Division Scudetto Cup (`ลีกสูงสุดอิตาลี` — Tier 1) & Italian Second Division Trophy (`ดิวิชัน 2 อิตาลี` — Tier 2):**
+   - *Trophy Pixel Design:* Golden spiral-winged cup on blue-gold base + tricolor Scudetto shield badge.
+10. **Italian National Cup (`ฟุตบอลถ้วยอิตาลี`) & Italian Super Cup (`ซูเปอร์คัพ อิตาลี`):**
+    - *Trophy Pixel Design:* Classical gold amphora trophy with green-white-red tricolor ribbons.
+11. **German First Division Championship Meisterschale (`ลีกสูงสุดเยอรมนี` — Tier 1) & German Second Division Shield (`ดิวิชัน 2 เยอรมนี` — Tier 2):**
+    - *Trophy Pixel Design:* Iconic wide silver championship platter inlaid with emerald/gold stones.
+12. **German National Pokal Cup (`ฟุตบอลถ้วยเยอรมนี`) & German Super Cup (`ซูเปอร์คัพ เยอรมนี`):**
+    - *Trophy Pixel Design:* Hammered gold chalice inlaid with green malachite accents.
+13. **French First Division Hexagone Trophy (`ลีกสูงสุดฝรั่งเศส` — Tier 1) & French Second Division Cup (`ดิวิชัน 2 ฝรั่งเศส` — Tier 2):**
+    - *Trophy Pixel Design:* Modern sculpted gold-and-silver hexagonal ring trophy.
+14. **French National Coupe (`ฟุตบอลถ้วยฝรั่งเศส`) & French Champions Trophy (`ซูเปอร์คัพ ฝรั่งเศส`):**
+    - *Trophy Pixel Design:* Classic tall silver pitcher cup with tricolor blue-white-red ribbons.
+15. **Portuguese First Division, Dutch First Division, Belgian First Division, Scottish Premiership & Turkish Super Division Trophies + National Cups:**
+    - *Trophy Pixel Design:* Distinct gold and silver regional league trophies and national knockout cups for every European nation in the game.
+
+### C. THAILAND & ASIAN COMPETITIONS & TROPHIES
+16. **Thai League 1 Royal Trophy (`ไทยลีก 1` — Tier 1):**
+    - *Format:* `16` clubs, `30` matches double round-robin; champion qualifies for Asian Champions Cup Elite, bottom `3` relegated.
+    - *Trophy Pixel Design:* Ornate Thai-inspired golden lotus-spire trophy cup with red-white-blue tricolor ribbons.
+17. **Thai League 2 Championship Cup (`ไทยลีก 2` — Tier 2):**
+    - *Format:* `18` clubs; top `2` + playoff winner promoted to Thai League 1.
+    - *Trophy Pixel Design:* Gleaming silver Thai-motif cup on teakwood base.
+18. **Thai National FA Cup (`ไทย เอฟเอ คัพ` — Domestic Knockout Cup) & Thai League Cup (`ไทย ลีก คัพ`):**
+    - *Trophy Pixel Design:* Ceremonial gold & silver knockout cups with royal blue/gold ribbons.
+19. **Thai Champions Super Cup (`ไทยแลนด์ แชมเปียนส์ คัพ`):**
+    - *Format:* Season opener between Thai League 1 champion and Thai National FA Cup winner.
+    - *Trophy Pixel Design:* Gold-plated ceremonial shield and cup.
+20. **Japanese J1 League Shield & Cup (`เจลีก 1 ญี่ปุ่น`), J2 League Trophy (`เจลีก 2 ญี่ปุ่น`) & Emperor's Heritage Cup (`ฟุตบอลถ้วยจักรพรรดิ ญี่ปุ่น`):**
+    - *Trophy Pixel Design:* Silver championship platter + golden samurai-crest cup.
+21. **Korean K1 League Trophy (`เคลีก 1 เกาหลีใต้`), K2 League Cup (`เคลีก 2`) & Korean National Cup (`ฟุตบอลถ้วยเกาหลีใต้`):**
+    - *Trophy Pixel Design:* Winged silver-and-gold cup with taeguk-inspired blue-red ribbons.
+22. **Arabian Pro League Trophy (`ลีกสูงสุดซาอุดีอาระเบีย`), Arabian King's Cup (`ฟุตบอลถ้วยซาอุดีอาระเบีย`) & Australian A-League Championship Toilet-Seat Platter (`เอลีก ออสเตรเลีย`):**
+    - *Trophy Pixel Design:* Tall gold crescent-spire cup & engraved silver championship ring platter.
+
+### D. SOUTH AMERICA, NORTH AMERICA & AFRICA TROPHIES
+23. **Brazilian Série A Trophy (`ลีกสูงสุดบราซิล`), Brazilian Série B Cup (`ดิวิชัน 2 บราซิล`) & Copa do Brasil (`ฟุตบอลถ้วยบราซิล`):**
+    - *Trophy Pixel Design:* Gold sphere-and-wreath cup with green-and-yellow ribbons.
+24. **Argentine Primera Division Cup (`ลีกสูงสุดอาร์เจนตินา`) & Copa Argentina (`ฟุตบอลถ้วยอาร์เจนตินา`):**
+    - *Trophy Pixel Design:* Silver-and-gold sun-emblem cup with sky-blue/white ribbons.
+25. **North American Major Cup (`เมเจอร์ลีก อเมริกาเหนือ`), Mexican Primera Trophy (`ลีกสูงสุดเม็กซิโก`), Egyptian Premier Shield (`ลีกสูงสุดอียิปต์`), Moroccan Botola Trophy (`ลีกสูงสุดโมร็อกโก`) & South African Premiership Cup (`ลีกสูงสุดแอฟริกาใต้`).**
+
+### E. CONTINENTAL CLUB CHAMPIONSHIPS & WORLD TOURNAMENTS
+26. **European Champions Cup (`ถ้วยสโมสรยุโรปใบใหญ่` — Elite Continental Tier):**
+    - *Format:* Top `32`–`36` European clubs from top divisions; league/group phase into two-legged knockout rounds and grand neutral-venue final.
+    - *Trophy Pixel Design:* Iconic tall silver "Big-Ears" amphora trophy with sweeping curved handles.
+27. **European Silver Cup (`ถ้วยสโมสรยุโรปใบกลาง` — Second Continental Tier) & European Conference Trophy (`ถ้วยสโมสรยุโรปใบเล็ก` — Third Continental Tier):**
+    - *Trophy Pixel Design:* Sculpted silver chalice without handles on marbled plinth (Silver Cup) & fluted silver-and-emerald cup (Conference Trophy).
+28. **European Continental Super Cup (`ยูโรเปียน ซูเปอร์คัพ`):**
+    - *Format:* Single final between European Champions Cup winner and European Silver Cup winner.
+29. **Asian Champions Cup Elite (`เอเชียน แชมเปียนส์ คัพ` — Top Asian Club Trophy) & Asian Champions Cup Two (`เอเชียน คัพ ทู`):**
+    - *Trophy Pixel Design:* Radiant silver-and-gold spiral flame trophy symbolizing Asian club supremacy.
+30. **South American Liberators Cup (`โคปา ลิเบอร์ตาโดเรส อเมริกาใต้`) & South American Southern Cup (`โคปา ซูดาเมริกานา`):**
+    - *Trophy Pixel Design:* Tiered wooden plinth topped by a silver globe and gold footballer figure.
+31. **North American Champions Cup (`แชมเปียนส์ คัพ อเมริกาเหนือ`) & African Champions Cup (`แอฟริกัน แชมเปียนส์ คัพ`).**
+32. **FIFA-Style World Club Championship (`ฟุตบอลชิงแชมป์สโมสรโลก`):**
+    - *Format:* Continental champions from Europe, Asia, South America, North America, Africa, and Oceania clash for global club supremacy.
+    - *Trophy Pixel Design:* Sculpted golden orbital rings cradling a golden globe.
+33. **International National Team Tournaments (`การแข่งขันระดับทีมชาติ`):**
+    - **World Football Championship (`ฟุตบอลโลก` — Quadrennial):** `32`/`48` national teams, group stage to knockout final; iconic golden spiral-ribbon globe trophy.
+    - **European Nations Championship (`ฟุตบอลชิงแชมป์แห่งชาติยุโรป`):** Classic silver Henri-inspired amphora trophy.
+    - **Asian Nations Cup (`ฟุตบอลเอเชียน คัพ`):** Sculpted silver lotus-petal bowl trophy.
+    - **South American Nations Cup (`โคปา อเมริกา`):** Classic silver chalice on tiered wooden base.
+    - **African Nations Cup (`แอฟริกา คัพ ออฟ เนชันส์`) & North American Gold Cup (`โกลด์ คัพ`).**
+34. **Individual Ballon-Style Awards (`รางวัลเกียรติยศส่วนบุคคล`):**
+    - **World Golden Ball (`รางวัลนักเตะยอดเยี่ยมแห่งปีของโลก`), Golden Boot (`รางวัลดาวซัลโวสูงสุด`), Golden Glove (`รางวัลผู้รักษาประตูยอดเยี่ยม`), Young Golden Boy (`รางวัลดาวรุ่งยอดเยี่ยม`), League Player of the Season, and Manager of the Year.**
+
+---
+
+## 3. STRICT PRESERVATION OF CORE PROJECT STANDARDS
+
+- **Title Screen Credit:** Display only `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) cleanly styled on the Title screen.
+- **Persistent Settings Access:** Keep the **Pixel Gear Settings Button** accessible on **every single screen and modal**, preserving Auto vs. Manual viewport scaling (`50%`–`150%`), language switching, Thai fonts, and the `16-bit` Chiptune Jukebox.
+- **Fate-Determined Birth:** Keep birth nation, football culture tier, family background, dominant foot, and innate talents strictly non-selectable (rolled by seed with unlimited free rerolls) alongside the prominent gold-bordered motto plaque (`"ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!"` / `"You don't need to be born with everything—building your legacy from nothing is far more thrilling!"`).
+- **100% Bespoke Pixel-Art Visuals (`Zero` Unicode Emojis):** Every trophy, club crest, icon, portrait, pet, and cut-in must use crisp pixel art (`image-rendering: pixelated`, `shape-rendering="crispEdges"`) with **zero Unicode emojis anywhere**.
+- **100% Bilingual Parity & Thai Bilateral Spacing:** Maintain full English/Thai translations with **strict spaces before and after every number and English/Latin word inside Thai strings**, and verify `npm run typecheck`, all automated tests, and `npm run build` pass with zero errors before updating `PROGRESS.md`.

@@ -371,7 +371,7 @@ export function PitchCanvas({
         : isPaused
           ? 0
           : 1 - Math.exp(-8.5 * rawDt * (sess.phase === 'highlight' ? 0.18 : 1));
-      const userEnt = sess.entities.find((e) => e.isUser);
+      const userEnt = sess.isManagerMatch ? undefined : sess.entities.find((e) => e.isUser);
       const userCur = userEnt ? pMap.get(userEnt.id) : null;
 
       for (const ent of sess.entities) {
@@ -1022,7 +1022,7 @@ export function PitchCanvas({
           : sess.awayClub.secondaryColor;
 
         // Pulsing Controlled Player Tactical Ring, Stamina Arc, Spotlight & Role Label
-        if (ent.isUser) {
+        if (ent.isUser && !sess.isManagerMatch) {
           const pulse = rm ? 11 : 10 + Math.sin(t * 7) * 1.4;
           ctx.strokeStyle =
             sess.phase === 'highlight' ? '#fde047' : 'rgba(253, 224, 71, 0.92)';
@@ -1424,12 +1424,13 @@ export function PitchCanvas({
           const cur = pMap.get(ent.id) ?? { x: ent.x, y: ent.y };
           const dotX = Math.round(rx0 + (cur.x / 100) * rW);
           const dotY = Math.round(ry0 + (cur.y / 100) * rH);
-          ctx.fillStyle = ent.isUser
+          const isHighlightEnt = ent.isUser && !sess.isManagerMatch;
+          ctx.fillStyle = isHighlightEnt
             ? '#fde047'
             : ent.team === 'home'
               ? sess.homeClub.primaryColor
               : sess.awayClub.primaryColor;
-          const sz = ent.isUser ? 4 : 3;
+          const sz = isHighlightEnt ? 4 : 3;
           ctx.fillRect(dotX - Math.floor(sz / 2), dotY - Math.floor(sz / 2), sz, sz);
         }
 

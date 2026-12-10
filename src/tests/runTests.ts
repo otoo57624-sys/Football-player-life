@@ -49,6 +49,12 @@ import {
   getTracksByMood,
 } from '../data/musicCatalog.ts';
 import {
+  TROPHY_BY_ID,
+  TROPHY_COMPENDIUM,
+  resolveCompetitionMetadata,
+  resolveCompetitionTrophyId,
+} from '../data/trophyCompendium.ts';
+import {
   AGENTS,
   EYE_COLORS,
   HAIR_PALETTES,
@@ -62,6 +68,7 @@ import { pixelAudio } from '../engine/audio.ts';
 import {
   MAX_WEEKLY_ACTIONS,
   acceptTransferOffer,
+  addHallOfFameEntry,
   advanceWeek,
   applyMatchResult,
   applyTraining,
@@ -79,12 +86,34 @@ import {
   resolveLifeEventChoice,
   retirePlayerAndCreateEnding,
   simulateManagerMatchWeek,
+  updateHallOfFameManagerRecord,
 } from '../engine/careerEngine.ts';
 import {
+  COACHING_LICENSE_ORDER,
+  FORMATION_LAYOUTS,
+  MANAGER_FORMATIONS,
+  acceptManagerJobOffer,
+  addressSquadEgo,
+  applyPreMatchTeamTalk,
+  createManagerCareerWithPath,
+  enrollCoachingLicenseCourse,
+  finalizeManagerMatch,
+  getNextManagerFixture,
+  promoteAcademyWonderkid,
+  setManagerTactics,
+  toggleSquadStarter,
+} from '../engine/managerCareerEngine.ts';
+import {
+  applyManagerTouchlineShout,
+  createManagerMatchSession,
   createMatchSession,
+  deliverManagerMatchTeamTalk,
+  getFormationPitchSlots,
   getMatchHalfBadge,
+  makeManagerSubstitution,
   resolveHighlightChoice,
   stepMatchMinute,
+  switchManagerFormationInMatch,
 } from '../engine/matchEngine.ts';
 import {
   CURATED_LIFE_EVENTS,
@@ -152,6 +181,8 @@ import {
   StadiumAtmosphere,
 } from '../ui/PixelFx.tsx';
 import { PixelClubCrest } from '../ui/PixelPortrait.tsx';
+import { PixelTrophy } from '../ui/PixelTrophy.tsx';
+import { TrophyCabinetPanel } from '../ui/TrophyCabinetPanel.tsx';
 import { resolveHeraldicCrest } from '../ui/clubCrestRenderer.tsx';
 
 function testZeroUnicodeEmojis(): void {
@@ -1922,6 +1953,310 @@ function testEpicExpansionSystems(): void {
   assert.ok(pitchSrc.includes('doubleMarkingUser') && pitchSrc.includes('2X'));
 }
 
+function testManagerCareerAndTrophyCompendium(): void {
+  const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
+  const collisionRegex = /([\u0E00-\u0E7F][A-Za-z0-9])|([A-Za-z0-9][\u0E00-\u0E7F])/;
+  const bannedTrademarkRegex =
+    /\b(Manchester United|Manchester City|Real Madrid|FC Barcelona|Liverpool FC|Arsenal FC|Chelsea FC|Tottenham Hotspur|Bayern Munich|Borussia Dortmund|Paris Saint-Germain|Juventus|AC Milan|Inter Milan|FIFA|UEFA|CONMEBOL|CONCACAF|AFC Champions|Premier League|La Liga|Bundesliga|Serie A|Ligue 1|Old Trafford|Anfield|Camp Nou|Santiago Bernabeu|Allianz Arena|San Siro|Wembley|Maracana|Thai League|Muangthong|Buriram United|BG Pathum|Port FC|Chonburi FC)\b/i;
+
+  // 1. Global Trophy Compendium integrity & trademark safety
+  assert.ok(TROPHY_COMPENDIUM.length >= 25, 'Expected >= 25 Trophy Compendium entries');
+  assert.ok(typeof PixelTrophy === 'function' && typeof TrophyCabinetPanel === 'function');
+  for (const t of TROPHY_COMPENDIUM) {
+    assert.ok(TROPHY_BY_ID[t.id] === t);
+    assert.equal(bannedTrademarkRegex.test(t.nameEn), false, `Trademark in trophy: ${t.nameEn}`);
+    assert.equal(bannedTrademarkRegex.test(t.formatEn), false, `Trademark in trophy format: ${t.id}`);
+    assert.equal(emojiRegex.test(t.nameTh), false, `Emoji in trophy: ${t.id}`);
+    assert.equal(emojiRegex.test(t.formatTh), false);
+    assert.equal(collisionRegex.test(t.nameTh), false, `Thai spacing collision in trophy name: ${t.id} -> ${t.nameTh}`);
+    assert.equal(collisionRegex.test(t.formatTh), false, `Thai spacing collision in trophy format: ${t.id} -> ${t.formatTh}`);
+    assert.equal(collisionRegex.test(t.designDescTh), false, `Thai spacing collision in trophy design: ${t.id}`);
+  }
+
+  // Verify resolveCompetitionMetadata & Week 4 Domestic Super Cup generation
+  const engSuperMeta = resolveCompetitionMetadata({
+    competitionType: 'super_cup',
+    nationId: 'eng',
+    nationEn: 'England',
+    nationTh: 'อังกฤษ',
+    continent: 'europe',
+    clubReputation: 82,
+  });
+  assert.equal(engSuperMeta.trophyId, 'tr_eng_super_cup');
+  assert.equal(resolveCompetitionTrophyId({ competitionType: 'league', nationId: 'tha', leagueId: 'lg_tha_t1' }), 'tr_tha_t1');
+
+  const birth = rollBirthDestiny('MGR-SYSTEM-TEST-77');
+  const world = generateWorldUniverse(birth.seed, 'male', birth);
+  const engClub = world.leagues.find((l) => l.id === 'lg_eng_t1')?.clubIds[0] ?? Object.keys(world.clubs)[0]!;
+  let player = createInitialPlayerState({
+    name: 'Legend Coach',
+    gender: 'male',
+    preferredPosition: 'CM',
+    appearance: rollRandomAppearance('MGR-LOOK-77', 'male'),
+    birth,
+    world,
+  });
+  player = {
+    ...player,
+    age: 35,
+    fame: 78,
+    contract: { ...player.contract, clubId: engClub },
+    retired: true,
+    ending: {
+      id: 'one_club_immortal',
+      titleEn: 'One Club Immortal',
+      titleTh: enforceThaiBilateralSpacing('ตำนานผู้ภักดีต่อสโมสรเดียว'),
+      epilogueEn: 'Immortal legend.',
+      epilogueTh: 'ตำนานตลอดกาล',
+      legacyScore: 760,
+      icon: 'trophy',
+    },
+  };
+
+  // 2. Three Manager Career Entry Pathways
+  const ladderCareer = createManagerCareerWithPath(player, world, 'ladder_offers');
+  assert.equal(ladderCareer.manager.entryPath, 'ladder_offers');
+  assert.equal(ladderCareer.manager.licenseTier, 'continental_c');
+  assert.ok((ladderCareer.manager.squad?.length ?? 0) >= 16);
+
+  const currentCareer = createManagerCareerWithPath(player, world, 'current_club');
+  assert.equal(currentCareer.manager.clubId, engClub);
+  assert.equal(currentCareer.manager.entryPath, 'current_club');
+
+  // Super Cup fixture appears in Week 4 with trophyId for Tier 1 clubs
+  const superCupFix = currentCareer.world.fixtures.find((f) => f.competitionType === 'super_cup');
+  assert.ok(superCupFix && superCupFix.week === 4 && superCupFix.trophyId, 'Week 4 Super Cup fixture with trophyId must exist');
+
+  const customCareer = createManagerCareerWithPath(player, world, 'custom_club', {
+    customClub: {
+      nameEn: 'Phoenix United FC',
+      nameTh: enforceThaiBilateralSpacing('ฟีนิกซ์ ยูไนเต็ด เอฟซี'),
+      shortCode: 'PHX',
+      nationId: 'eng',
+      leagueId: 'lg_eng_t2',
+      stadiumNameEn: 'Phoenix Arena',
+      stadiumNameTh: enforceThaiBilateralSpacing('สนามฟีนิกซ์ อารีนา'),
+      primaryColor: '#dc2626',
+      secondaryColor: '#facc15',
+      accentColor: '#ffffff',
+      kitPattern: 'sash',
+      crest: {
+        shape: 'shield',
+        pattern: 'split',
+        symbol: 'star',
+      },
+    },
+  });
+  assert.equal(customCareer.manager.customClubCreated, true);
+  const customClub = customCareer.world.clubs[customCareer.manager.clubId];
+  assert.ok(customClub && customClub.name === 'Phoenix United FC');
+  const customLg = customCareer.world.leagues.find((l) => l.id === 'lg_eng_t2')!;
+  assert.ok(customLg.clubIds.includes(customClub.id), 'Custom club must be registered into target league');
+  assert.ok(customLg.standings.some((r) => r.clubId === customClub.id), 'Custom club must have standings row');
+
+  // 3. Coaching Licenses, Tactics, Squad Selection, Wonderkid, Ego & Team Talk
+  let mgr = ladderCareer.manager;
+  let mgrWorld = ladderCareer.world;
+  const startLicIdx = COACHING_LICENSE_ORDER.indexOf(mgr.licenseTier ?? 'continental_c');
+  const course1 = enrollCoachingLicenseCourse(mgr, player);
+  const course2 = enrollCoachingLicenseCourse(course1.manager, player);
+  mgr = course2.manager;
+  assert.equal(
+    COACHING_LICENSE_ORDER.indexOf(mgr.licenseTier ?? 'continental_c'),
+    startLicIdx + 1,
+    'Two coaching courses (+50% +50%) must graduate license tier',
+  );
+
+  for (const fmt of MANAGER_FORMATIONS) {
+    assert.equal(FORMATION_LAYOUTS[fmt].length, 11, `Formation ${fmt} must define 11 slots`);
+  }
+  mgr = setManagerTactics(mgr, {
+    formation: '4-2-3-1',
+    tacticalStyle: 'tiki_taka',
+    pressingIntensity: 'gegenpress',
+    defensiveLine: 'high',
+    passingTempo: 'short',
+  });
+  assert.equal(mgr.tactics?.formation, '4-2-3-1');
+  assert.equal(mgr.tacticalStyle, 'tiki_taka');
+
+  const benchCandidate = (mgr.squad ?? []).find((p) => !p.startingXI && p.role !== 'GK');
+  assert.ok(benchCandidate);
+  mgr = toggleSquadStarter(mgr, benchCandidate!.id);
+  assert.equal(mgr.squad?.find((p) => p.id === benchCandidate!.id)?.startingXI, true);
+  assert.equal((mgr.squad ?? []).filter((p) => p.startingXI).length, 11);
+
+  const youthRes = promoteAcademyWonderkid(mgr, mgrWorld);
+  mgr = youthRes.manager;
+  assert.equal(youthRes.promoted.isYouthProspect, true);
+
+  const egoRes = addressSquadEgo(mgr, benchCandidate!.id, 'reassure');
+  mgr = egoRes.manager;
+  assert.equal(collisionRegex.test(egoRes.summaryTh), false);
+
+  mgr = applyPreMatchTeamTalk(mgr, 'inspirational');
+  assert.equal(mgr.lastTeamTalk?.type, 'inspirational');
+
+  // Job offers & acceptance
+  assert.ok((mgr.jobOffers?.length ?? 0) >= 4);
+  const eligibleOffer = mgr.jobOffers!.find(
+    (o) =>
+      COACHING_LICENSE_ORDER.indexOf(o.requiredLicense) <= COACHING_LICENSE_ORDER.indexOf(mgr.licenseTier ?? 'continental_c') &&
+      (mgr.reputation ?? 0) >= o.requiredReputation,
+  );
+  if (eligibleOffer) {
+    const jobRes = acceptManagerJobOffer(mgr, mgrWorld, eligibleOffer.id);
+    assert.equal(jobRes.accepted, true);
+    assert.equal(jobRes.manager.clubId, eligibleOffer.clubId);
+  }
+
+  // 4. Live 2D Touchline Coaching Match Engine
+  const fix = getNextManagerFixture(mgr, mgrWorld);
+  let mgrSession = createManagerMatchSession({
+    fixture: fix,
+    homeClub: resolveFixtureClub(fix.homeClubId, mgrWorld),
+    awayClub: resolveFixtureClub(fix.awayClubId, mgrWorld),
+    manager: mgr,
+    seed: mgrWorld.seed,
+  });
+  assert.equal(mgrSession.isManagerMatch, true);
+  assert.equal(getFormationPitchSlots('3-5-2', 'home').length, 11);
+
+  mgrSession = switchManagerFormationInMatch(mgrSession, '3-5-2');
+  assert.equal(mgrSession.managerFormation, '3-5-2');
+
+  mgrSession = applyManagerTouchlineShout(mgrSession, 'high_press');
+  assert.equal(mgrSession.activeTouchlineShout, 'high_press');
+
+  mgrSession = deliverManagerMatchTeamTalk(mgrSession, 'tactical_focus');
+  assert.equal(mgrSession.teamTalkType, 'tactical_focus');
+
+  const benchSub = mgrSession.managerBench?.[0];
+  const managedTeam = mgrSession.isHomeUser ? 'home' : 'away';
+  const outEnt = mgrSession.entities.find((e) => e.team === managedTeam && e.role !== 'GK');
+  if (benchSub && outEnt) {
+    mgrSession = makeManagerSubstitution(mgrSession, outEnt.id, benchSub.id);
+    assert.equal(mgrSession.managerSubsUsed, 1);
+  }
+
+  mgrSession = { ...mgrSession, phase: 'playing' };
+  let highlightTriggered = false;
+  let reachedHalftime = false;
+  for (let step = 0; step < 110 && mgrSession.phase !== 'fulltime'; step++) {
+    mgrSession = stepMatchMinute(mgrSession, player);
+    if (mgrSession.phase === 'highlight') highlightTriggered = true;
+    if (mgrSession.phase === 'halftime') {
+      reachedHalftime = true;
+      mgrSession = deliverManagerMatchTeamTalk(mgrSession, 'inspirational');
+      mgrSession = { ...mgrSession, phase: 'playing' };
+    }
+  }
+  assert.equal(highlightTriggered, false, 'Live Manager 2D Match must never pause for solo player highlights');
+  assert.equal(reachedHalftime, true, 'Live Manager 2D Match must pause at halftime');
+  assert.equal(mgrSession.phase, 'fulltime', 'Live Manager 2D Match must reach fulltime');
+
+  // Trophy awarding in Super Cup final via finalizeManagerMatch
+  const finalFix = {
+    ...fix,
+    competitionType: 'super_cup' as const,
+    competitionNameEn: 'English Charity Shield',
+    competitionNameTh: enforceThaiBilateralSpacing('แชริตี ชิลด์ อังกฤษ'),
+    trophyId: 'tr_eng_super_cup',
+  };
+  const finRes = finalizeManagerMatch({
+    manager: mgr,
+    player,
+    world: mgrWorld,
+    fixture: finalFix,
+    homeGoals: finalFix.homeClubId === mgr.clubId ? 3 : 1,
+    awayGoals: finalFix.homeClubId === mgr.clubId ? 1 : 3,
+  });
+  assert.ok(finRes.wonTrophy && finRes.wonTrophy.trophyId === 'tr_eng_super_cup');
+  assert.ok((finRes.manager.managedTrophies?.length ?? 0) >= 1);
+
+  // Backward compatibility migration for legacy manager save
+  const legacyMgrSlot: SaveSlot = {
+    slotId: 'legacy_mgr_migration',
+    updatedAt: new Date().toISOString(),
+    player,
+    world: mgrWorld,
+    managerMode: {
+      active: true,
+      clubId: engClub,
+      tacticalStyle: 'gegenpress',
+      seasonsManaged: 1,
+      wins: 4,
+      draws: 1,
+      losses: 2,
+      trophiesWon: 0,
+      boardConfidence: 72,
+    },
+  };
+  const normMgr = normalizeLoadedSlot(legacyMgrSlot);
+  assert.ok(normMgr.managerMode?.tactics && normMgr.managerMode.squad && normMgr.managerMode.squad.length >= 11);
+  assert.ok(normMgr.managerMode?.licenseTier && normMgr.managerMode.jobOffers);
+
+  // Hall of Fame managerRecord update with temporary localStorage mock
+  const memStore: Record<string, string> = {};
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { window?: unknown }).window = {
+    localStorage: {
+      getItem: (k: string) => memStore[k] ?? null,
+      setItem: (k: string, v: string) => {
+        memStore[k] = v;
+      },
+      removeItem: (k: string) => {
+        delete memStore[k];
+      },
+    },
+  };
+  try {
+    addHallOfFameEntry({
+      id: 'hof_mgr_test_1',
+      name: player.name,
+      gender: player.gender,
+      nationId: player.birth.nationId,
+      primaryRole: player.primaryRole,
+      peakOvr: player.ovr,
+      careerAppearances: 400,
+      careerGoals: 120,
+      careerAssists: 80,
+      trophiesCount: 3,
+      awardsCount: 1,
+      endingId: 'one_club_immortal',
+      endingTitleEn: 'One Club Immortal',
+      endingTitleTh: 'ตำนานตลอดกาล',
+      legacyScore: 760,
+      appearance: player.appearance,
+      kitPrimary: '#dc2626',
+      kitSecondary: '#facc15',
+      inductedDate: new Date().toISOString(),
+    });
+    const updatedHof = updateHallOfFameManagerRecord(player, finRes.manager, finRes.world);
+    assert.ok(updatedHof[0]?.managerRecord && updatedHof[0].managerRecord.managerTrophiesCount >= 1);
+  } finally {
+    (globalThis as { window?: unknown }).window = prevWindow;
+  }
+
+  // 5. UI Source Integration Checks
+  const hubSrc = fs.readFileSync('src/ui/pages/CareerHubPage.tsx', 'utf8');
+  for (const sym of ['TrophyCabinetPanel', 'onPlayManagerMatch', 'enrollCoachingLicenseCourse', 'FORMATION_LAYOUTS', 'promoteAcademyWonderkid']) {
+    assert.ok(hubSrc.includes(sym), `CareerHubPage missing manager/trophy integration: ${sym}`);
+  }
+  const matchSrc = fs.readFileSync('src/ui/pages/MatchPage.tsx', 'utf8');
+  for (const sym of ['isManagerMatch', 'switchManagerFormationInMatch', 'applyManagerTouchlineShout', 'makeManagerSubstitution', 'deliverManagerMatchTeamTalk']) {
+    assert.ok(matchSrc.includes(sym), `MatchPage missing live manager coaching integration: ${sym}`);
+  }
+  const endingSrc = fs.readFileSync('src/ui/pages/EndingPage.tsx', 'utf8');
+  for (const sym of ['TrophyCabinetPanel', 'ladder_offers', 'custom_club', 'onBecomeManager']) {
+    assert.ok(endingSrc.includes(sym), `EndingPage missing 3-path manager/trophy integration: ${sym}`);
+  }
+  const hofSrc = fs.readFileSync('src/ui/pages/HallOfFamePage.tsx', 'utf8');
+  for (const sym of ['managerRecord', 'PixelTrophy', 'managers']) {
+    assert.ok(hofSrc.includes(sym), `HallOfFamePage missing managerial legend integration: ${sym}`);
+  }
+}
+
 testZeroUnicodeEmojis();
 testThaiBilateralSpacing();
 testEtheriaCatalogAndContent();
@@ -1934,5 +2269,6 @@ testProgressionBalanceOverhaul();
 testAaaSystemsIntegration();
 testMassiveStudioAudioAndBirthTalents();
 testEpicExpansionSystems();
-console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, 47+ leagues / 500+ clubs with 18 new 32x32 crests, Off-Pitch Life & Sponsors, Match Psychology & AI Tactics, Injury Rehab Hub, and World AI verified.');
+testManagerCareerAndTrophyCompendium();
+console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, Global Trophy Compendium + 16-bit Pixel Trophies, Deep Manager Career + Live 2D Touchline Coaching, and World AI verified.');
 

@@ -2,9 +2,15 @@ import { EXPANDED_APPEARANCE_LIMITS } from '../data/appearanceCatalog';
 import { computeTalentModifiers, rollBirthTalents } from '../data/birthTalentsCatalog';
 import { ACHIEVEMENTS, evaluateCareerEnding } from '../data/eventsAndAchievements';
 import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog';
-import { enforceThaiBilateralSpacing, TACTICAL_STYLE_LABELS } from '../data/i18n';
+import { enforceThaiBilateralSpacing } from '../data/i18n';
+import { resolveCompetitionTrophyId } from '../data/trophyCompendium';
 import { AGENTS, LIFESTYLE_ASSETS, NATIONS, PLAYSTYLE_TRAITS } from '../data/worldCatalog';
 import { pickWeeklyLifeEvent } from './lifeEventsEngine';
+import {
+  enrichManagerModeState,
+  finalizeManagerMatch,
+  getNextManagerFixture,
+} from './managerCareerEngine';
 import { ensureOffPitchProfile, processWeeklyOffPitchEconomy } from './offPitchEngine';
 import { createRng, seededRandom } from './prng';
 import { createStructuredInjury } from './rehabEngine';
@@ -922,10 +928,11 @@ export function applyMatchResult(
     records.mostNationalCaps = { holder: nextPlayer.name, value: nextPlayer.nationalCaps, isPlayer: true };
   }
 
-  // Cup & Tournament Trophy Check on Final Weeks
+  // Cup & Tournament Trophy Check on Final Weeks & Season-Opening Super Cup
   const isCupFinalWin =
     isWin &&
-    ((session.fixture.competitionType === 'domestic_cup' && session.fixture.week >= 24) ||
+    (session.fixture.competitionType === 'super_cup' ||
+      (session.fixture.competitionType === 'domestic_cup' && session.fixture.week >= 24) ||
       (session.fixture.competitionType === 'league_cup' && session.fixture.week >= 28) ||
       (session.fixture.competitionType === 'continental_cup' && session.fixture.week >= 36) ||
       (session.fixture.competitionType === 'global_club_cup' && session.fixture.week >= 36) ||
@@ -933,6 +940,15 @@ export function applyMatchResult(
       (session.fixture.competitionType === 'world_cup' && session.fixture.week >= 38));
 
   if (isCupFinalWin) {
+    const compNationId = session.fixture.isNationalTeam ? player.birth.nationId : club.nationId;
+    const resolvedTrophyId =
+      session.fixture.trophyId ??
+      resolveCompetitionTrophyId({
+        competitionType: session.fixture.competitionType,
+        nationId: compNationId,
+        continent: club.continent ?? homeNation.continent ?? 'europe',
+        leagueId: club.leagueId,
+      });
     nextPlayer.trophiesWon = [
       ...nextPlayer.trophiesWon,
       {
@@ -940,6 +956,7 @@ export function applyMatchResult(
         nameEn: session.fixture.competitionNameEn,
         nameTh: session.fixture.competitionNameTh,
         type: session.fixture.competitionType,
+        trophyId: resolvedTrophyId,
       },
     ];
   }
@@ -1405,6 +1422,12 @@ function processEndOfSeason(
   const nextAwards = [...player.awardsWon];
 
   if (leaguePos === 1) {
+    const leagueTrophyId = resolveCompetitionTrophyId({
+      competitionType: league.tier === 0 ? 'grassroots' : 'league',
+      nationId: league.nationId,
+      continent: league.continent,
+      leagueId: league.id,
+    });
     trophiesWonEn.push(`${league.nameEn} Champion`);
     trophiesWonTh.push(enforceThaiBilateralSpacing(`แชมป์ ${league.nameTh}`));
     nextTrophies.push({
@@ -1412,6 +1435,7 @@ function processEndOfSeason(
       nameEn: `${league.nameEn} Champion`,
       nameTh: enforceThaiBilateralSpacing(`แชมป์ ${league.nameTh}`),
       type: league.tier === 0 ? 'grassroots' : 'league',
+      trophyId: leagueTrophyId,
     });
   }
 
@@ -1431,6 +1455,7 @@ function processEndOfSeason(
         nameEn: 'World Football Championship',
         nameTh: enforceThaiBilateralSpacing('แชมป์ฟุตบอลโลกชิงแชมป์โลก'),
         type: 'world_cup',
+        trophyId: 'tr_world_nations_cup',
       });
     }
   }
@@ -1838,7 +1863,7 @@ export function createManagerModeFromCareer(
   world: WorldState,
 ): ManagerModeState {
   const club = world.clubs[player.contract.clubId] ?? resolveFixtureClub(player.contract.clubId, world);
-  return {
+  const base: ManagerModeState = {
     active: true,
     clubId: club.id,
     tacticalStyle: club.tacticalStyle,
@@ -1849,56 +1874,69 @@ export function createManagerModeFromCareer(
     trophiesWon: 0,
     boardConfidence: 72,
   };
+  return enrichManagerModeState(base, player, world);
 }
 
 export function simulateManagerMatchWeek(
   manager: ManagerModeState,
   world: WorldState,
+  player?: PlayerState,
 ): { manager: ManagerModeState; world: WorldState; summaryEn: string; summaryTh: string } {
   const rng = createRng(`MGR::${world.seed}::${world.season}::${world.week}`);
-  const club = world.clubs[manager.clubId] ?? resolveFixtureClub(manager.clubId, world);
-  const league = world.leagues.find((l) => l.id === club.leagueId) ?? world.leagues[0];
-  const leagueOpponents = (league?.clubIds ?? []).filter((id) => id !== club.id && Boolean(world.clubs[id]));
-  const globalOpponents = Object.keys(world.clubs).filter((id) => id !== club.id);
-  const oppPool = leagueOpponents.length > 0 ? leagueOpponents : globalOpponents;
-  const oppId = oppPool.length > 0 ? rng.pick(oppPool) : club.id;
-  const opp = world.clubs[oppId] ?? resolveFixtureClub(oppId, world);
+  const fixture = getNextManagerFixture(manager, world);
+  const club = resolveFixtureClub(manager.clubId, world);
+  const isHome = fixture.homeClubId === club.id;
+  const opp = resolveFixtureClub(isHome ? fixture.awayClubId : fixture.homeClubId, world);
 
-  const bonus = manager.tacticalStyle === 'gegenpress' ? 3 : manager.tacticalStyle === 'tiki_taka' ? 2 : 1;
-  const ourGoals = Math.max(0, Math.min(5, Math.round(rng.float(0.4, 2.4) + (club.attackRating + bonus - opp.defenseRating) * 0.05)));
-  const oppGoals = Math.max(0, Math.min(4, Math.round(rng.float(0.3, 2.1) + (opp.attackRating - club.defenseRating) * 0.04)));
+  const tacBonus = manager.tacticalStyle === 'gegenpress' ? 3 : manager.tacticalStyle === 'tiki_taka' ? 2 : 1;
+  const statEdge = ((manager.managerStats?.tacticalKnowledge ?? 60) - 55) * 0.08;
+  const talkEdge = manager.lastTeamTalk ? 1.2 : 0;
+  const ourGoals = Math.max(
+    0,
+    Math.min(
+      5,
+      Math.round(rng.float(0.4, 2.4) + (club.attackRating + tacBonus + statEdge + talkEdge - opp.defenseRating) * 0.05),
+    ),
+  );
+  const oppGoals = Math.max(
+    0,
+    Math.min(4, Math.round(rng.float(0.3, 2.1) + (opp.attackRating - club.defenseRating - statEdge * 0.6) * 0.04)),
+  );
 
-  const won = ourGoals > oppGoals;
-  const drew = ourGoals === oppGoals;
+  const fallbackPlayer =
+    player ??
+    ({
+      name: club.managerName || 'Coach',
+      fame: 55,
+      discipline: 75,
+      morale: 75,
+      familyBond: 75,
+      integrity: 80,
+      attributes: {
+        vision: 65,
+        positioning: 65,
+        composure: 65,
+        finishing: 62,
+        shortPassing: 65,
+        tackling: 60,
+        marking: 60,
+      },
+    } as unknown as PlayerState);
 
-  const nextManager: ManagerModeState = {
-    ...manager,
-    wins: manager.wins + (won ? 1 : 0),
-    draws: manager.draws + (drew ? 1 : 0),
-    losses: manager.losses + (!won && !drew ? 1 : 0),
-    boardConfidence: Math.min(100, Math.max(15, manager.boardConfidence + (won ? 5 : drew ? 1 : -5))),
-  };
-
-  const nextWorld: WorldState = {
-    ...world,
-    week: world.week + 1 > 40 ? 1 : world.week + 1,
-    season: world.week + 1 > 40 ? world.season + 1 : world.season,
-  };
-
-  const tacLabel = TACTICAL_STYLE_LABELS[manager.tacticalStyle] ?? {
-    en: manager.tacticalStyle,
-    th: manager.tacticalStyle,
-  };
-  const clubTh = getClubDisplayName(club, 'th');
-  const oppTh = getClubDisplayName(opp, 'th');
+  const res = finalizeManagerMatch({
+    manager,
+    player: fallbackPlayer,
+    world,
+    fixture,
+    homeGoals: isHome ? ourGoals : oppGoals,
+    awayGoals: isHome ? oppGoals : ourGoals,
+  });
 
   return {
-    manager: nextManager,
-    world: nextWorld,
-    summaryEn: `Managed ${club.name} ${ourGoals} - ${oppGoals} ${opp.name} (${tacLabel.en}).`,
-    summaryTh: enforceThaiBilateralSpacing(
-      `คุมทีม ${clubTh} ${ourGoals} - ${oppGoals} ${oppTh} ด้วยแท็กติก ${tacLabel.th}`,
-    ),
+    manager: res.manager,
+    world: res.world,
+    summaryEn: res.summaryEn,
+    summaryTh: res.summaryTh,
   };
 }
 
@@ -2139,22 +2177,26 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
 
   const validStyles = new Set(['gegenpress', 'counter', 'tiki_taka', 'low_block', 'wing_play']);
   const normalizedManager: ManagerModeState | null = slot.managerMode
-    ? {
-        ...slot.managerMode,
-        clubId:
-          slot.managerMode.clubId && normalizedClubs[slot.managerMode.clubId]
-            ? slot.managerMode.clubId
-            : resolvedClubId,
-        tacticalStyle: validStyles.has(slot.managerMode.tacticalStyle)
-          ? slot.managerMode.tacticalStyle
-          : 'gegenpress',
-        seasonsManaged: Math.max(1, Math.round(clampFinite(slot.managerMode.seasonsManaged, 1, 1, 99))),
-        wins: Math.max(0, Math.round(clampFinite(slot.managerMode.wins, 0, 0, 5000))),
-        draws: Math.max(0, Math.round(clampFinite(slot.managerMode.draws, 0, 0, 5000))),
-        losses: Math.max(0, Math.round(clampFinite(slot.managerMode.losses, 0, 0, 5000))),
-        trophiesWon: Math.max(0, Math.round(clampFinite(slot.managerMode.trophiesWon, 0, 0, 500))),
-        boardConfidence: clampFinite(slot.managerMode.boardConfidence, 70, 0, 100),
-      }
+    ? enrichManagerModeState(
+        {
+          ...slot.managerMode,
+          clubId:
+            slot.managerMode.clubId && (normalizedClubs[slot.managerMode.clubId] || slot.managerMode.clubId.startsWith('nat_'))
+              ? slot.managerMode.clubId
+              : resolvedClubId,
+          tacticalStyle: validStyles.has(slot.managerMode.tacticalStyle)
+            ? slot.managerMode.tacticalStyle
+            : 'gegenpress',
+          seasonsManaged: Math.max(1, Math.round(clampFinite(slot.managerMode.seasonsManaged, 1, 1, 99))),
+          wins: Math.max(0, Math.round(clampFinite(slot.managerMode.wins, 0, 0, 5000))),
+          draws: Math.max(0, Math.round(clampFinite(slot.managerMode.draws, 0, 0, 5000))),
+          losses: Math.max(0, Math.round(clampFinite(slot.managerMode.losses, 0, 0, 5000))),
+          trophiesWon: Math.max(0, Math.round(clampFinite(slot.managerMode.trophiesWon, 0, 0, 500))),
+          boardConfidence: clampFinite(slot.managerMode.boardConfidence, 70, 0, 100),
+        },
+        normalizedPlayer,
+        normalizedWorld,
+      )
     : null;
 
   return {
@@ -2230,6 +2272,44 @@ export function addHallOfFameEntry(entry: HallOfFameEntry): HallOfFameEntry[] {
     .sort((a, b) => b.legacyScore - a.legacyScore)
     .slice(0, 20);
   if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(HOF_STORAGE_KEY, JSON.stringify(updated));
+    } catch {
+      /* ignore storage failure */
+    }
+  }
+  return updated;
+}
+
+export function updateHallOfFameManagerRecord(
+  player: PlayerState,
+  manager: ManagerModeState,
+  world: WorldState,
+): HallOfFameEntry[] {
+  const existing = loadHallOfFame();
+  if (existing.length === 0) return existing;
+  const club = resolveFixtureClub(manager.clubId, world);
+  let matched = false;
+  const updated = existing.map((e) => {
+    if (!matched && e.name === player.name && e.nationId === player.birth.nationId) {
+      matched = true;
+      return {
+        ...e,
+        managerRecord: {
+          seasonsManaged: manager.seasonsManaged,
+          wins: manager.wins,
+          draws: manager.draws,
+          losses: manager.losses,
+          managerTrophiesCount: manager.managedTrophies?.length ?? manager.trophiesWon,
+          licenseTier: manager.licenseTier ?? 'continental_c',
+          reputation: manager.reputation ?? 48,
+          managedClubName: club.name,
+        },
+      };
+    }
+    return e;
+  });
+  if (matched && typeof window !== 'undefined') {
     try {
       window.localStorage.setItem(HOF_STORAGE_KEY, JSON.stringify(updated));
     } catch {

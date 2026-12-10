@@ -14,20 +14,33 @@ import {
   getStadiumDisplayName,
 } from '../../engine/careerEngine';
 import {
+  applyManagerTouchlineShout,
+  deliverManagerMatchTeamTalk,
   getMatchHalfBadge,
+  makeManagerSubstitution,
   resolveHighlightChoice,
   stepMatchMinute,
+  switchManagerFormationInMatch,
 } from '../../engine/matchEngine';
+import {
+  MANAGER_FORMATIONS,
+  MANAGER_FORMATION_LABELS,
+  TEAM_TALK_LABELS,
+  TOUCHLINE_SHOUT_LABELS,
+} from '../../engine/managerCareerEngine';
 import type {
   HalftimeAdjustment,
   HeroicCutInEvent,
   HighlightActionType,
   Language,
+  ManagerFormation,
   MatchMentality,
   MatchSession,
   OffBallCommand,
   PlayerState,
   PreMatchInstruction,
+  TeamTalkType,
+  TouchlineShout,
 } from '../../engine/types';
 import { HeroicCutInOverlay } from '../HeroicCutInOverlay';
 import { AnimatedNumber, PixelStatBar, usePixelFx } from '../PixelFx';
@@ -66,6 +79,7 @@ export function MatchPage({
   const [activeCutIn, setActiveCutIn] = useState<HeroicCutInEvent | null>(null);
   const [timingCursor, setTimingCursor] = useState(0.5);
   const [lockedCursor, setLockedCursor] = useState<number | null>(null);
+  const [subOutEntityId, setSubOutEntityId] = useState<string>('');
 
   const execTimerRef = useRef<number | null>(null);
   const impactTimerRef = useRef<number | null>(null);
@@ -654,8 +668,8 @@ export function MatchPage({
             </div>
           </div>
 
-          {/* Live Off-Ball Positioning & Pressing Command Bar */}
-          {session.phase !== 'fulltime' && (
+          {/* Live Off-Ball Positioning & Pressing Command Bar (Solo Player Mode) */}
+          {!session.isManagerMatch && session.phase !== 'fulltime' && (
             <div className="pixel-panel p-3 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-xs font-bold text-cyan-300 flex items-center gap-1.5">
@@ -698,8 +712,210 @@ export function MatchPage({
             </div>
           )}
 
-          {/* Pre-Match Opposition Scouting Report & Gameplan */}
-          {session.phase === 'pre_match' && session.scoutingReport && (
+          {/* Live Touchline Coaching Console (Head Coach Manager Mode) */}
+          {session.isManagerMatch && session.phase !== 'fulltime' && (
+            <div className="pixel-panel-emerald p-3 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-400/35 pb-2">
+                <h3 className="text-xs sm:text-sm font-bold text-emerald-200 flex items-center gap-1.5">
+                  <PixelIcon id="tactics" size={15} />
+                  <span>
+                    {tr(language, 'Touchline Coaching Console', 'แผงสั่งการผู้จัดการทีมข้างสนาม')}
+                  </span>
+                </h3>
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                  <span className="bg-slate-950/85 border border-sky-400/50 text-sky-200 px-2 py-0.5">
+                    {tr(language, 'Formation', 'ระบบ')}: {session.managerFormation ?? '4-3-3'}
+                  </span>
+                  <span className="bg-slate-950/85 border border-amber-400/50 text-amber-200 px-2 py-0.5 tabular-nums">
+                    {tr(language, 'Subs Left', 'เปลี่ยนตัวเหลือ')}:{' '}
+                    {(session.managerMaxSubs ?? 5) - (session.managerSubsUsed ?? 0)}/
+                    {session.managerMaxSubs ?? 5}
+                  </span>
+                </div>
+              </div>
+
+              {/* Formation Switcher */}
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold text-sky-200">
+                  {tr(language, 'Live Formation Switch', 'ปรับระบบการเล่นสด')}
+                </p>
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                  {MANAGER_FORMATIONS.map((fmt: ManagerFormation) => {
+                    const active = (session.managerFormation ?? '4-3-3') === fmt;
+                    return (
+                      <button
+                        key={fmt}
+                        type="button"
+                        onClick={() => {
+                          pixelAudio.playSfx('click');
+                          onUpdateSession(switchManagerFormationInMatch(session, fmt));
+                        }}
+                        className={`pixel-btn px-2 py-1.5 text-[11px] font-bold ${
+                          active ? 'pixel-btn-gold text-slate-950' : 'pixel-btn-slate'
+                        }`}
+                        title={tr(language, MANAGER_FORMATION_LABELS[fmt].en, MANAGER_FORMATION_LABELS[fmt].th)}
+                      >
+                        {fmt === '4-4-2_diamond' ? '4-4-2 D' : fmt}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Touchline Shouts */}
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-bold text-amber-200">
+                  {tr(language, 'Touchline Shouts', 'คำสั่งตะโกนข้างสนาม')}
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {(Object.keys(TOUCHLINE_SHOUT_LABELS) as TouchlineShout[]).map((shout) => {
+                    const active = session.activeTouchlineShout === shout;
+                    const pair = TOUCHLINE_SHOUT_LABELS[shout];
+                    return (
+                      <button
+                        key={shout}
+                        type="button"
+                        onClick={() => {
+                          pixelAudio.playSfx('stamp');
+                          onUpdateSession(applyManagerTouchlineShout(session, shout));
+                        }}
+                        className={`pixel-btn px-2 py-1.5 text-xs font-bold ${
+                          active ? 'pixel-btn-teal' : 'pixel-btn-slate'
+                        }`}
+                      >
+                        {tr(language, pair.en, pair.th)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Live Substitutions */}
+              {(session.managerBench?.length ?? 0) > 0 &&
+                (session.managerSubsUsed ?? 0) < (session.managerMaxSubs ?? 5) && (
+                  <div className="pixel-panel-dark p-2.5 space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-emerald-300">
+                        {tr(language, 'Live Substitutions Bench', 'ม้านั่งสำรองเปลี่ยนตัวสด')}
+                      </span>
+                      <select
+                        value={
+                          subOutEntityId ||
+                          session.entities.find(
+                            (e) =>
+                              e.team === (session.isHomeUser ? 'home' : 'away') &&
+                              e.role !== 'GK',
+                          )?.id ||
+                          ''
+                        }
+                        onChange={(e) => setSubOutEntityId(e.target.value)}
+                        className="bg-slate-900 border border-slate-600 text-xs text-slate-100 px-2 py-1"
+                      >
+                        {session.entities
+                          .filter(
+                            (e) =>
+                              e.team === (session.isHomeUser ? 'home' : 'away') &&
+                              e.role !== 'GK',
+                          )
+                          .map((ent) => (
+                            <option key={ent.id} value={ent.id}>
+                              #{ent.shirtNumber} {ent.role}
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(session.managerBench ?? []).map((cand) => {
+                        const targetOut =
+                          subOutEntityId ||
+                          session.entities.find(
+                            (e) =>
+                              e.team === (session.isHomeUser ? 'home' : 'away') &&
+                              e.role === cand.role,
+                          )?.id ||
+                          session.entities.find(
+                            (e) =>
+                              e.team === (session.isHomeUser ? 'home' : 'away') &&
+                              e.role !== 'GK',
+                          )?.id ||
+                          '';
+                        return (
+                          <button
+                            key={cand.id}
+                            type="button"
+                            disabled={!targetOut}
+                            onClick={() => {
+                              pixelAudio.playSfx('click');
+                              onUpdateSession(
+                                makeManagerSubstitution(session, targetOut, cand.id),
+                              );
+                            }}
+                            className="pixel-btn pixel-btn-slate px-2 py-1 text-[11px] font-bold"
+                          >
+                            + {cand.name} ({cand.role} · {cand.ovr})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+            </div>
+          )}
+
+          {/* Manager Pre-Match & Halftime Dressing Room Team Talk */}
+          {session.isManagerMatch &&
+            (session.phase === 'pre_match' || session.phase === 'halftime') && (
+              <div className="pixel-panel-gold p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-400/35 pb-2">
+                  <h3 className="text-xs sm:text-sm font-bold text-amber-200 flex items-center gap-1.5">
+                    <PixelIcon id="mic" size={16} />
+                    <span>
+                      {session.phase === 'pre_match'
+                        ? tr(language, 'Pre-Match Dressing Room Team Talk', 'ปลุกใจลูกทีมก่อนคิกออฟ')
+                        : tr(language, 'Halftime Dressing Room Team Talk', 'แก้เกมและปลุกใจช่วงพักครึ่ง')}
+                    </span>
+                  </h3>
+                  {session.teamTalkType && (
+                    <span className="text-[11px] font-bold text-emerald-300">
+                      {tr(
+                        language,
+                        TEAM_TALK_LABELS[session.teamTalkType].en,
+                        TEAM_TALK_LABELS[session.teamTalkType].th,
+                      )}
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {(Object.keys(TEAM_TALK_LABELS) as TeamTalkType[]).map((talk) => {
+                    const active = session.teamTalkType === talk;
+                    const pair = TEAM_TALK_LABELS[talk];
+                    return (
+                      <button
+                        key={talk}
+                        type="button"
+                        onClick={() => {
+                          pixelAudio.playSfx('stamp');
+                          onUpdateSession(deliverManagerMatchTeamTalk(session, talk));
+                        }}
+                        className={`pixel-btn text-left p-2.5 space-y-1 ${
+                          active ? 'pixel-btn-emerald' : 'pixel-btn-slate'
+                        }`}
+                      >
+                        <p className="text-xs font-bold text-white">
+                          {tr(language, pair.en, pair.th)}
+                        </p>
+                        <p className="text-[11px] text-slate-200/90 leading-snug">
+                          {tr(language, pair.descEn, pair.descTh)}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+          {/* Pre-Match Opposition Scouting Report & Gameplan (Solo Player Mode) */}
+          {!session.isManagerMatch && session.phase === 'pre_match' && session.scoutingReport && (
             <div className="pixel-panel-gold p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-400/35 pb-2">
                 <h3 className="text-xs sm:text-sm font-bold text-amber-200 flex items-center gap-1.5">
@@ -787,8 +1003,8 @@ export function MatchPage({
             </div>
           )}
 
-          {/* Halftime Dressing Room Tactical Adjustments */}
-          {session.phase === 'halftime' && (
+          {/* Halftime Dressing Room Tactical Adjustments (Solo Player Mode) */}
+          {!session.isManagerMatch && session.phase === 'halftime' && (
             <div className="pixel-panel-emerald p-3.5 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-400/35 pb-2">
                 <h3 className="text-xs sm:text-sm font-bold text-emerald-200 flex items-center gap-1.5">
@@ -1211,50 +1427,86 @@ export function MatchPage({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-              <div className="pixel-panel-dark p-2.5">
-                <p className="text-[11px] text-slate-300">{tr(language, 'Rating', 'เรตติ้ง')}</p>
-                <p className="font-pixel text-sm text-amber-300">
-                  <AnimatedNumber
-                    value={session.playerRating}
-                    decimals={1}
-                    formatter={(n) => n.toFixed(1)}
-                  />
-                </p>
+            {session.isManagerMatch ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                <div className="pixel-panel-dark p-2.5">
+                  <p className="text-[11px] text-slate-300">{tr(language, 'Mgr Rating', 'คะแนนกุนซือ')}</p>
+                  <p className="font-pixel text-sm text-amber-300">
+                    <AnimatedNumber
+                      value={session.playerRating}
+                      decimals={1}
+                      formatter={(n) => n.toFixed(1)}
+                    />
+                  </p>
+                </div>
+                <div className="pixel-panel-dark p-2.5">
+                  <p className="text-[11px] text-slate-300">{tr(language, 'Formation', 'ระบบแผน')}</p>
+                  <p className="font-bold text-emerald-300">{session.managerFormation ?? '4-3-3'}</p>
+                </div>
+                <div className="pixel-panel-dark p-2.5">
+                  <p className="text-[11px] text-slate-300">{tr(language, 'Possession', 'ครองบอล')}</p>
+                  <p className="font-bold text-sky-300 tabular-nums">
+                    {session.isHomeUser ? session.possessionHome : 100 - session.possessionHome}%
+                  </p>
+                </div>
+                <div className="pixel-panel-dark p-2.5">
+                  <p className="text-[11px] text-slate-300">{tr(language, 'Subs Used', 'เปลี่ยนตัว')}</p>
+                  <p className="font-bold text-amber-300 tabular-nums">
+                    {session.managerSubsUsed ?? 0}/{session.managerMaxSubs ?? 5}
+                  </p>
+                </div>
               </div>
-              <div className="pixel-panel-dark p-2.5">
-                <p className="text-[11px] text-slate-300">{tr(language, 'Goals / Ast', 'ยิง / จ่าย')}</p>
-                <p className="font-bold text-emerald-300">
-                  <AnimatedNumber value={session.playerGoals} /> /{' '}
-                  <AnimatedNumber value={session.playerAssists} />
-                </p>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
+                <div className="pixel-panel-dark p-2.5">
+                  <p className="text-[11px] text-slate-300">{tr(language, 'Rating', 'เรตติ้ง')}</p>
+                  <p className="font-pixel text-sm text-amber-300">
+                    <AnimatedNumber
+                      value={session.playerRating}
+                      decimals={1}
+                      formatter={(n) => n.toFixed(1)}
+                    />
+                  </p>
+                </div>
+                <div className="pixel-panel-dark p-2.5">
+                  <p className="text-[11px] text-slate-300">{tr(language, 'Goals / Ast', 'ยิง / จ่าย')}</p>
+                  <p className="font-bold text-emerald-300">
+                    <AnimatedNumber value={session.playerGoals} /> /{' '}
+                    <AnimatedNumber value={session.playerAssists} />
+                  </p>
+                </div>
+                <div className="pixel-panel-dark p-2.5">
+                  <p className="text-[11px] text-slate-300">{tr(language, 'Key Passes', 'จ่ายสำคัญ')}</p>
+                  <p className="font-bold text-sky-300">
+                    <AnimatedNumber value={session.playerKeyPasses} />
+                  </p>
+                </div>
+                <div className="pixel-panel-dark p-2.5">
+                  <p className="text-[11px] text-slate-300">{tr(language, 'Tackles / Saves', 'สกัด / เซฟ')}</p>
+                  <p className="font-bold text-emerald-300">
+                    <AnimatedNumber value={session.playerTacklesWon} /> /{' '}
+                    <AnimatedNumber value={session.playerSaves} />
+                  </p>
+                </div>
               </div>
-              <div className="pixel-panel-dark p-2.5">
-                <p className="text-[11px] text-slate-300">{tr(language, 'Key Passes', 'จ่ายสำคัญ')}</p>
-                <p className="font-bold text-sky-300">
-                  <AnimatedNumber value={session.playerKeyPasses} />
-                </p>
-              </div>
-              <div className="pixel-panel-dark p-2.5">
-                <p className="text-[11px] text-slate-300">{tr(language, 'Tackles / Saves', 'สกัด / เซฟ')}</p>
-                <p className="font-bold text-emerald-300">
-                  <AnimatedNumber value={session.playerTacklesWon} /> /{' '}
-                  <AnimatedNumber value={session.playerSaves} />
-                </p>
-              </div>
-            </div>
+            )}
 
             <div className="pixel-panel-dark p-3.5 space-y-1.5 text-xs sm:text-sm">
               <p className="text-amber-300 font-bold">
                 {tr(language, 'Man of the Match', 'นักเตะยอดเยี่ยมประจำนัด')}: {session.motmName}
               </p>
-              <p className="text-slate-200 tabular-nums">
-                {tr(language, 'Distance Covered', 'ระยะทางวิ่งรวม')}:{' '}
-                {(Number.isFinite(session.distanceKm) ? session.distanceKm : 0).toFixed(2)}{' '}
-                {tr(language, 'km', 'กม.')}
-              </p>
+              {!session.isManagerMatch && (
+                <p className="text-slate-200 tabular-nums">
+                  {tr(language, 'Distance Covered', 'ระยะทางวิ่งรวม')}:{' '}
+                  {(Number.isFinite(session.distanceKm) ? session.distanceKm : 0).toFixed(2)}{' '}
+                  {tr(language, 'km', 'กม.')}
+                </p>
+              )}
               <p className="text-emerald-300 pt-1">
-                {tr(language, 'Manager Feedback', 'ความเห็นผู้จัดการทีม')}:{' '}
+                {session.isManagerMatch
+                  ? tr(language, 'Touchline Verdict', 'สรุปผลงานข้างสนาม')
+                  : tr(language, 'Manager Feedback', 'ความเห็นผู้จัดการทีม')}
+                :{' '}
                 {tr(language, session.managerFeedbackEn, session.managerFeedbackTh)}
               </p>
             </div>
