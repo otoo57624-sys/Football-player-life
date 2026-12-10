@@ -1,4 +1,16 @@
-import type { Attributes, Language, SquadRole, TacticalStyle } from '../engine/types';
+import type {
+  Attributes,
+  HalftimeAdjustment,
+  Language,
+  LifeEvent,
+  LifeEventCheckStat,
+  OffBallCommand,
+  PreMatchInstruction,
+  ScoutInterestEntry,
+  SquadRivalryState,
+  SquadRole,
+  TacticalStyle,
+} from '../engine/types';
 
 /**
  * Enforces mandatory bilateral spacing in Thai strings wherever Thai characters
@@ -64,6 +76,138 @@ export function getAttributeLabel(key: string, lang: Language): string {
   if (!entry) return key;
   return tr(lang, entry.en, entry.th);
 }
+
+export const CHECK_STAT_LABELS: Record<LifeEventCheckStat, TranslationPair> = {
+  ...ATTRIBUTE_LABELS,
+  discipline: { en: 'Discipline', th: 'วินัยนักกีฬา' },
+  integrity: { en: 'Integrity', th: 'ความซื่อสัตย์' },
+  morale: { en: 'Morale', th: 'ขวัญกำลังใจ' },
+  fame: { en: 'Fame', th: 'ชื่อเสียง' },
+  familyBond: { en: 'Family Bond', th: 'ความรักครอบครัว' },
+  managerTrust: { en: 'Manager Trust', th: 'ความไว้ใจโค้ช' },
+};
+
+export function getCheckStatLabel(stat: LifeEventCheckStat | undefined, lang: Language): string {
+  if (!stat) return tr(lang, 'Composure', 'ความนิ่ง');
+  const entry = CHECK_STAT_LABELS[stat];
+  if (!entry) return getAttributeLabel(stat, lang);
+  return tr(lang, entry.en, entry.th);
+}
+
+export const EVENT_CATEGORY_LABELS: Record<LifeEvent['category'], TranslationPair> = {
+  media: { en: 'Media', th: 'สื่อมวลชน' },
+  locker_room: { en: 'Locker Room', th: 'ห้องแต่งตัว' },
+  family: { en: 'Family', th: 'ครอบครัว' },
+  temptation: { en: 'Temptation', th: 'บททดสอบใจ' },
+  sponsorship: { en: 'Sponsorship', th: 'สปอนเซอร์' },
+  tactics: { en: 'Tactics', th: 'แท็กติก' },
+  form: { en: 'Match Form', th: 'ฟอร์มการเล่น' },
+  romance: { en: 'Personal Life', th: 'ชีวิตส่วนตัว' },
+  charity: { en: 'Community', th: 'เพื่อสังคม' },
+};
+
+export const PRE_MATCH_INSTRUCTION_LABELS: Record<
+  PreMatchInstruction,
+  TranslationPair & { descEn: string; descTh: string }
+> = {
+  attack_channels: {
+    en: 'Attack Half-Space Channels',
+    th: 'เจาะช่องว่างริมไลน์',
+    descEn: 'Exploit gaps behind aggressive pressing fullbacks.',
+    descTh: 'เจาะพื้นที่ว่างหลังแนวรับที่ดันสูง',
+  },
+  control_midfield: {
+    en: 'Control Midfield Tempo',
+    th: 'คุมจังหวะแดนกลาง',
+    descEn: 'Dominate central triangles to starve flank & counter service.',
+    descTh: 'ครองบอลแดนกลางตัดเกมรุกและการสวนกลับคู่แข่ง',
+  },
+  compact_block: {
+    en: 'Compact Central Block',
+    th: 'แพ็กโซนกลางรัดกุม',
+    descEn: 'Squeeze passing lanes against short-passing teams and spring counters.',
+    descTh: 'บีบพื้นที่แดนกลางรับมือทีมต่อบอลแล้วโต้กลับไว',
+  },
+  target_man_link: {
+    en: 'Direct Link-Up & Box Runs',
+    th: 'เชื่อมเกมเจาะกรอบเขตโทษ',
+    descEn: 'Pull deep defenders out of shape with wall-passes and runs.',
+    descTh: 'ดึงเซ็นเตอร์คู่แข่งออกจากตำแหน่งด้วยการชิ่งบอลหน้ากรอบ',
+  },
+};
+
+export const HALFTIME_ADJUSTMENT_LABELS: Record<
+  HalftimeAdjustment,
+  TranslationPair & { descEn: string; descTh: string }
+> = {
+  exploit_flanks: {
+    en: 'Exploit Wide Flanks',
+    th: 'เร่งเจาะทางริมเส้น',
+    descEn: '+5% odds on wing breaks & 1v1 duels in 2nd half.',
+    descTh: 'เพิ่มโอกาสสำเร็จ +5% ในจังหวะริมเส้นและดวลเดี่ยวครึ่งหลัง',
+  },
+  high_tempo_press: {
+    en: 'High-Tempo Press',
+    th: 'เพรสซิ่งความเร็วสูง',
+    descEn: '+5% odds on midfield turnovers & high pressing plays.',
+    descTh: 'เพิ่มโอกาสสำเร็จ +5% เมื่อแย่งบอลแดนกลางและเกมรับฉุกเฉิน',
+  },
+  counter_compact: {
+    en: 'Counter & Compact Shield',
+    th: 'รับแน่นแล้วรอโต้กลับ',
+    descEn: '+4% odds on clearances, last-man tackles & 1v1 counters.',
+    descTh: 'เพิ่มโอกาสสำเร็จ +4% ในการสกัดกั้นและการโต้กลับเร็ว',
+  },
+  roam_free: {
+    en: 'Roam Free Between Lines',
+    th: 'ขยับอิสระเชื่อมเกมรุก',
+    descEn: '+5% odds on edge-of-box shots, free kicks & transitions.',
+    descTh: 'เพิ่มโอกาสสำเร็จ +5% จังหวะหน้ากรอบ ฟรีคิก และเปลี่ยนรับเป็นรุก',
+  },
+};
+
+export const OFF_BALL_COMMAND_LABELS: Record<
+  OffBallCommand,
+  TranslationPair & { descEn: string; descTh: string }
+> = {
+  make_run: {
+    en: 'Make Run',
+    th: 'วิ่งทำทาง',
+    descEn: 'Push behind defense (+Attack, Higher Stamina)',
+    descTh: 'สอดทะลุแนวรับ (+เกมรุก ใช้ความฟิตมากขึ้น)',
+  },
+  drop_deep: {
+    en: 'Drop Deep',
+    th: 'ถอยเชื่อมบอล',
+    descEn: 'Link midfield build-up (+Control, Balanced Stamina)',
+    descTh: 'ถอยมารับบอลเชื่อมเกม (+คุมเกม ใช้ความฟิตปานกลาง)',
+  },
+  high_press: {
+    en: 'High Press',
+    th: 'ไล่เพรสซิ่ง',
+    descEn: 'Hound ball carriers (+Pressing, Peak Stamina Cost)',
+    descTh: 'ไล่บีบตัวครองบอล (+กดดันคู่แข่ง กินแรงสูงสุด)',
+  },
+  hold_conserve: {
+    en: 'Conserve',
+    th: 'คุมโซนประหยัดแรง',
+    descEn: 'Hold shape & recover legs (-28% Stamina Drain)',
+    descTh: 'รักษาโซนประหยัดพลัง (- 28% อัตราเสียความฟิต)',
+  },
+};
+
+export const SCOUT_STATUS_LABELS: Record<ScoutInterestEntry['scoutStatus'], TranslationPair> = {
+  monitoring: { en: 'Monitoring', th: 'กำลังจับตาดูฟอร์ม' },
+  shortlisted: { en: 'Shortlisted', th: 'อยู่ในรายชื่อเป้าหมาย' },
+  preparing_bid: { en: 'Preparing Bid', th: 'เตรียมยื่นข้อเสนอ' },
+};
+
+export const RIVALRY_STATUS_LABELS: Record<SquadRivalryState['playerStartingStatus'], TranslationPair> = {
+  captain: { en: 'Club Captain', th: 'กัปตันตัวจริง' },
+  starting_xi: { en: 'Starting XI', th: 'ตัวจริงอันดับ 1' },
+  impact_sub: { en: 'Impact Sub', th: 'ตัวสำรองทีเด็ด' },
+  reserves: { en: 'Reserves / Rehab', th: 'ชุดสำรอง / ฟื้นฟู' },
+};
 
 export const TACTICAL_STYLE_LABELS: Record<TacticalStyle, TranslationPair> = {
   gegenpress: { en: 'Gegenpress', th: 'เพรสซิ่งหนักแดนบน' },
@@ -605,5 +749,61 @@ export const I18N = {
   squadHierarchyLabel: {
     en: 'Squad Role',
     th: 'สถานะในทีม',
+  },
+  squadRivalryTitle: {
+    en: 'Position Rivalry & Starting XI Battle',
+    th: 'ศึกชิงตำแหน่งตัวจริงภายในทีม',
+  },
+  scoutWatchlistTitle: {
+    en: 'Live Club Scout Radar',
+    th: 'เรดาร์แมวมองสโมสรที่กำลังจับตาดู',
+  },
+  loyaltyOfferTitle: {
+    en: 'Club Loyalty Counter-Offer',
+    th: 'ข้อเสนอต่อสัญญารั้งตัวจากสโมสรปัจจุบัน',
+  },
+  signLoyaltyDeal: {
+    en: 'Sign Loyalty Extension',
+    th: 'เซ็นต่อสัญญาภักดี',
+  },
+  negotiateOfferBtn: {
+    en: 'Counter-Negotiate',
+    th: 'เจรจาต่อรองเงื่อนไข',
+  },
+  declineOfferBtn: {
+    en: 'Decline',
+    th: 'ปฏิเสธ',
+  },
+  scoutingReportTitle: {
+    en: 'Pre-Match Opposition Scouting Report',
+    th: 'รายงานสเกาท์คู่แข่งก่อนลงสนาม',
+  },
+  halftimeBriefingTitle: {
+    en: 'Halftime Dressing Room Tactical Adjustment',
+    th: 'ปรับแผนแท็กติกช่วงพักครึ่ง 45 นาที',
+  },
+  offBallControlTitle: {
+    en: 'Off-Ball Live Command',
+    th: 'คำสั่งเคลื่อนที่ขณะไม่มีบอล',
+  },
+  precisionTimingLabel: {
+    en: 'Precision Execution Gauge',
+    th: 'เกจจังหวะความแม่นยำ',
+  },
+  tacticalEdgeBadge: {
+    en: '+12% Tactical Edge',
+    th: '+12% ได้เปรียบแท็กติก',
+  },
+  outcomeCritical: {
+    en: 'CRITICAL SUCCESS',
+    th: 'สำเร็จระดับมาสเตอร์คลาส',
+  },
+  outcomeSuccess: {
+    en: 'OUTCOME RESOLVED',
+    th: 'ผลลัพธ์สำเร็จลุล่วง',
+  },
+  outcomeBackfire: {
+    en: 'BACKFIRED',
+    th: 'เกิดผลกระทบพลิกผัน',
   },
 } as const;

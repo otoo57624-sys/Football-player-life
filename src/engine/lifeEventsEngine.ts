@@ -11,6 +11,7 @@ import type {
   ResolvedLifeEventResult,
   WorldState,
 } from './types';
+import { calculateOvr } from './worldGen';
 
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
@@ -588,7 +589,7 @@ export const CURATED_LIFE_EVENTS: LifeEvent[] = [
         riskLevel: 'medium',
         resultEn: 'The taped boot holds together! Your adaptability wins applause from the touchline.',
         resultTh: 'เทปพันเอาอยู่ตลอดเกม ความไม่ย่อท้อของคุณได้ใจผู้ชมริมสนามเต็ม ๆ',
-        effects: { fame: 5, fanApproval: 6, attributeBoost: { balance: 0, agility: 1, composure: 1 } as never },
+        effects: { fame: 5, fanApproval: 6, attributeBoost: { agility: 1, composure: 1 } },
       },
       {
         id: 'borrow_teammate_pair',
@@ -4334,7 +4335,7 @@ export function resolveInteractiveLifeEvent(
   if (e.money) {
     const scaledMoney =
       e.money > 0 ? Math.round(e.money * mult) : e.money;
-    next.money += scaledMoney;
+    next.money = Math.max(0, next.money + scaledMoney);
   }
   if (e.morale) {
     const delta = tier === 'backfire' && e.morale > 0 ? -Math.max(3, Math.round(e.morale * 0.5)) : Math.round(e.morale * mult);
@@ -4378,6 +4379,7 @@ export function resolveInteractiveLifeEvent(
         next.attributes[key] = clamp((next.attributes[key] ?? 50) + boost, 10, 99);
       }
     }
+    next.ovr = calculateOvr(next.attributes, next.primaryRole);
   }
 
   if (choice.setsFlag) {
@@ -4413,11 +4415,20 @@ export function resolveInteractiveLifeEvent(
   }
 
   const club = world.clubs[player.contract.clubId];
+  const nation = world.nations.find((n) => n.id === player.birth.nationId);
+  const lastRating =
+    player.recentMatchRatings && player.recentMatchRatings.length > 0
+      ? player.recentMatchRatings[player.recentMatchRatings.length - 1]!.toFixed(1)
+      : '7.0';
   const replaceTokens = (txt: string, isTh: boolean) => {
     const out = txt
       .replace(/\{playerName\}/g, player.name)
+      .replace(/\{age\}/g, String(player.age))
       .replace(/\{clubName\}/g, isTh ? club?.nameTh ?? club?.name ?? 'สโมสร' : club?.name ?? 'Club')
-      .replace(/\{managerName\}/g, club?.managerName ?? 'Coach');
+      .replace(/\{managerName\}/g, club?.managerName ?? (isTh ? 'ผู้จัดการทีม' : 'Coach'))
+      .replace(/\{nationName\}/g, isTh ? nation?.nameTh ?? 'บ้านเกิด' : nation?.nameEn ?? 'Home')
+      .replace(/\{lastRating\}/g, lastRating)
+      .replace(/\{rivalName\}/g, player.squadRivalry?.rivalName ?? (isTh ? 'คู่แข่งตำแหน่ง' : 'Rival'));
     return isTh ? enforceThaiBilateralSpacing(out) : out;
   };
 

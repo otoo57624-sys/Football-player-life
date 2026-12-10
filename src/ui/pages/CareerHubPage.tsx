@@ -1,8 +1,13 @@
 import { useState, type CSSProperties } from 'react';
-import { ACHIEVEMENTS, LIFE_EVENTS } from '../../data/eventsAndAchievements';
+import { ACHIEVEMENTS } from '../../data/eventsAndAchievements';
 import {
+  EVENT_CATEGORY_LABELS,
   I18N,
+  RIVALRY_STATUS_LABELS,
+  SCOUT_STATUS_LABELS,
+  enforceThaiBilateralSpacing,
   getAttributeLabel,
+  getCheckStatLabel,
   getSquadRoleLabel,
   getTacticalStyleLabel,
   tr,
@@ -31,10 +36,20 @@ import {
   purchaseLifestyleAsset,
   repairMatchBoots,
   resolveFixtureClub,
-  resolveLifeEventChoice,
   simulateManagerMatchWeek,
   usePainkillersForInjury,
 } from '../../engine/careerEngine';
+import {
+  pickWeeklyLifeEvent,
+  resolveEventNarrative,
+  resolveInteractiveLifeEvent,
+} from '../../engine/lifeEventsEngine';
+import { syncSquadRivalry } from '../../engine/squadRivalrySystem';
+import {
+  acceptLoyaltyCounterOffer,
+  computeScoutWatchlist,
+  negotiateTransferOffer,
+} from '../../engine/transferPoachingEngine';
 import type {
   Attributes,
   ContinentId,
@@ -43,6 +58,8 @@ import type {
   LifeEvent,
   ManagerModeState,
   PlayerState,
+  ResolvedLifeEventResult,
+  SquadRole,
   TacticalStyle,
   TrainingFocus,
   TransferOffer,
@@ -109,6 +126,16 @@ export function CareerHubPage({
 }: CareerHubPageProps) {
   const [tab, setTab] = useState<CareerTab>('overview');
   const [activeEvent, setActiveEvent] = useState<LifeEvent | null>(null);
+  const [resolvedEventResult, setResolvedEventResult] = useState<ResolvedLifeEventResult | null>(
+    null,
+  );
+  const [negotiatingOffer, setNegotiatingOffer] = useState<TransferOffer | null>(null);
+  const [negWage, setNegWage] = useState<number>(0);
+  const [negBonus, setNegBonus] = useState<number>(0);
+  const [negClause, setNegClause] = useState<number>(0);
+  const [negYears, setNegYears] = useState<number>(3);
+  const [negRole, setNegRole] = useState<SquadRole>('starter');
+  const [negFeedback, setNegFeedback] = useState<string>('');
   const [feedbackBanner, setFeedbackBanner] = useState<string>('');
   const [continentFilter, setContinentFilter] = useState<'all' | ContinentId>('all');
   const [selectedLeagueId, setSelectedLeagueId] = useState<string>(
@@ -130,6 +157,31 @@ export function CareerHubPage({
     playerLeague;
 
   const { emitFloatingText, emitConfetti, emitSparks } = usePixelFx();
+
+  const squadRivalry =
+    player.squadRivalry ??
+    syncSquadRivalry(player, world.teammates, club, `${world.seed}_${player.contract.clubId}`);
+  const scoutWatchlist =
+    world.scoutWatchlist && world.scoutWatchlist.length > 0
+      ? world.scoutWatchlist
+      : computeScoutWatchlist(player, world);
+  const activeLoyaltyOffer =
+    world.loyaltyCounterOffer &&
+    world.loyaltyCounterOffer.clubId === player.contract.clubId &&
+    world.loyaltyCounterOffer.expiresWeek >= world.week
+      ? world.loyaltyCounterOffer
+      : null;
+
+  const openNegotiationModal = (offer: TransferOffer) => {
+    pixelAudio.playSfx('click');
+    setNegotiatingOffer(offer);
+    setNegWage(offer.weeklyWage);
+    setNegBonus(offer.signingBonus ?? offer.weeklyWage * 4);
+    setNegClause(offer.releaseClause);
+    setNegYears(offer.years);
+    setNegRole(offer.squadRole);
+    setNegFeedback('');
+  };
 
   const nextFixture = world.fixtures.find(
     (f) =>
@@ -159,6 +211,7 @@ export function CareerHubPage({
     const rect = e.currentTarget.getBoundingClientRect();
     if (res.triggeredEvent) {
       pixelAudio.playSfx('camera');
+      setResolvedEventResult(null);
       setActiveEvent(res.triggeredEvent);
     }
     if (res.seasonEnded) {
@@ -889,47 +942,116 @@ export function CareerHubPage({
             </section>
           </div>
 
-          {/* Right: Dressing Room Teammates & Rivals */}
-          <aside className="lg:col-span-5 pixel-panel p-4 space-y-3">
-            <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
-              <PixelIcon id="user" size={16} />
-              <span>{tr(language, 'Dressing Room Squad', 'เพื่อนร่วมทีมและคู่แข่ง')}</span>
-            </h2>
-            <div className="space-y-2 max-h-[520px] overflow-y-auto pr-1">
-              {world.teammates.map((tm) => (
-                <div
-                  key={tm.id}
-                  className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2.5"
+          {/* Right: Squad Position Rivalry & Dressing Room Teammates */}
+          <aside className="lg:col-span-5 space-y-4">
+            <section className="pixel-panel p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-700 pb-2">
+                <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                  <PixelIcon id="target" size={16} />
+                  <span>
+                    {tr(language, I18N.squadRivalryTitle.en, I18N.squadRivalryTitle.th)}
+                  </span>
+                </h2>
+                <span
+                  className={`text-[11px] font-bold px-2 py-0.5 border ${
+                    squadRivalry.playerStartingStatus === 'captain'
+                      ? 'bg-amber-400 text-slate-950 border-amber-200'
+                      : squadRivalry.playerStartingStatus === 'starting_xi'
+                        ? 'bg-emerald-950 text-emerald-300 border-emerald-500/50'
+                        : squadRivalry.playerStartingStatus === 'impact_sub'
+                          ? 'bg-amber-950 text-amber-300 border-amber-500/50'
+                          : 'bg-rose-950 text-rose-300 border-rose-500/50'
+                  }`}
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <PixelPortrait
-                      appearance={tm.appearance}
-                      kitPrimary={club.primaryColor}
-                      kitSecondary={club.secondaryColor}
-                      kitAccent={club.accentColor}
-                      kitPattern={club.kitPattern}
-                      size={40}
-                    />
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-white truncate">
-                        {tm.name}{' '}
-                        {tm.isRival && (
-                          <span className="text-rose-400">
-                            ({tr(language, 'Rival', 'คู่แข่งตำแหน่ง')})
-                          </span>
-                        )}
-                      </p>
-                      <p className="text-[11px] text-slate-400">
-                        {tm.role} · OVR {tm.ovr} · {tr(language, 'Age', 'อายุ')} {tm.age}
-                      </p>
-                    </div>
+                  {tr(
+                    language,
+                    RIVALRY_STATUS_LABELS[squadRivalry.playerStartingStatus].en,
+                    RIVALRY_STATUS_LABELS[squadRivalry.playerStartingStatus].th,
+                  )}
+                </span>
+              </div>
+
+              <div className="pixel-panel-dark p-3 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-slate-400 text-[11px]">
+                      {tr(language, 'Direct Position Rival', 'คู่แข่งแย่งตำแหน่งโดยตรง')}
+                    </p>
+                    <p className="font-bold text-white truncate">
+                      {squadRivalry.rivalName} ({squadRivalry.rivalRole})
+                    </p>
                   </div>
-                  <span className="text-xs font-bold text-emerald-300 tabular-nums shrink-0">
-                    {tr(language, 'Bond', 'สนิท')} {tm.relationship}
+                  <div className="text-right shrink-0 tabular-nums">
+                    <p className="font-pixel text-[11px] text-amber-300">
+                      OVR {squadRivalry.rivalOvr}
+                    </p>
+                    <p className="text-[11px] text-sky-300">
+                      {tr(language, 'Form', 'ฟอร์ม')} {squadRivalry.rivalForm.toFixed(1)}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-slate-700/70 pt-2">
+                  <span className="text-slate-300">
+                    {tr(language, 'Selection Margin', 'ระยะห่างคะแนนคัดตัวจริง')}
+                  </span>
+                  <span
+                    className={`font-bold tabular-nums ${
+                      squadRivalry.competitionGap >= 0 ? 'text-emerald-300' : 'text-rose-300'
+                    }`}
+                  >
+                    {squadRivalry.competitionGap >= 0
+                      ? `+${squadRivalry.competitionGap}`
+                      : squadRivalry.competitionGap}{' '}
+                    {tr(language, 'pts', 'คะแนน')}
                   </span>
                 </div>
-              ))}
-            </div>
+                <p className="text-[11px] text-sky-100/90 leading-relaxed">
+                  {tr(language, squadRivalry.summaryEn, squadRivalry.summaryTh)}
+                </p>
+              </div>
+            </section>
+
+            <section className="pixel-panel p-4 space-y-3">
+              <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                <PixelIcon id="user" size={16} />
+                <span>{tr(language, 'Dressing Room Squad', 'เพื่อนร่วมทีมและคู่แข่ง')}</span>
+              </h2>
+              <div className="space-y-2 max-h-[430px] overflow-y-auto pr-1">
+                {world.teammates.map((tm) => (
+                  <div
+                    key={tm.id}
+                    className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2.5"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <PixelPortrait
+                        appearance={tm.appearance}
+                        kitPrimary={club.primaryColor}
+                        kitSecondary={club.secondaryColor}
+                        kitAccent={club.accentColor}
+                        kitPattern={club.kitPattern}
+                        size={40}
+                      />
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white truncate">
+                          {tm.name}{' '}
+                          {tm.isRival && (
+                            <span className="text-rose-400">
+                              ({tr(language, 'Rival', 'คู่แข่งตำแหน่ง')})
+                            </span>
+                          )}
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          {tm.role} · OVR {tm.ovr} · {tr(language, 'Age', 'อายุ')} {tm.age}
+                        </p>
+                      </div>
+                    </div>
+                    <span className="text-xs font-bold text-emerald-300 tabular-nums shrink-0">
+                      {tr(language, 'Bond', 'สนิท')} {tm.relationship}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
           </aside>
         </div>
       )}
@@ -1370,145 +1492,371 @@ export function CareerHubPage({
       {/* TAB 4: CONTRACTS & MARKET */}
       {tab === 'transfers' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          <section className="lg:col-span-5 pixel-panel p-4 space-y-4">
-            <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
-              <PixelIcon id="contract" size={16} />
-              <span>{tr(language, 'Current Contract & Agent', 'สัญญาปัจจุบันและเอเย่นต์')}</span>
-            </h2>
-            <div className="pixel-panel-dark p-3 space-y-1.5 text-xs">
-              <div className="flex items-center gap-2">
-                <PixelClubCrest club={club} size={20} />
-                <p className="text-white font-bold">{getClubDisplayName(club, language)}</p>
-              </div>
-              <p className="text-emerald-300 tabular-nums">
-                {tr(language, 'Weekly Wage', 'ค่าเหนื่อยรายสัปดาห์')}: ${player.contract.weeklyWage.toLocaleString()}
-              </p>
-              <p className="text-slate-300 tabular-nums">
-                {tr(language, 'Years Left', 'สัญญาคงเหลือ')}: {player.contract.yearsRemaining} ·{' '}
-                {tr(language, 'Goal Bonus', 'โบนัสยิงประตู')}: ${player.contract.goalBonus}
-              </p>
-              <p className="text-slate-300 tabular-nums">
-                {tr(language, 'Release Clause', 'ค่าฉีกสัญญา')}: ${player.contract.releaseClause.toLocaleString()}
-              </p>
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="text-xs font-bold text-slate-300">
-                {tr(language, 'Sports Agents', 'ตัวแทนนักกีฬา (เอเย่นต์)')}
-              </h3>
-              {AGENTS.map((ag) => {
-                const isMine = player.agentId === ag.id;
-                const locked = player.fame < ag.minReputation;
-                return (
-                  <div
-                    key={ag.id}
-                    className={`pixel-panel-dark p-2.5 flex items-center justify-between gap-2 ${
-                      locked ? 'opacity-50' : ''
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-white truncate">
-                        {tr(language, ag.nameEn, ag.nameTh)} ({ag.commissionPct}%)
-                      </p>
-                      <p className="text-[11px] text-slate-400">
-                        {tr(language, ag.specialtyEn, ag.specialtyTh)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={locked || isMine}
-                      onClick={() => {
-                        pixelAudio.playSfx('stamp');
-                        onUpdateState({ ...player, agentId: ag.id }, world);
-                      }}
-                      className={`pixel-btn px-2.5 py-1 text-[11px] font-bold shrink-0 ${
-                        isMine ? 'pixel-btn-emerald' : 'pixel-btn-sapphire'
-                      }`}
-                    >
-                      {isMine
-                        ? tr(language, 'Active', 'ใช้งานอยู่')
-                        : locked
-                          ? tr(language, `${ag.minReputation} Fame`, `ชื่อเสียง ${ag.minReputation}`)
-                          : tr(language, 'Hire', 'ว่าจ้าง')}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="lg:col-span-7 pixel-panel p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-bold text-amber-300">
-                {tr(language, 'Global Transfer & Loan Offers', 'ข้อเสนอย้ายทีมและยืมตัว')}
+          <section className="lg:col-span-5 space-y-4">
+            <div className="pixel-panel p-4 space-y-4">
+              <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                <PixelIcon id="contract" size={16} />
+                <span>{tr(language, 'Current Contract & Agent', 'สัญญาปัจจุบันและเอเย่นต์')}</span>
               </h2>
-              <button
-                type="button"
-                onClick={handleRequestTransfers}
-                className="pixel-btn pixel-btn-sapphire px-3 py-1.5 text-xs font-bold"
-              >
-                {tr(language, 'Scout Offers', 'ให้เอเย่นต์หาข้อเสนอ')}
-              </button>
-            </div>
+              <div className="pixel-panel-dark p-3 space-y-1.5 text-xs">
+                <div className="flex items-center gap-2">
+                  <PixelClubCrest club={club} size={20} />
+                  <p className="text-white font-bold">{getClubDisplayName(club, language)}</p>
+                </div>
+                <p className="text-emerald-300 tabular-nums">
+                  {tr(language, 'Weekly Wage', 'ค่าเหนื่อยรายสัปดาห์')}: ${player.contract.weeklyWage.toLocaleString()}
+                </p>
+                <p className="text-slate-300 tabular-nums">
+                  {tr(language, 'Years Left', 'สัญญาคงเหลือ')}: {player.contract.yearsRemaining} ·{' '}
+                  {tr(language, 'Goal Bonus', 'โบนัสยิงประตู')}: ${player.contract.goalBonus}
+                </p>
+                <p className="text-slate-300 tabular-nums">
+                  {tr(language, 'Release Clause', 'ค่าฉีกสัญญา')}: ${player.contract.releaseClause.toLocaleString()}
+                </p>
+              </div>
 
-            {world.transferOffers.length === 0 ? (
-              <p className="text-xs text-slate-400 py-4">
-                {tr(
-                  language,
-                  'No active offers right now. Ask your agent to scout interested clubs!',
-                  'ยังไม่มีข้อเสนอย้ายทีมในขณะนี้ กดให้เอเย่นต์ช่วยหาสโมสรที่สนใจได้เลย',
-                )}
-              </p>
-            ) : (
-              <div className="space-y-2.5">
-                {world.transferOffers.map((offer) => {
-                  const targetClub =
-                    world.clubs[offer.clubId] ?? resolveFixtureClub(offer.clubId, world);
-                  const targetNation =
-                    world.nations.find((n) => n.id === targetClub.nationId) ?? NATIONS[0]!;
-                  const roleText = getSquadRoleLabel(offer.squadRole, language);
+              {activeLoyaltyOffer && (
+                <div className="pixel-panel-gold p-3.5 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="font-bold text-amber-200 flex items-center gap-1.5">
+                      <PixelIcon id="handshake" size={16} />
+                      <span>
+                        {tr(language, I18N.loyaltyOfferTitle.en, I18N.loyaltyOfferTitle.th)}
+                      </span>
+                    </h3>
+                    <span className="text-[10px] font-bold bg-slate-950/70 text-amber-300 px-1.5 py-0.5 tabular-nums">
+                      {tr(
+                        language,
+                        `Expires W${activeLoyaltyOffer.expiresWeek}`,
+                        enforceThaiBilateralSpacing(`หมดเขต W${activeLoyaltyOffer.expiresWeek}`),
+                      )}
+                    </span>
+                  </div>
+                  <p className="text-slate-100 leading-relaxed">
+                    {tr(language, activeLoyaltyOffer.reasonEn, activeLoyaltyOffer.reasonTh)}
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 text-[11px] bg-slate-950/60 p-2 border border-amber-400/30 tabular-nums">
+                    <div>
+                      <span className="text-slate-400">{tr(language, 'New Wage', 'ค่าเหนื่อยใหม่')}: </span>
+                      <span className="font-bold text-emerald-300">
+                        ${activeLoyaltyOffer.weeklyWage.toLocaleString()}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400">{tr(language, 'Bonus', 'โบนัสเซ็น')}: </span>
+                      <span className="font-bold text-amber-300">
+                        ${activeLoyaltyOffer.signingBonus.toLocaleString()}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400">{tr(language, 'Term', 'ระยะเวลา')}: </span>
+                      <span className="font-bold text-white">
+                        {activeLoyaltyOffer.years} {tr(language, 'yrs', 'ปี')}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400">{tr(language, 'Role', 'บทบาท')}: </span>
+                      <span className="font-bold text-cyan-300">
+                        {getSquadRoleLabel(activeLoyaltyOffer.squadRole, language)}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      pixelAudio.playSfx('celebrate');
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      emitConfetti(rect.left + rect.width / 2, rect.top);
+                      const res = acceptLoyaltyCounterOffer(player, world);
+                      setFeedbackBanner(
+                        tr(
+                          language,
+                          `Committed your future to ${getClubDisplayName(club, 'en')} with a new loyalty extension!`,
+                          enforceThaiBilateralSpacing(
+                            `ต่อสัญญาภักดีกับ ${getClubDisplayName(club, 'th')} เรียบร้อย รับโบนัส $${activeLoyaltyOffer.signingBonus.toLocaleString()}`,
+                          ),
+                        ),
+                      );
+                      onUpdateState(res.player, res.world);
+                    }}
+                    className="w-full pixel-btn pixel-btn-emerald py-2 px-3 text-xs font-bold"
+                  >
+                    {tr(language, I18N.signLoyaltyDeal.en, I18N.signLoyaltyDeal.th)}
+                  </button>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <h3 className="text-xs font-bold text-slate-300">
+                  {tr(language, 'Sports Agents', 'ตัวแทนนักกีฬา (เอเย่นต์)')}
+                </h3>
+                {AGENTS.map((ag) => {
+                  const isMine = player.agentId === ag.id;
+                  const locked = player.fame < ag.minReputation;
                   return (
                     <div
-                      key={offer.id}
-                      className="pixel-panel-dark p-3 flex flex-wrap items-center justify-between gap-3"
+                      key={ag.id}
+                      className={`pixel-panel-dark p-2.5 flex items-center justify-between gap-2 ${
+                        locked ? 'opacity-50' : ''
+                      }`}
                     >
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <PixelClubCrest club={targetClub} size={22} />
-                          <PixelNationCrest nation={targetNation} size={18} />
-                          <span className="text-sm font-bold text-white">
-                            {getClubDisplayName(targetClub, language)}
-                          </span>
-                          <span className="text-xs text-sky-300 font-bold">
-                            {tr(language, `Tier ${targetClub.tier}`, `ระดับ ${targetClub.tier}`)}
-                          </span>
-                          {offer.isRivalClub && (
-                            <span className="text-[11px] bg-rose-800 text-rose-200 px-1.5 py-0.5 font-bold">
-                              {tr(language, 'RIVAL CLUB', 'ทีมคู่อริ')}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-slate-300 tabular-nums">
-                          {tr(
-                            language,
-                            `$${offer.weeklyWage.toLocaleString()}/wk · ${offer.years}y · Role: ${roleText}${offer.isLoan ? ' (Loan)' : ''}`,
-                            `$${offer.weeklyWage.toLocaleString()} / สัปดาห์ · ${offer.years} ปี · บทบาท: ${roleText}${offer.isLoan ? ' (ยืมตัว)' : ''}`,
-                          )}{' '}
-                          · {getStadiumDisplayName(targetClub, language)} ({targetClub.stadiumCapacity.toLocaleString()})
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white truncate">
+                          {tr(language, ag.nameEn, ag.nameTh)} ({ag.commissionPct}%)
+                        </p>
+                        <p className="text-[11px] text-slate-400">
+                          {tr(language, ag.specialtyEn, ag.specialtyTh)}
                         </p>
                       </div>
                       <button
                         type="button"
-                        onClick={(e) => handleAcceptOffer(offer, e)}
-                        className="pixel-btn pixel-btn-emerald px-3.5 py-2 text-xs font-bold"
+                        disabled={locked || isMine}
+                        onClick={() => {
+                          pixelAudio.playSfx('stamp');
+                          onUpdateState({ ...player, agentId: ag.id }, world);
+                        }}
+                        className={`pixel-btn px-2.5 py-1 text-[11px] font-bold shrink-0 ${
+                          isMine ? 'pixel-btn-emerald' : 'pixel-btn-sapphire'
+                        }`}
                       >
-                        {tr(language, 'Sign Contract', 'เซ็นสัญญา')}
+                        {isMine
+                          ? tr(language, 'Active', 'ใช้งานอยู่')
+                          : locked
+                            ? tr(language, `${ag.minReputation} Fame`, `ชื่อเสียง ${ag.minReputation}`)
+                            : tr(language, 'Hire', 'ว่าจ้าง')}
                       </button>
                     </div>
                   );
                 })}
               </div>
-            )}
+            </div>
+          </section>
+
+          <section className="lg:col-span-7 space-y-4">
+            {/* Live Club Scout Radar */}
+            <div className="pixel-panel p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-cyan-300 flex items-center gap-2">
+                  <PixelIcon id="radar" size={16} />
+                  <span>
+                    {tr(language, I18N.scoutWatchlistTitle.en, I18N.scoutWatchlistTitle.th)}
+                  </span>
+                </h2>
+                <span className="text-[11px] text-slate-400 tabular-nums">
+                  {tr(language, `${scoutWatchlist.length} clubs tracking`, `ติดตามอยู่ ${scoutWatchlist.length} สโมสร`)}
+                </span>
+              </div>
+              {scoutWatchlist.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  {tr(
+                    language,
+                    'Play matches with strong form to attract external club scouts.',
+                    'ลงแข่งและทำผลงานให้โดดเด่นเพื่อดึงดูดแมวมองจากสโมสรภายนอก',
+                  )}
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {scoutWatchlist.map((entry) => {
+                    const scoutClub =
+                      world.clubs[entry.clubId] ?? resolveFixtureClub(entry.clubId, world);
+                    const statusPair = SCOUT_STATUS_LABELS[entry.scoutStatus];
+                    return (
+                      <div
+                        key={entry.clubId}
+                        className="pixel-panel-dark p-2.5 space-y-1.5 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <PixelClubCrest club={scoutClub} size={20} className="shrink-0" />
+                            <span className="font-bold text-white truncate">
+                              {getClubDisplayName(scoutClub, language)}
+                            </span>
+                          </div>
+                          <span
+                            className={`text-[10px] font-bold px-1.5 py-0.5 shrink-0 ${
+                              entry.scoutStatus === 'preparing_bid'
+                                ? 'bg-amber-400 text-slate-950'
+                                : entry.scoutStatus === 'shortlisted'
+                                  ? 'bg-emerald-800 text-emerald-100'
+                                  : 'bg-slate-800 text-sky-200'
+                            }`}
+                          >
+                            {tr(language, statusPair.en, statusPair.th)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-slate-300 tabular-nums">
+                          <span>
+                            {tr(language, 'Prestige', 'ชื่อเสียงทีม')}: {scoutClub.reputation}
+                          </span>
+                          <span>
+                            {tr(language, 'Tactical Fit', 'เข้ากับแผน')}: {entry.tacticalFit}%
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-sky-200/90 leading-snug">
+                          {tr(language, entry.reasonEn, entry.reasonTh)}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* Global Transfer & Loan Offers */}
+            <div className="pixel-panel p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-amber-300">
+                  {tr(language, 'Global Transfer & Loan Offers', 'ข้อเสนอย้ายทีมและยืมตัว')}
+                </h2>
+                <button
+                  type="button"
+                  onClick={handleRequestTransfers}
+                  className="pixel-btn pixel-btn-sapphire px-3 py-1.5 text-xs font-bold"
+                >
+                  {tr(language, 'Scout Offers', 'ให้เอเย่นต์หาข้อเสนอ')}
+                </button>
+              </div>
+
+              {world.transferOffers.length === 0 ? (
+                <p className="text-xs text-slate-400 py-4">
+                  {tr(
+                    language,
+                    'No active offers right now. Ask your agent to scout interested clubs!',
+                    'ยังไม่มีข้อเสนอย้ายทีมในขณะนี้ กดให้เอเย่นต์ช่วยหาสโมสรที่สนใจได้เลย',
+                  )}
+                </p>
+              ) : (
+                <div className="space-y-2.5">
+                  {world.transferOffers.map((offer) => {
+                    const targetClub =
+                      world.clubs[offer.clubId] ?? resolveFixtureClub(offer.clubId, world);
+                    const targetNation =
+                      world.nations.find((n) => n.id === targetClub.nationId) ?? NATIONS[0]!;
+                    const roleText = getSquadRoleLabel(offer.squadRole, language);
+                    const status = offer.negotiationStatus ?? 'open';
+                    const isWalkedAway = status === 'walked_away';
+                    const canNegotiate = !isWalkedAway && status !== 'accepted';
+                    return (
+                      <div
+                        key={offer.id}
+                        className={`pixel-panel-dark p-3 space-y-2.5 ${
+                          isWalkedAway ? 'opacity-55' : ''
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <PixelClubCrest club={targetClub} size={22} />
+                              <PixelNationCrest nation={targetNation} size={18} />
+                              <span className="text-sm font-bold text-white">
+                                {getClubDisplayName(targetClub, language)}
+                              </span>
+                              <span className="text-xs text-sky-300 font-bold">
+                                {tr(language, `Tier ${targetClub.tier}`, `ระดับ ${targetClub.tier}`)}
+                              </span>
+                              {offer.isRivalClub && (
+                                <span className="text-[11px] bg-rose-800 text-rose-200 px-1.5 py-0.5 font-bold">
+                                  {tr(language, 'RIVAL CLUB', 'ทีมคู่อริ')}
+                                </span>
+                              )}
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.5 ${
+                                  status === 'accepted'
+                                    ? 'bg-emerald-700 text-emerald-100'
+                                    : status === 'countered'
+                                      ? 'bg-amber-600 text-slate-950'
+                                      : isWalkedAway
+                                        ? 'bg-rose-800 text-rose-100'
+                                        : 'bg-slate-800 text-cyan-200'
+                                }`}
+                              >
+                                {status === 'accepted'
+                                  ? tr(language, 'Terms Agreed', 'ตกลงเงื่อนไขแล้ว')
+                                  : status === 'countered'
+                                    ? tr(language, 'Countered', 'ยื่นข้อเสนอสวน')
+                                    : isWalkedAway
+                                      ? tr(language, 'Walked Away', 'ถอนข้อเสนอแล้ว')
+                                      : tr(language, 'Open Offer', 'เปิดเจรจา')}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-200 tabular-nums">
+                              {tr(
+                                language,
+                                `$${offer.weeklyWage.toLocaleString()}/wk · ${offer.years}y · ${roleText}${offer.isLoan ? ' (Loan)' : ''}`,
+                                enforceThaiBilateralSpacing(
+                                  `$${offer.weeklyWage.toLocaleString()} / สัปดาห์ · ${offer.years} ปี · ${roleText}${offer.isLoan ? ' (ยืมตัว)' : ''}`,
+                                ),
+                              )}{' '}
+                              · {getStadiumDisplayName(targetClub, language)}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-300 tabular-nums">
+                              {offer.signingBonus !== undefined && (
+                                <span className="text-amber-300">
+                                  {tr(language, 'Bonus', 'โบนัสเซ็น')}: ${offer.signingBonus.toLocaleString()}
+                                </span>
+                              )}
+                              <span>
+                                {tr(language, 'Clause', 'ค่าฉีกสัญญา')}: ${offer.releaseClause.toLocaleString()}
+                              </span>
+                              {offer.tacticalFit !== undefined && (
+                                <span className="text-emerald-300">
+                                  {tr(language, 'Fit', 'เข้ากับแผน')}: {offer.tacticalFit}%
+                                </span>
+                              )}
+                              {offer.clubPrestige !== undefined && (
+                                <span className="text-cyan-300">
+                                  {tr(language, 'Prestige', 'ชื่อเสียง')}: {offer.clubPrestige}
+                                </span>
+                              )}
+                              {offer.continentalCompEn && offer.continentalCompTh && (
+                                <span className="text-sky-200">
+                                  {tr(language, offer.continentalCompEn, offer.continentalCompTh)}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                            <button
+                              type="button"
+                              disabled={isWalkedAway}
+                              onClick={(e) => handleAcceptOffer(offer, e)}
+                              className={`pixel-btn pixel-btn-emerald px-3 py-1.5 text-xs font-bold ${
+                                isWalkedAway ? 'opacity-50' : ''
+                              }`}
+                            >
+                              {tr(language, 'Sign Contract', 'เซ็นสัญญา')}
+                            </button>
+                            {canNegotiate && (
+                              <button
+                                type="button"
+                                onClick={() => openNegotiationModal(offer)}
+                                className="pixel-btn pixel-btn-gold px-3 py-1.5 text-xs font-bold"
+                              >
+                                {tr(language, I18N.negotiateOfferBtn.en, I18N.negotiateOfferBtn.th)}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                pixelAudio.playSfx('click');
+                                onUpdateState(player, {
+                                  ...world,
+                                  transferOffers: world.transferOffers.filter((o) => o.id !== offer.id),
+                                });
+                              }}
+                              className="pixel-btn pixel-btn-slate px-2.5 py-1.5 text-xs font-bold"
+                            >
+                              {tr(language, I18N.declineOfferBtn.en, I18N.declineOfferBtn.th)}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </section>
         </div>
       )}
@@ -1615,8 +1963,19 @@ export function CareerHubPage({
               type="button"
               onClick={() => {
                 pixelAudio.playSfx('camera');
-                const idx = (world.week + player.careerAppearances) % LIFE_EVENTS.length;
-                setActiveEvent(LIFE_EVENTS[idx]!);
+                const picked = pickWeeklyLifeEvent(
+                  player,
+                  world,
+                  `MANUAL::${world.seed}::${world.season}::${world.week}::${player.careerAppearances}`,
+                );
+                if (picked.consumedFollowUpIndex !== null && player.pendingFollowUps) {
+                  const nextPending = player.pendingFollowUps.filter(
+                    (_, idx) => idx !== picked.consumedFollowUpIndex,
+                  );
+                  onUpdateState({ ...player, pendingFollowUps: nextPending }, world);
+                }
+                setResolvedEventResult(null);
+                setActiveEvent(picked.event);
               }}
               className="w-full pixel-btn pixel-btn-gold py-2.5 px-3 text-xs font-bold flex items-center justify-center gap-2"
             >
@@ -1792,56 +2151,460 @@ export function CareerHubPage({
         </div>
       )}
 
-      {/* Branching Off-Pitch Life Event Modal */}
-      {activeEvent && (
-        <div
-          className="fixed inset-0 z-40 bg-black/80 flex items-center justify-center p-3 overflow-y-auto"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="pixel-panel animate-modal-in w-full max-w-xl max-h-[92vh] overflow-y-auto p-4 sm:p-5 space-y-4">
-            <div className="flex items-center gap-2 border-b-2 border-slate-700 pb-2">
-              <PixelIcon id={activeEvent.icon} size={20} />
-              <h2 className="text-base font-bold text-amber-300">
-                {tr(language, activeEvent.titleEn, activeEvent.titleTh)}
-              </h2>
-            </div>
-            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
-              {tr(language, activeEvent.bodyEn, activeEvent.bodyTh)}
-            </p>
-            <div className="space-y-2">
-              {activeEvent.choices.map((choice) => (
-                <button
-                  key={choice.id}
-                  type="button"
-                  onClick={(e) => {
-                    pixelAudio.playSfx('stamp');
-                    const rect = e.currentTarget.getBoundingClientRect();
-                    const updated = resolveLifeEventChoice(player, choice);
-                    if ((choice.effects.money ?? 0) > 0) {
-                      pixelAudio.playSfx('coin');
-                      emitFloatingText(
-                        rect.left + rect.width / 2,
-                        rect.top,
-                        `+$${choice.effects.money?.toLocaleString()}`,
-                        'gold',
+      {/* Interactive Branching Off-Pitch Life Event Modal */}
+      {activeEvent && (() => {
+        const narrative = resolveEventNarrative(activeEvent, player, world);
+        const catPair = EVENT_CATEGORY_LABELS[activeEvent.category];
+        const unlockedTraitObj = resolvedEventResult?.unlockedTrait
+          ? PLAYSTYLE_TRAITS.find((t) => t.id === resolvedEventResult.unlockedTrait)
+          : undefined;
+        const deltaChips: { labelEn: string; labelTh: string; val: number; isMoney?: boolean }[] =
+          resolvedEventResult
+            ? [
+                { labelEn: 'Funds', labelTh: 'เงินทุน', val: resolvedEventResult.deltaSummary.money, isMoney: true },
+                { labelEn: 'Morale', labelTh: 'กำลังใจ', val: resolvedEventResult.deltaSummary.morale },
+                { labelEn: 'Energy', labelTh: 'พลังงาน', val: resolvedEventResult.deltaSummary.energy },
+                { labelEn: 'Discipline', labelTh: 'วินัย', val: resolvedEventResult.deltaSummary.discipline },
+                { labelEn: 'Fame', labelTh: 'ชื่อเสียง', val: resolvedEventResult.deltaSummary.fame },
+                { labelEn: 'Coach Trust', labelTh: 'ไว้ใจโค้ช', val: resolvedEventResult.deltaSummary.managerTrust },
+                { labelEn: 'Fans', labelTh: 'แฟนบอล', val: resolvedEventResult.deltaSummary.fanApproval },
+                { labelEn: 'Integrity', labelTh: 'ความซื่อสัตย์', val: resolvedEventResult.deltaSummary.integrity },
+                { labelEn: 'Family', labelTh: 'ครอบครัว', val: resolvedEventResult.deltaSummary.familyBond },
+              ].filter((d) => d.val !== 0)
+            : [];
+
+        return (
+          <div
+            className="fixed inset-0 z-40 bg-black/80 flex items-center justify-center p-3 overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="pixel-panel animate-modal-in w-full max-w-xl max-h-[92vh] overflow-y-auto p-4 sm:p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-700 pb-2.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <PixelIcon id={activeEvent.icon} size={20} className="shrink-0" />
+                  <h2 className="text-base font-bold text-amber-300 truncate">
+                    {tr(language, narrative.titleEn, narrative.titleTh)}
+                  </h2>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-[10px] font-bold bg-slate-800 text-sky-200 border border-sky-500/40 px-2 py-0.5">
+                    {tr(language, catPair.en, catPair.th)}
+                  </span>
+                  {activeEvent.stageTag === 'chain' && (
+                    <span className="text-[10px] font-bold bg-amber-400 text-slate-950 px-2 py-0.5">
+                      {tr(language, 'STORY ARC', 'เนื้อเรื่องต่อเนื่อง')}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {!resolvedEventResult ? (
+                <>
+                  <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                    {tr(language, narrative.bodyEn, narrative.bodyTh)}
+                  </p>
+                  <div className="space-y-2.5">
+                    {activeEvent.choices.map((choice) => {
+                      const checkLabel = getCheckStatLabel(choice.checkStat, language);
+                      const risk = choice.riskLevel ?? 'low';
+                      const targetDc = choice.difficulty ?? 42;
+                      return (
+                        <button
+                          key={choice.id}
+                          type="button"
+                          onClick={(e) => {
+                            const rect = e.currentTarget.getBoundingClientRect();
+                            const res = resolveInteractiveLifeEvent(player, world, activeEvent, choice);
+                            if (res.tier === 'critical') {
+                              pixelAudio.playSfx('celebrate');
+                              emitConfetti(rect.left + rect.width / 2, rect.top);
+                            } else if (res.tier === 'backfire') {
+                              pixelAudio.playSfx('groan');
+                              emitSparks(rect.left + rect.width / 2, rect.top, 'rose', 6);
+                            } else if (res.deltaSummary.money > 0) {
+                              pixelAudio.playSfx('coin');
+                              emitFloatingText(
+                                rect.left + rect.width / 2,
+                                rect.top,
+                                `+$${res.deltaSummary.money.toLocaleString()}`,
+                                'gold',
+                              );
+                            } else {
+                              pixelAudio.playSfx('stamp');
+                              emitSparks(rect.left + rect.width / 2, rect.top, 'emerald', 6);
+                            }
+                            setResolvedEventResult(res);
+                            onUpdateState(res.player, world);
+                          }}
+                          className="w-full pixel-btn pixel-btn-slate text-left p-3 space-y-1.5"
+                        >
+                          <p className="text-xs sm:text-sm font-bold text-white leading-snug">
+                            {tr(language, choice.labelEn, choice.labelTh)}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
+                            {choice.stanceEn && choice.stanceTh && (
+                              <span className="bg-sky-950/90 text-sky-200 border border-sky-500/40 px-1.5 py-0.5">
+                                {tr(language, choice.stanceEn, choice.stanceTh)}
+                              </span>
+                            )}
+                            <span className="bg-slate-950/90 text-amber-200 border border-amber-500/35 px-1.5 py-0.5 tabular-nums">
+                              {checkLabel} · DC {targetDc}
+                            </span>
+                            <span
+                              className={`px-1.5 py-0.5 border ${
+                                risk === 'high'
+                                  ? 'bg-rose-950 text-rose-200 border-rose-500/50'
+                                  : risk === 'medium'
+                                    ? 'bg-amber-950 text-amber-200 border-amber-500/50'
+                                    : 'bg-emerald-950 text-emerald-200 border-emerald-500/50'
+                              }`}
+                            >
+                              {risk === 'high'
+                                ? tr(language, 'High Risk', 'ความเสี่ยงสูง')
+                                : risk === 'medium'
+                                  ? tr(language, 'Medium Risk', 'เสี่ยงปานกลาง')
+                                  : tr(language, 'Safe Approach', 'ทางเลือกปลอดภัย')}
+                            </span>
+                          </div>
+                        </button>
                       );
-                    } else {
-                      emitSparks(rect.left + rect.width / 2, rect.top, 'emerald', 6);
-                    }
-                    setFeedbackBanner(tr(language, choice.resultEn, choice.resultTh));
-                    onUpdateState(updated, world);
-                    setActiveEvent(null);
-                  }}
-                  className="w-full pixel-btn pixel-btn-slate text-left p-3 text-xs sm:text-sm font-bold"
-                >
-                  {tr(language, choice.labelEn, choice.labelTh)}
-                </button>
-              ))}
+                    })}
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-3">
+                  <div
+                    className={`p-3 border-2 flex flex-wrap items-center justify-between gap-2 ${
+                      resolvedEventResult.tier === 'critical'
+                        ? 'pixel-panel-gold'
+                        : resolvedEventResult.tier === 'backfire'
+                          ? 'bg-rose-950/80 border-rose-500'
+                          : 'pixel-panel-emerald'
+                    }`}
+                  >
+                    <span className="font-pixel text-xs text-white">
+                      {resolvedEventResult.tier === 'critical'
+                        ? tr(language, I18N.outcomeCritical.en, I18N.outcomeCritical.th)
+                        : resolvedEventResult.tier === 'backfire'
+                          ? tr(language, I18N.outcomeBackfire.en, I18N.outcomeBackfire.th)
+                          : tr(language, I18N.outcomeSuccess.en, I18N.outcomeSuccess.th)}
+                    </span>
+                    <span className="text-[11px] font-bold text-slate-100 tabular-nums">
+                      {tr(
+                        language,
+                        `Roll ${resolvedEventResult.rollScore} vs DC ${resolvedEventResult.difficulty}`,
+                        enforceThaiBilateralSpacing(
+                          `ผลทอย ${resolvedEventResult.rollScore} เทียบเป้า ${resolvedEventResult.difficulty}`,
+                        ),
+                      )}
+                    </span>
+                  </div>
+
+                  <p className="text-xs sm:text-sm text-slate-100 leading-relaxed pixel-panel-dark p-3">
+                    {tr(language, resolvedEventResult.narrativeEn, resolvedEventResult.narrativeTh)}
+                  </p>
+
+                  {deltaChips.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {deltaChips.map((d) => (
+                        <span
+                          key={d.labelEn}
+                          className={`text-[11px] font-bold px-2 py-1 border tabular-nums ${
+                            d.val > 0
+                              ? 'bg-emerald-950/90 text-emerald-200 border-emerald-500/45'
+                              : 'bg-rose-950/90 text-rose-200 border-rose-500/45'
+                          }`}
+                        >
+                          {tr(language, d.labelEn, d.labelTh)}{' '}
+                          {d.isMoney
+                            ? `${d.val > 0 ? '+' : '-'}$${Math.abs(d.val).toLocaleString()}`
+                            : `${d.val > 0 ? '+' : ''}${d.val}`}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {unlockedTraitObj && (
+                    <div className="pixel-panel-gold p-2.5 flex items-center gap-2 text-xs font-bold text-amber-200">
+                      <PixelIcon id={unlockedTraitObj.icon} size={18} />
+                      <span>
+                        {tr(
+                          language,
+                          `New Signature Trait Unlocked: ${unlockedTraitObj.nameEn}!`,
+                          enforceThaiBilateralSpacing(
+                            `ปลดล็อกทักษะประจำตัวใหม่: ${unlockedTraitObj.nameTh}!`,
+                          ),
+                        )}
+                      </span>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      pixelAudio.playSfx('click');
+                      setFeedbackBanner(
+                        tr(
+                          language,
+                          resolvedEventResult.narrativeEn,
+                          resolvedEventResult.narrativeTh,
+                        ),
+                      );
+                      setResolvedEventResult(null);
+                      setActiveEvent(null);
+                    }}
+                    className="w-full pixel-btn pixel-btn-emerald py-2.5 text-xs sm:text-sm font-bold"
+                  >
+                    {tr(language, 'Continue Career', 'ดำเนินการต่อ')}
+                  </button>
+                </div>
+              )}
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
+
+      {/* Multi-Round Contract Counter-Negotiation Modal */}
+      {negotiatingOffer && (() => {
+        const targetClub =
+          world.clubs[negotiatingOffer.clubId] ??
+          resolveFixtureClub(negotiatingOffer.clubId, world);
+        const baseWage = negotiatingOffer.initialWage ?? negotiatingOffer.weeklyWage;
+        const minWage = Math.max(400, Math.round(baseWage * 0.8));
+        const maxWage = Math.max(minWage + 1000, Math.round(baseWage * 1.65));
+        const baseBonus = negotiatingOffer.signingBonus ?? baseWage * 4;
+        const maxBonus = Math.max(1000, Math.round(baseBonus * 1.8));
+        const roundsLeft = negotiatingOffer.negotiationRoundsLeft ?? 3;
+        const greedVal = negotiatingOffer.greedMeter ?? 0;
+        const status = negotiatingOffer.negotiationStatus ?? 'open';
+        const isClosed = status === 'walked_away';
+
+        return (
+          <div
+            className="fixed inset-0 z-40 bg-black/80 flex items-center justify-center p-3 overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+          >
+            <div className="pixel-panel animate-modal-in w-full max-w-lg max-h-[92vh] overflow-y-auto p-4 sm:p-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-700 pb-2.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <PixelClubCrest club={targetClub} size={24} className="shrink-0" />
+                  <div className="min-w-0">
+                    <h2 className="text-sm sm:text-base font-bold text-amber-300 truncate">
+                      {tr(language, I18N.negotiateOfferBtn.en, I18N.negotiateOfferBtn.th)} ·{' '}
+                      {getClubDisplayName(targetClub, language)}
+                    </h2>
+                    <p className="text-[11px] text-slate-300 tabular-nums">
+                      {tr(
+                        language,
+                        `Rounds Remaining: ${roundsLeft}`,
+                        enforceThaiBilateralSpacing(`เหลือโอกาสเจรจา: ${roundsLeft} รอบ`),
+                      )}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    pixelAudio.playSfx('click');
+                    setNegotiatingOffer(null);
+                  }}
+                  className="pixel-btn pixel-btn-slate px-2.5 py-1 text-xs font-bold"
+                >
+                  {tr(language, I18N.close.en, I18N.close.th)}
+                </button>
+              </div>
+
+              <div className="pixel-panel-dark p-3 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between font-bold">
+                  <span className="text-slate-200">
+                    {tr(language, 'Club Patience Strain', 'ความตึงเครียดของบอร์ดบริหาร')}
+                  </span>
+                  <span
+                    className={`tabular-nums ${
+                      greedVal >= 75 ? 'text-rose-300' : greedVal >= 45 ? 'text-amber-300' : 'text-emerald-300'
+                    }`}
+                  >
+                    {greedVal}%
+                  </span>
+                </div>
+                <PixelStatBar
+                  value={Math.min(100, greedVal)}
+                  color={greedVal >= 75 ? 'rose' : greedVal >= 45 ? 'amber' : 'emerald'}
+                  heightClass="h-2"
+                />
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div className="pixel-panel-dark p-3 space-y-1.5">
+                  <div className="flex items-center justify-between font-bold">
+                    <span className="text-slate-200">
+                      {tr(language, 'Demanded Weekly Wage', 'ค่าเหนื่อยรายสัปดาห์ที่ต้องการ')}
+                    </span>
+                    <span className="text-emerald-300 tabular-nums">${negWage.toLocaleString()}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={minWage}
+                    max={maxWage}
+                    step={Math.max(100, Math.round((maxWage - minWage) / 30))}
+                    value={negWage}
+                    disabled={isClosed || status === 'accepted'}
+                    onChange={(e) => setNegWage(Number(e.target.value))}
+                    className="w-full accent-amber-400"
+                  />
+                </div>
+
+                <div className="pixel-panel-dark p-3 space-y-1.5">
+                  <div className="flex items-center justify-between font-bold">
+                    <span className="text-slate-200">
+                      {tr(language, 'Demanded Signing Bonus', 'โบนัสเซ็นสัญญาที่ต้องการ')}
+                    </span>
+                    <span className="text-amber-300 tabular-nums">${negBonus.toLocaleString()}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={maxBonus}
+                    step={Math.max(250, Math.round(maxBonus / 30))}
+                    value={negBonus}
+                    disabled={isClosed || status === 'accepted'}
+                    onChange={(e) => setNegBonus(Number(e.target.value))}
+                    className="w-full accent-amber-400"
+                  />
+                </div>
+
+                <div className="pixel-panel-dark p-3 space-y-1.5">
+                  <div className="flex items-center justify-between font-bold">
+                    <span className="text-slate-200">
+                      {tr(language, 'Release Clause', 'ค่าฉีกสัญญา')}
+                    </span>
+                    <span className="text-sky-300 tabular-nums">${negClause.toLocaleString()}</span>
+                  </div>
+                  <input
+                    type="range"
+                    min={Math.max(50000, Math.round(negotiatingOffer.releaseClause * 0.65))}
+                    max={Math.max(200000, Math.round(negotiatingOffer.releaseClause * 1.6))}
+                    step={Math.max(5000, Math.round(negotiatingOffer.releaseClause * 0.05))}
+                    value={negClause}
+                    disabled={isClosed || status === 'accepted'}
+                    onChange={(e) => setNegClause(Number(e.target.value))}
+                    className="w-full accent-sky-400"
+                  />
+                </div>
+
+                <div className="pixel-panel-dark p-3 space-y-2">
+                  <span className="font-bold text-slate-200 block">
+                    {tr(language, 'Contract Length & Squad Role', 'ระยะสัญญาและบทบาทในทีม')}
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[1, 2, 3, 4, 5].map((yr) => (
+                      <button
+                        key={yr}
+                        type="button"
+                        disabled={isClosed || status === 'accepted'}
+                        onClick={() => setNegYears(yr)}
+                        className={`pixel-btn px-2.5 py-1 text-[11px] font-bold ${
+                          negYears === yr ? 'pixel-btn-gold' : 'pixel-btn-slate'
+                        }`}
+                      >
+                        {yr} {tr(language, 'yr', 'ปี')}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(['prospect', 'rotation', 'starter', 'key_star', 'captain'] as SquadRole[]).map(
+                      (r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          disabled={isClosed || status === 'accepted'}
+                          onClick={() => setNegRole(r)}
+                          className={`pixel-btn px-2 py-1 text-[11px] font-bold ${
+                            negRole === r ? 'pixel-btn-sapphire' : 'pixel-btn-slate'
+                          }`}
+                        >
+                          {getSquadRoleLabel(r, language)}
+                        </button>
+                      ),
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {negFeedback && (
+                <p
+                  className={`p-2.5 text-xs font-bold border ${
+                    status === 'accepted'
+                      ? 'bg-emerald-950/80 border-emerald-500 text-emerald-200'
+                      : isClosed
+                        ? 'bg-rose-950/80 border-rose-500 text-rose-200'
+                        : 'bg-amber-950/80 border-amber-500 text-amber-200'
+                  }`}
+                >
+                  {negFeedback}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                {status !== 'accepted' && !isClosed && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const res = negotiateTransferOffer(negotiatingOffer, player, world, {
+                        weeklyWage: negWage,
+                        signingBonus: negBonus,
+                        releaseClause: negClause,
+                        squadRole: negRole,
+                        years: negYears,
+                      });
+                      pixelAudio.playSfx(
+                        res.outcome === 'accepted'
+                          ? 'celebrate'
+                          : res.outcome === 'walked_away'
+                            ? 'groan'
+                            : 'stamp',
+                      );
+                      const nextOffers = world.transferOffers.map((o) =>
+                        o.id === negotiatingOffer.id ? res.updatedOffer : o,
+                      );
+                      const nextWorld = { ...world, transferOffers: nextOffers };
+                      setNegotiatingOffer(res.updatedOffer);
+                      setNegWage(res.updatedOffer.weeklyWage);
+                      setNegBonus(res.updatedOffer.signingBonus ?? res.updatedOffer.weeklyWage * 4);
+                      setNegClause(res.updatedOffer.releaseClause);
+                      setNegRole(res.updatedOffer.squadRole);
+                      setNegYears(res.updatedOffer.years);
+                      setNegFeedback(tr(language, res.messageEn, res.messageTh));
+                      onUpdateState(player, nextWorld);
+                    }}
+                    className="flex-1 pixel-btn pixel-btn-gold py-2.5 px-3 text-xs font-bold"
+                  >
+                    {tr(language, 'Submit Counter-Proposal', 'ยื่นข้อเสนอต่อรอง')}
+                  </button>
+                )}
+
+                {!isClosed && (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      const latest =
+                        world.transferOffers.find((o) => o.id === negotiatingOffer.id) ??
+                        negotiatingOffer;
+                      setNegotiatingOffer(null);
+                      handleAcceptOffer(latest, e);
+                    }}
+                    className="flex-1 pixel-btn pixel-btn-emerald py-2.5 px-3 text-xs font-bold"
+                  >
+                    {tr(language, 'Sign Contract', 'เซ็นสัญญา')}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

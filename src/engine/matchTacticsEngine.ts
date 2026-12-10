@@ -3,7 +3,6 @@ import { createRng } from './prng';
 import type {
   Club,
   HalftimeAdjustment,
-  HighlightMoment,
   HighlightScenarioType,
   MatchScoutingReport,
   MatchTacticalCue,

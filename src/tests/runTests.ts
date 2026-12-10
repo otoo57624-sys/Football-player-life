@@ -52,6 +52,26 @@ import {
   stepMatchMinute,
 } from '../engine/matchEngine.ts';
 import {
+  CURATED_LIFE_EVENTS,
+  pickWeeklyLifeEvent,
+  resolveEventNarrative,
+  resolveInteractiveLifeEvent,
+} from '../engine/lifeEventsEngine.ts';
+import {
+  buildOppositionScoutingReport,
+  evaluatePrecisionTiming,
+  generateHighlightTacticalCue,
+  getOffBallCommandImpact,
+  getPreMatchAndHalftimeOddsDelta,
+} from '../engine/matchTacticsEngine.ts';
+import { syncSquadRivalry } from '../engine/squadRivalrySystem.ts';
+import {
+  acceptLoyaltyCounterOffer,
+  computeScoutWatchlist,
+  evaluateProactivePoachingBids,
+  negotiateTransferOffer,
+} from '../engine/transferPoachingEngine.ts';
+import {
   createInitialPlayerState,
   generateWorldUniverse,
   rollBirthDestiny,
@@ -1148,6 +1168,235 @@ function testProgressionBalanceOverhaul(): void {
   assert.ok(careerHubSrc.includes("tr(language, 'Pts', 'คะแนน')"));
 }
 
+function testAaaSystemsIntegration(): void {
+  const collisionRegex = /([\u0E00-\u0E7F][A-Za-z0-9])|([A-Za-z0-9][\u0E00-\u0E7F])/;
+
+  // 1. Life Events Engine: 60+ curated scenarios, token replacement, dice rolls, storyFlags & follow-up chains
+  assert.ok(CURATED_LIFE_EVENTS.length >= 60, `Expected >= 60 curated events, got ${CURATED_LIFE_EVENTS.length}`);
+  for (const evt of CURATED_LIFE_EVENTS) {
+    const minChoices = evt.stageTag === 'chain' ? 1 : 2;
+    assert.ok(evt.choices.length >= minChoices, `Event ${evt.id} must have >= ${minChoices} choice(s)`);
+    assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(evt.titleTh)), false);
+    assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(evt.bodyTh)), false);
+    for (const c of evt.choices) {
+      assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(c.labelTh)), false);
+      assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(c.resultTh)), false);
+      if (c.stanceTh) assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(c.stanceTh)), false);
+      if (c.criticalTh) assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(c.criticalTh)), false);
+      if (c.backfireTh) assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(c.backfireTh)), false);
+    }
+  }
+
+  const birth = rollBirthDestiny('AAA-INDIE-SEED-88');
+  let world = generateWorldUniverse(birth.seed, 'male', birth);
+  let player = createInitialPlayerState({
+    name: 'Kenji Takahashi',
+    gender: 'male',
+    preferredPosition: 'FWD',
+    appearance: rollRandomAppearance('AAA-LOOK', 'male'),
+    birth,
+    world,
+  });
+
+  // Ensure initial squadRivalry & empty story state
+  assert.ok(player.squadRivalry && player.squadRivalry.rivalName.length > 0);
+  assert.deepEqual(player.storyFlags, {});
+  assert.deepEqual(player.pendingFollowUps, []);
+
+  // Narrative token expansion & follow-up chain firing
+  const chainStarter = CURATED_LIFE_EVENTS.find((e) => e.choices.some((c) => Boolean(c.triggersFollowUp)))!;
+  assert.ok(chainStarter, 'Expected at least one event triggering a multi-week follow-up');
+  const chainChoice = chainStarter.choices.find((c) => Boolean(c.triggersFollowUp))!;
+  const narrative = resolveEventNarrative(chainStarter, player, world);
+  assert.equal(narrative.bodyEn.includes('{playerName}'), false);
+  assert.equal(narrative.bodyEn.includes('{clubName}'), false);
+
+  const pickedEvt = pickWeeklyLifeEvent(player, world, 'PICK-TEST-SEED');
+  assert.ok(pickedEvt.event.id.length > 0 && pickedEvt.consumedFollowUpIndex === null);
+
+  const eventRes = resolveInteractiveLifeEvent(player, world, chainStarter, chainChoice, 'CHAIN-TEST-SEED');
+  assert.ok(['critical', 'success', 'backfire'].includes(eventRes.tier));
+  assert.ok(eventRes.player.pendingFollowUps && eventRes.player.pendingFollowUps.length > 0);
+
+  // Advance weeks until scheduled follow-up fires deterministically
+  let chainStateP = eventRes.player;
+  let chainStateW = world;
+  let firedFollowUp = false;
+  const dueWeek = chainStateP.pendingFollowUps![0]!.triggerWeek;
+  const dueSeason = chainStateP.pendingFollowUps![0]!.triggerSeason;
+  for (let i = 0; i < 12; i++) {
+    const adv = advanceWeek(chainStateP, chainStateW);
+    chainStateP = adv.player;
+    chainStateW = adv.world;
+    if (
+      (chainStateW.season > dueSeason || (chainStateW.season === dueSeason && chainStateW.week >= dueWeek)) &&
+      adv.triggeredEvent?.id === chainChoice.triggersFollowUp!.eventId
+    ) {
+      firedFollowUp = true;
+      break;
+    }
+  }
+  assert.ok(firedFollowUp, 'Scheduled follow-up event must fire once due during advanceWeek');
+
+  // 2. Transfer Poaching, Scout Radar, Loyalty Counter-Offer & Multi-Round Negotiations
+  const hotPlayer: typeof player = {
+    ...player,
+    ovr: 84,
+    fame: 78,
+    managerTrust: 82,
+    fanApproval: 84,
+    recentMatchRatings: [8.4, 8.6, 8.2],
+    contract: { ...player.contract, weeklyWage: 2500, squadRole: 'starter' },
+  };
+  const watchlist = computeScoutWatchlist(hotPlayer, world);
+  assert.ok(watchlist.length > 0 && watchlist[0]!.tacticalFit >= 42);
+
+  const poachRes = evaluateProactivePoachingBids(hotPlayer, world, 'window', 'POACH-SEED');
+  assert.ok(poachRes.newOffers.length > 0, 'High-OVR hot streak player should attract proactive bids');
+  const firstOffer = poachRes.newOffers[0]!;
+  assert.ok(firstOffer.tacticalFit !== undefined && firstOffer.clubPrestige !== undefined);
+
+  // Reasonable demand -> accepted
+  const acceptNeg = negotiateTransferOffer(
+    firstOffer,
+    hotPlayer,
+    world,
+    {
+      weeklyWage: Math.round(firstOffer.weeklyWage * 1.04),
+      signingBonus: Math.round((firstOffer.signingBonus ?? firstOffer.weeklyWage * 4) * 1.05),
+      releaseClause: firstOffer.releaseClause,
+      squadRole: firstOffer.squadRole,
+      years: firstOffer.years,
+    },
+    'NEG-ACCEPT',
+  );
+  assert.equal(acceptNeg.outcome, 'accepted');
+
+  // Moderate push -> countered
+  const counterNeg = negotiateTransferOffer(
+    firstOffer,
+    hotPlayer,
+    world,
+    {
+      weeklyWage: Math.round(firstOffer.weeklyWage * 1.32),
+      signingBonus: Math.round((firstOffer.signingBonus ?? firstOffer.weeklyWage * 4) * 1.35),
+      releaseClause: firstOffer.releaseClause,
+      squadRole: firstOffer.squadRole,
+      years: firstOffer.years,
+    },
+    'NEG-COUNTER',
+  );
+  assert.equal(counterNeg.outcome, 'countered');
+  assert.equal(counterNeg.updatedOffer.negotiationRoundsLeft, 2);
+
+  // Absurd demand -> walked_away
+  const walkNeg = negotiateTransferOffer(
+    firstOffer,
+    hotPlayer,
+    world,
+    {
+      weeklyWage: Math.round(firstOffer.weeklyWage * 2.2),
+      signingBonus: Math.round((firstOffer.signingBonus ?? firstOffer.weeklyWage * 4) * 3),
+      releaseClause: firstOffer.releaseClause,
+      squadRole: 'captain',
+      years: firstOffer.years,
+    },
+    'NEG-WALK',
+  );
+  assert.equal(walkNeg.outcome, 'walked_away');
+
+  // Signing bonus payout on acceptTransferOffer + Loyalty Counter-Offer acceptance
+  const signedTransfer = acceptTransferOffer(hotPlayer, world, acceptNeg.updatedOffer);
+  assert.equal(
+    signedTransfer.player.money,
+    hotPlayer.money + (acceptNeg.updatedOffer.signingBonus ?? 0),
+  );
+  if (poachRes.loyaltyCounterOffer) {
+    const worldWithLoyalty = { ...world, loyaltyCounterOffer: poachRes.loyaltyCounterOffer };
+    const loyalRes = acceptLoyaltyCounterOffer(hotPlayer, worldWithLoyalty);
+    assert.equal(loyalRes.player.contract.weeklyWage, poachRes.loyaltyCounterOffer.weeklyWage);
+    assert.equal(loyalRes.world.loyaltyCounterOffer, null);
+  }
+
+  // 3. Squad Rivalry & Legacy Save Migration
+  const club = world.clubs[player.contract.clubId]!;
+  const captainRivalry = syncSquadRivalry(
+    { ...player, ovr: 88, contract: { ...player.contract, squadRole: 'captain' } },
+    world.teammates,
+    club,
+  );
+  assert.equal(captainRivalry.playerStartingStatus, 'captain');
+  const subRivalry = syncSquadRivalry(
+    { ...player, ovr: 50, managerTrust: 25, sharpness: 40 },
+    world.teammates,
+    club,
+  );
+  assert.equal(subRivalry.playerStartingStatus, 'impact_sub');
+
+  const legacySlot: SaveSlot = {
+    slotId: 'slot_aaa_legacy',
+    updatedAt: new Date().toISOString(),
+    player: { ...player, squadRivalry: undefined, storyFlags: undefined, pendingFollowUps: undefined, recentMatchRatings: undefined },
+    world: { ...world, scoutWatchlist: undefined, loyaltyCounterOffer: undefined },
+    managerMode: null,
+  };
+  const normalized = normalizeLoadedSlot(legacySlot);
+  assert.ok(normalized.player.squadRivalry !== null && normalized.player.squadRivalry !== undefined);
+  assert.ok(Array.isArray(normalized.world.scoutWatchlist));
+
+  // 4. Match Tactics Engine & Interactive Precision Timing
+  const oppClub = Object.values(world.clubs).find((c) => c.id !== club.id)!;
+  const scouting = buildOppositionScoutingReport(oppClub);
+  assert.ok(scouting.oppStrength > 0 && scouting.recommendedInstruction.length > 0);
+  assert.ok(getOffBallCommandImpact('make_run', 1).attackBonus > getOffBallCommandImpact('hold_conserve', 1).attackBonus);
+  assert.ok(getPreMatchAndHalftimeOddsDelta(scouting.recommendedInstruction, 'exploit_flanks', scouting, 'wing_cross') >= 9);
+
+  const cue = generateHighlightTacticalCue('one_on_one', oppClub, 42, world.seed);
+  assert.ok(cue.bonusActions.length > 0 && cue.oddsBonus === 12);
+
+  assert.equal(evaluatePrecisionTiming(0.5).grade, 'sweet_spot');
+  assert.equal(evaluatePrecisionTiming(0.25).grade, 'good');
+  assert.equal(evaluatePrecisionTiming(0.95).grade, 'mistimed');
+
+  const firstFix = world.fixtures.find((f) => f.homeClubId === club.id || f.awayClubId === club.id)!;
+  const sess = createMatchSession({
+    fixture: firstFix,
+    homeClub: resolveFixtureClub(firstFix.homeClubId, world),
+    awayClub: resolveFixtureClub(firstFix.awayClubId, world),
+    player,
+    seed: world.seed,
+  });
+  assert.ok(sess.scoutingReport !== undefined);
+  assert.equal(sess.offBallCommand, 'make_run');
+  let hlSess: MatchSession = { ...sess, phase: 'playing' };
+  for (let m = 0; m < 95 && hlSess.phase !== 'highlight'; m++) {
+    hlSess = stepMatchMinute(hlSess, player);
+  }
+  if (hlSess.phase === 'highlight' && hlSess.activeHighlight) {
+    assert.ok(hlSess.activeHighlight.tacticalCue !== undefined);
+    const chosenAction = hlSess.activeHighlight.options[0]!.action;
+    const resolvedHl = resolveHighlightChoice(hlSess, chosenAction, world.seed, 0.5);
+    assert.equal(resolvedHl.nextSession.lastTimingGrade, 'sweet_spot');
+    assert.equal(resolvedHl.nextSession.lastTimingScore, 100);
+  }
+
+  // 5. UI integration checks for CareerHubPage & MatchPage AAA panels
+  const careerHubSrc = fs.readFileSync('src/ui/pages/CareerHubPage.tsx', 'utf8');
+  assert.ok(careerHubSrc.includes('resolveInteractiveLifeEvent'));
+  assert.ok(careerHubSrc.includes('negotiateTransferOffer'));
+  assert.ok(careerHubSrc.includes('acceptLoyaltyCounterOffer'));
+  assert.ok(careerHubSrc.includes('computeScoutWatchlist'));
+  assert.ok(careerHubSrc.includes('syncSquadRivalry'));
+
+  const matchPageSrc = fs.readFileSync('src/ui/pages/MatchPage.tsx', 'utf8');
+  assert.ok(matchPageSrc.includes('scoutingReport'));
+  assert.ok(matchPageSrc.includes('halftimeAdjustment'));
+  assert.ok(matchPageSrc.includes('offBallCommand'));
+  assert.ok(matchPageSrc.includes('tacticalCue'));
+  assert.ok(matchPageSrc.includes('precisionTimingLabel'));
+  assert.ok(matchPageSrc.includes('cursorToUse'));
+}
+
 testZeroUnicodeEmojis();
 testThaiBilateralSpacing();
 testEtheriaCatalogAndContent();
@@ -1157,4 +1406,5 @@ testHeroicCutInAndMatchBugfixes();
 testGlobalCatalogAndLeaguesExpansion();
 testAuditHardeningAndLocalization();
 testProgressionBalanceOverhaul();
-console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, global 32-nation/38-league/410+ copyright-safe clubs catalog, crests/kits, promotion/relegation, progression balance, audit hardening, and authentic match simulation verified.');
+testAaaSystemsIntegration();
+console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, global 32-nation/38-league/410+ copyright-safe clubs catalog, crests/kits, promotion/relegation, progression balance, AAA Indie systems, audit hardening, and authentic match simulation verified.');

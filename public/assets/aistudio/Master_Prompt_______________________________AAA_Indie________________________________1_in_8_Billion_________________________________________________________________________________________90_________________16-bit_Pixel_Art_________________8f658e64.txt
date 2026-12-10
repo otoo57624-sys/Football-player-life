@@ -1,0 +1,122 @@
+# MASTER PROMPT: AAA-GRADE 16-BIT FOOTBALL CAREER & LIFE SIMULATION — DEEP INTERACTIVE CHOICE EVENTS ("1 IN 8 BILLION" STYLE), PROACTIVE BIG-CLUB POACHING, 90-MINUTE TACTICAL MATCH AGENCY, SQUAD RIVALRIES & BESPOKE HERALDIC PIXEL CRESTS
+
+Act as a Principal Game Systems Architect, Lead Narrative & Life-Sim Designer, 2D Tactical Sports Engine Architect, 16-Bit Pixel-Art Heraldry & UI Craftsperson, and Senior TypeScript/React Engineer. Deliver **studio-grade, production-ready `TypeScript` + `React` code** with zero shortcuts, zero placeholder/stub functions, zero `any` type hacks, and 100% backward save-file compatibility.
+
+Inspect the entire repository first and read `PROGRESS.md` to understand the current codebase architecture, state reducers, match simulation engine, club database, portrait & cut-in renderers, and localization dictionaries. You are encouraged to modularize cleanly into well-structured domain modules while preserving all existing visual polish, weekly action budgets, birth destiny rerolls, and save data.
+
+---
+
+## ARCHITECTURAL & QUALITY MANDATE (ZERO SHORTCUTS)
+
+1. **Deep Modular Engineering:**
+   - Organize new systems into dedicated, strongly typed modules (e.g., `lifeEventsEngine.ts`, `transferPoachingEngine.ts`, `matchTacticsEngine.ts`, `clubCrestRenderer.tsx`, `squadRivalrySystem.ts`) rather than cramming monolithic logic into UI components.
+   - Every system must be genuinely functional, interconnected with player stats/morale/form/relationships/finances, and thoroughly covered by automated tests.
+2. **Preserve Every Core Project Standard:**
+   - **Title Screen Credit:** Display only `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) cleanly inside a gold-trimmed pixel badge.
+   - **Universal Pixel Gear Settings Button:** Accessible on **every single screen and modal**, with live `th`/`en` switching, selectable Thai fonts (`Chakra Petch`, `Noto Serif Thai`, `IBM Plex Sans Thai`), UI auto-fit & `50%`–`150%` scaling, chiptune BGM/SFX volume sliders, and multi-slot save management.
+   - **Non-Selectable Fate-Determined Birth with Unlimited Free Rerolls:** Zero manual dropdowns for birth nation, football culture tier, family socioeconomic background, dominant foot, or innate potential—paired with unlimited zero-cost **Reroll Destiny** buttons and the prominent gold-bordered motto plaque:
+     - Thai (`th`): `"ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!"`
+     - English (`en`): `"You don't need to be born with everything—building your legacy from nothing is far more thrilling!"`
+   - **100% Bespoke Pixel-Art Visuals (`Zero` Unicode Emojis):** Every icon, club crest, portrait, and `GOAL!!!` / `ASSIST!!!` / `SUPER SAVE!!!` celebration cut-in must use crisp pixel-art rendering (`image-rendering: pixelated`, `shape-rendering="crispEdges"`) with **zero Unicode emojis anywhere**.
+   - **Strict Thai Bilateral Typographic Spacing:** Enforce clean spaces **both before and after every number and English/Latin word** embedded inside Thai sentences across 100% of static dictionaries and dynamically interpolated runtime strings.
+
+---
+
+## SYSTEM 1: INTERACTIVE CHOICE-BASED WEEKLY EVENTS ("1 IN 8 BILLION" / LIFE-SIM ENGINE)
+
+**Design Philosophy:**
+Transform every week-to-week transition into a gripping, personal, unpredictable life-simulation experience modeled after *1 in 8 Billion* and *BitLife*. Events must **never** be passive text banners that auto-dismiss—they must present a vivid scenario card where the player reads the situation, weighs `2` to `4` meaningful choices, rolls against their attributes/traits/luck, and experiences immediate narrative and mechanical consequences plus multi-week story chains.
+
+1. **Interactive Scenario Card UI & Resolution Flow:**
+   - **Rich Illustrated Event Modal:** Displays:
+     - **Category & Stakes Tag** (e.g., *Everyday Life*, *Training Ground*, *Locker Room*, *Family & Roots*, *Media & Spotlight*, *Manager Crossroads*, *Medical & Risk*, *Career Milestone*).
+     - **Dynamic Contextual Narrative:** Automatically interpolates the player's actual name, age, current club, manager temperament, rival name, family background, or recent match result so every event feels custom-written for their exact life.
+     - **`2` to `4` Distinct Clickable Choices:** Each choice clearly communicates its personality/tactical stance (e.g., *Disciplined & Humble*, *Bold & Ambitious*, *Team-First Leader*, *High-Risk Gamble*) and displays relevant attribute check badges (such as `Composure`, `Discipline`, `Leadership`, `Stamina`, or `Reputation`) without spoiling exact RNG outcomes.
+     - **Immediate Outcome & Consequence Breakdown:** Clicking a choice resolves a weighted attribute + luck check (capable of **Critical Success**, **Standard Success**, or **Backfire / Setback**), displays a custom narrative epilogue explaining what happened, and animates clean resource/stat delta badges (`+Composure`, `+Manager Trust`, `-$200`, `+Fan Popularity`, `+Match Sharpness`, or unlocking a **Signature Playstyle Trait**).
+2. **Massive Curated Library Across All Career Stages (`60+` Distinct Hand-Crafted Scenarios + Multi-Week Story Chains):**
+   - **Category A — Grassroots, Youth & Everyday Footballer Life:**
+     - *Late-Night Temptation:* A popular teammate invites you to an exclusive city nightclub `48` hours before an important league clash—attend to boost social popularity at the risk of fatigue and manager fury, decline politely, or report the curfew breach.
+     - *After-Hours Mastery:* A grizzled veteran striker/defender stays after training to practice free kicks or body positioning—join for intense extra drills (draining energy for high skill XP) or prioritize recovery.
+     - *Roots & Family Sacrifices:* Your family back home faces an unexpected medical bill or younger sibling's school tuition—send a generous lump sum from your savings, arrange a modest monthly allowance, or focus on your own career expenses first.
+     - *Neighborhood Inspiration:* Kids from your hometown dirt pitch ask you to host a Sunday coaching clinic—inspire the next generation for huge local reputation and morale, or send signed gear instead.
+     - *Boot & Local Endorsements:* A local athletic brand offers a small sponsorship deal requiring media appearances during rest days.
+     - *Set-Piece Hierarchy:* You and a senior teammate both step up to claim free-kick/penalty duties—challenge them to a training-ground shootout, defer respectfully, or negotiate sharing duties.
+   - **Category B — Major Turning Points, Crises & Headline Drama:**
+     - *Viral Wonder-Goal & Press Ambush:* After a sensational match, journalists trap you in the mixed zone asking whether your current club is too small for your ambitions—give a diplomatic club-first answer, drop a bold headline quote that excites big-club scouts, or walk away silently.
+     - *Manager Sacking & New Tactical Regime:* After a string of poor results, the board sacks your manager and hires a strict disciplinarian with a totally different formation—stay late to master the new system, request an honest one-on-one tactical meeting, or ask your agent to test the transfer market.
+     - *Cup Final Painkiller Gamble:* You suffer a grade-1 knock days before a domestic cup final; the club doctor offers pain-killing injections to play through the pain—risk a severe multi-month injury for glory, play limited minutes off the bench, or sit out safely.
+     - *Club vs. Country Tug-of-War:* Your national team calls you up for an international tournament/qualifier right as your club fights a relegation/title six-pointer, and your club manager pressures you to fake a minor injury—answer your country's call proudly or bow to club pressure.
+     - *Dressing-Room Mutiny or Captaincy Test:* Senior players clash with the coach over harsh double training sessions—step up as a unifying leader, side with the players, or back the manager's authority.
+   - **Category C — Multi-Week Branching Story Arcs:**
+     - Choices made in early events set persistent narrative flags (`storyFlags`) that trigger follow-up events `3` to `8` weeks later (e.g., a media rival demanding a rematch interview, a grateful academy kid becoming your club's new wonderkid teammate years later, or a painkiller gamble causing a recurring hamstring scare that requires specialist rehab).
+
+---
+
+## SYSTEM 2: PROACTIVE BIG-CLUB POACHING, SCOUT TRACKING & CONTRACT NEGOTIATIONS
+
+**Design Philosophy:**
+Players should never have to beg for moves when they are dominating their league. When your player consistently delivers high match ratings, scores/assists regularly, or shines in cup runs, **bigger, wealthier, and more prestigious clubs must actively hunt for your signature**:
+
+1. **Live Scout Radar & Transfer Rumor Ecosystem:**
+   - Maintain a dynamic **Interested Clubs & Scout Watchlist** visible in the Transfer & Career Hub, calculated from your recent `5`-match average rating, seasonal goals/assists/clean sheets, OVR, age, potential, and competition prestige.
+   - Trigger live match-day alerts and news headlines when scouts from top-division or continental giants are spotted in the stands watching you play.
+2. **Incoming Transfer Bids & Lucrative Contract Proposals:**
+   - During summer and winter transfer windows—and via urgent pre-contract / deadline-day approaches—ambitious higher-tier clubs and wealthy foreign leagues automatically submit **Formal Contract Offers** directly to you.
+   - Each incoming offer displays:
+     - **Club Identity & Bespoke 16-Bit Pixel Crest**, league tier, club prestige (`1`–`100`), and continental competition qualification.
+     - **Financial Package:** Weekly wage (scaling realistically up to superstar salaries), signing-on lump sum bonus, per-goal / per-assist / per-clean-sheet performance bonuses, and contract length (`1`–`5` years).
+     - **Sporting Guarantees & Tactical Fit:** Promised squad role (*Rising Prospect*, *Rotation Challenger*, *First-Team Starter*, *Marquee Star*), release clause amount, and a clear **Tactical Compatibility Score** showing how well your playstyle fits the new manager's formation.
+3. **Interactive Counter-Negotiation & Current Club Loyalty Counter-Offers:**
+   - On any incoming offer, let the player **Accept Immediately**, **Decline Politely**, or **Enter Counter-Negotiation**—adjusting desired weekly wage, signing bonus, release clause, or squad role across `2`–`3` negotiation rounds (pushing too greedily risks the club withdrawing their offer).
+   - Whenever a prestigious club bids for you, your **Current Club** reacts dynamically: offering an improved **Loyalty Extension Contract** if you are a fan favorite, or triggering intense fan anger and derby hostility if you accept an offer from a bitter local rival.
+
+---
+
+## SYSTEM 3: 90-MINUTE ACTIVE OFF-BALL MATCH AGENCY, TACTICAL PUZZLES & PRECISION TIMING
+
+**Design Philosophy:**
+Make every live 2D match an engaging tactical battle of wits rather than passive watching:
+
+1. **Real-Time Off-Ball Tactical Command Bar (Active Throughout the Match):**
+   - Provide four responsive, touch-friendly live pitch commands docked cleanly in the match HUD so the player actively directs their player's movement during open play:
+     - **Make Forward Run (ฉีกตัวหาช่อง):** Sprint into open channels behind defenders; well-timed runs into passing lanes prompt AI teammates to thread passes directly to you.
+     - **Drop Deep & Link Play (ถอยลงมาเชื่อมเกม):** Check into midfield pockets to receive safe passes and dictate build-up tempo.
+     - **High Press & Close Down (บีบเพรสซิ่งแย่งบอล):** Press opposing ball carriers aggressively to force turnovers high up the pitch (consuming extra stamina).
+     - **Hold Position & Conserve Energy (คุมโซนประหยัดแรง):** Hold disciplined tactical shape while recovering short-term stamina for decisive late sprints.
+2. **Tactical Match Puzzles & Interactive Precision Timing Meter:**
+   - Upgrade **Key Highlight Moments** so the pitch visibly displays tactical vulnerabilities (such as a goalkeeper leaning toward the near post, a center-back on a yellow card, an exhausted fullback, or an unmarked winger overlapping on the far side). Choosing the action that exploits the live pitch cue earns substantial tactical bonuses.
+   - Include an interactive **Precision Timing & Power Gauge** during decisive highlights (shots, chips, through-balls, penalties, and reflex goalkeeper saves) where locking the moving cursor in the emerald/gold sweet spot executes clinical finishes, while mistiming risks shooting off-target or giving away possession.
+   - Maintain **100% continuous real-time ball physics** (`60fps` trajectory with `z`-height arc and ground shadow, zero teleportation), full on-pitch play-out before kickoff resets, and player-only `GOAL!!!` / `ASSIST!!!` / `SUPER SAVE!!!` 16-bit pixel cut-in celebrations synchronized with your customized appearance and club kit.
+3. **Pre-Match Opposition Scouting Report & `45'` Halftime Tactical Adjustment:**
+   - Before kickoff, review the opponent's formation, tactical style, key threat, and weak spot, then select a **Pre-Match Tactical Instruction**.
+   - At the `45'` halftime break, review first-half stats and manager feedback, then choose a **Halftime Adjustment** (e.g., *Exploit Flanks*, *High-Tempo Press*, *Save Energy for Counter*, *Roam Free*) to swing the second half.
+
+---
+
+## SYSTEM 4: SQUAD POSITION RIVALRIES, WEEKLY ACTION BUDGETS & LONG-TERM CAREER DEPTH
+
+1. **Active AI Position Rival & Starting XI Battle:**
+   - Every club assigns a named AI **Squad Rival** competing for your exact position. Weekly training effort, tactical fit, morale, and match form determine whether you start in the XI, fight off the bench as an impact sub, or earn the **Club Captaincy**.
+2. **Balanced Weekly Action Budget (`3` Points/Week) & Personal Support Staff:**
+   - Preserve the `3`-point weekly action budget and `1`-per-week free rest limit so every weekly choice matters.
+   - Allow players to invest wages into hiring **Personal Staff** (Private Skills Coach, Sports Physiotherapist, Performance Nutritionist, Tactical Video Analyst) with weekly salaries and tangible progression/recovery benefits, alongside realistic living expenses and pro boot durability.
+
+---
+
+## SYSTEM 5: BESPOKE 16-BIT PIXEL-ART HERALDIC CLUB CRESTS (INSPIRED BY REAL ORIGINS, 100% COPYRIGHT-SAFE)
+
+1. **Custom Multi-Layered Pixel Crests (`24x24` & `32x32` Crisp Grid):**
+   - Give every club across all global leagues and divisions a bespoke, multi-layered 16-bit pixel-art crest evoking its real-world city, historical kit colors, and symbolic heritage while remaining **100% copyright- and trademark-safe** (never copying official trademarked logos or text).
+   - Combine distinct shield frames (heater shield, circular wreath medallion, crowned shield, diamond, oval, laurel badge), authentic kit color patterns (vertical stripes, hoops, diagonal sash, halved split, quartered checkers), and crisp pixel emblems (lions, eagles, wolves, dragons, ships, anchors, castles, towers, stars, lightning bolts, cannons, trees) rendered consistently across league tables, match scoreboards, scouting reports, incoming transfer offers, portraits, and celebration cut-ins.
+
+---
+
+## SYSTEM 6: VERIFICATION, TESTING & HANDOVER
+
+1. **Comprehensive Automated Test Suite:**
+   - Verify `60+` interactive weekly events trigger with `2`–`4` selectable choices, resolve attribute/luck checks, apply accurate stat/financial/relationship deltas, and execute multi-week follow-up story flags.
+   - Verify strong match form triggers scout watchlists, incoming big-club transfer offers, counter-negotiations, and current-club loyalty counter-offers.
+   - Verify live off-ball commands, pre-match scouting, halftime adjustments, continuous real-time ball trajectory (zero teleportation), player-only pixel cut-ins, bespoke 16-bit club crests, zero Unicode emojis, and `100%` Thai bilateral spacing.
+2. **Clean Production Build & Documentation:**
+   - Run `npm run typecheck`, the full test suite, and `npm run build` until all checks pass with zero errors or warnings.
+   - Document every newly built system and architectural module cleanly in `PROGRESS.md` in both English and Thai.

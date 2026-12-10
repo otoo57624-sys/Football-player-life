@@ -2,6 +2,7 @@ import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog';
 import { enforceThaiBilateralSpacing } from '../data/i18n';
 import { AGENTS, NATIONS } from '../data/worldCatalog';
 import { createRng } from './prng';
+import { syncSquadRivalry } from './squadRivalrySystem';
 import type {
   AppearanceConfig,
   Attributes,
@@ -753,6 +754,8 @@ export function generateWorldUniverse(
     teammates,
     fixtures,
     transferOffers: [],
+    scoutWatchlist: [],
+    loyaltyCounterOffer: null,
     records: {
       mostCareerGoals: { holder: 'V. Ribeiro', value: 420, isPlayer: false },
       mostCareerAssists: { holder: 'L. Montoya', value: 245, isPlayer: false },
@@ -1098,7 +1101,7 @@ export function createInitialPlayerState(params: {
   const startingClub = world.clubs[startingClubId] ?? Object.values(world.clubs)[0]!;
   const weeklyWage = startingClub.tier === 0 ? 120 : startingClub.tier === 3 ? 450 : 950;
 
-  return {
+  const basePlayer: PlayerState = {
     name: name.trim() || 'Alex Starter',
     gender,
     age: 17,
@@ -1175,5 +1178,14 @@ export function createInitialPlayerState(params: {
     scandalsCount: 0,
     retired: false,
     ending: null,
+    storyFlags: {},
+    pendingFollowUps: [],
+    recentMatchRatings: [],
+    squadRivalry: null,
+  };
+
+  return {
+    ...basePlayer,
+    squadRivalry: syncSquadRivalry(basePlayer, world.teammates, startingClub, `${birth.seed}_init`),
   };
 }

@@ -1,8 +1,15 @@
-import { ACHIEVEMENTS, LIFE_EVENTS, evaluateCareerEnding } from '../data/eventsAndAchievements';
+import { ACHIEVEMENTS, evaluateCareerEnding } from '../data/eventsAndAchievements';
 import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog';
 import { enforceThaiBilateralSpacing, TACTICAL_STYLE_LABELS } from '../data/i18n';
 import { AGENTS, LIFESTYLE_ASSETS, NATIONS, PLAYSTYLE_TRAITS } from '../data/worldCatalog';
-import { createRng } from './prng';
+import { pickWeeklyLifeEvent } from './lifeEventsEngine';
+import { createRng, seededRandom } from './prng';
+import { syncSquadRivalry } from './squadRivalrySystem';
+import {
+  buildEnrichedTransferOffer,
+  computeScoutWatchlist,
+  evaluateProactivePoachingBids,
+} from './transferPoachingEngine';
 import type {
   Attributes,
   Club,
@@ -805,8 +812,18 @@ export function applyMatchResult(
     seasonSaves: player.seasonSaves + safeSaves,
     seasonRatingSum: Number((player.seasonRatingSum + safeRating).toFixed(2)),
     seasonMotm: player.seasonMotm + (isMotm ? 1 : 0),
+    recentMatchRatings: [...(player.recentMatchRatings ?? []), safeRating].slice(-5),
   };
   nextPlayer = checkAndUnlockTraits(nextPlayer);
+  nextPlayer = {
+    ...nextPlayer,
+    squadRivalry: syncSquadRivalry(
+      nextPlayer,
+      world.teammates,
+      club,
+      `${world.seed}_riv_${world.season}_${world.week}`,
+    ),
+  };
 
   // National team call-up & playable cap updates
   const homeNation = world.nations.find((n) => n.id === player.birth.nationId) ?? NATIONS[0]!;
@@ -893,12 +910,39 @@ export function applyMatchResult(
     newsFeed: nextNews,
   };
 
+  const poach = evaluateProactivePoachingBids(
+    nextPlayer,
+    nextWorld,
+    'hot_streak',
+    `${world.seed}_poach_${world.season}_${world.week}`,
+  );
+  if (poach.newOffers.length > 0 || poach.newsItems.length > 0 || poach.loyaltyCounterOffer) {
+    const existingOfferClubIds = new Set(nextWorld.transferOffers.map((o) => o.clubId));
+    const mergedOffers = [
+      ...nextWorld.transferOffers,
+      ...poach.newOffers.filter((o) => !existingOfferClubIds.has(o.clubId)),
+    ].slice(0, 5);
+    nextWorld = {
+      ...nextWorld,
+      transferOffers: mergedOffers,
+      scoutWatchlist: poach.watchlist,
+      loyaltyCounterOffer: poach.loyaltyCounterOffer ?? nextWorld.loyaltyCounterOffer ?? null,
+      newsFeed: [...poach.newsItems, ...nextWorld.newsFeed].slice(0, 20),
+    };
+  } else {
+    nextWorld = {
+      ...nextWorld,
+      scoutWatchlist: poach.watchlist,
+    };
+  }
+
   nextPlayer = checkAndUnlockAchievements(nextPlayer, nextWorld, session);
   return { player: nextPlayer, world: nextWorld, newlyInjured };
 }
 
 export function generateTransferOffers(player: PlayerState, world: WorldState): TransferOffer[] {
   const rng = createRng(`XFER::${world.seed}::${world.season}::${world.week}::${player.ovr}`);
+  const enrichedRng = seededRandom(`XFER_E::${world.seed}::${world.season}::${world.week}::${player.ovr}`);
   const currentClub = world.clubs[player.contract.clubId] ?? resolveFixtureClub(player.contract.clubId, world);
   const allClubs = Object.values(world.clubs).filter((c) => c.id !== currentClub.id);
 
@@ -916,32 +960,12 @@ export function generateTransferOffers(player: PlayerState, world: WorldState): 
   const pool = combinedPool.length >= 2 ? combinedPool : allClubs.slice(0, 12);
   const picked = rng.shuffle(pool).slice(0, rng.int(3, 5));
 
-  const agent = AGENTS.find((a) => a.id === player.agentId) ?? AGENTS[0]!;
-  const cloutMult = 1 + agent.clout * 0.004;
-
   return picked.map((club, idx) => {
-    const baseWage = Math.round(
-      (club.tier === 1 ? 14000 : club.tier === 2 ? 4200 : club.tier === 3 ? 1400 : 250) *
-        (0.75 + (player.ovr - 50) * 0.04) *
-        cloutMult,
-    );
-    const squadRole: SquadRole =
-      player.ovr >= club.midfieldRating + 4
-        ? 'rotation'
-        : 'prospect';
-
+    const offer = buildEnrichedTransferOffer(player, club, world, 'window', enrichedRng);
     return {
+      ...offer,
       id: `offer_${world.season}_${world.week}_${idx}`,
-      clubId: club.id,
-      weeklyWage: Math.max(180, baseWage),
-      years: rng.int(2, 4),
-      appearanceBonus: Math.round(baseWage * 0.12),
-      goalBonus: Math.round(baseWage * 0.18),
-      releaseClause: Math.round(baseWage * 140),
-      squadRole,
-      isLoan: player.age <= 21 && club.tier < currentClub.tier && rng.chance(0.35),
-      isRivalClub: club.id === currentClub.rivalClubId,
-      expiresWeek: world.week + 4,
+      expiresWeek: Math.min(40, world.week + 4),
     };
   });
 }
@@ -968,10 +992,17 @@ export function acceptTransferOffer(
 
   const fanHit = offer.isRivalClub ? -25 : 0;
   const startingRoleAtNewClub: SquadRole =
-    player.ovr >= newClub.midfieldRating + 5 ? 'rotation' : 'prospect';
+    offer.negotiationStatus === 'accepted' || offer.negotiationStatus === 'countered'
+      ? offer.squadRole
+      : player.ovr >= newClub.midfieldRating + 5
+        ? 'rotation'
+        : 'prospect';
+  const signingBonus = Math.max(0, offer.signingBonus ?? 0);
 
   let nextPlayer: PlayerState = {
     ...player,
+    money: Math.max(0, player.money + signingBonus),
+    careerEarnings: Math.max(0, player.careerEarnings + signingBonus),
     fanApproval: Math.max(5, player.fanApproval + fanHit),
     managerTrust: 58,
     clubsPlayedCount: player.clubsPlayedCount + 1,
@@ -995,6 +1026,7 @@ export function acceptTransferOffer(
     teammates: newTeammates,
     fixtures: newFixtures,
     transferOffers: [],
+    loyaltyCounterOffer: null,
     newsFeed: [
       {
         id: `news_xfer_${world.season}_${world.week}`,
@@ -1013,6 +1045,16 @@ export function acceptTransferOffer(
     ].slice(0, 20),
   };
 
+  nextWorld.scoutWatchlist = computeScoutWatchlist(nextPlayer, nextWorld);
+  nextPlayer = {
+    ...nextPlayer,
+    squadRivalry: syncSquadRivalry(
+      nextPlayer,
+      newTeammates,
+      newClub,
+      `${world.seed}_riv_xfer_${world.season}_${world.week}`,
+    ),
+  };
   nextPlayer = checkAndUnlockAchievements(nextPlayer, nextWorld);
   return { player: nextPlayer, world: nextWorld };
 }
@@ -1164,17 +1206,74 @@ export function advanceWeek(
     week: nextWeek,
     fixtures: nextFixtures,
     leagues: syncedLeagues,
-    transferOffers: world.transferOffers.filter((o) => o.expiresWeek >= nextWeek),
+    transferOffers: world.transferOffers.filter(
+      (o) => o.expiresWeek >= nextWeek && o.negotiationStatus !== 'walked_away',
+    ),
+    loyaltyCounterOffer:
+      world.loyaltyCounterOffer && world.loyaltyCounterOffer.expiresWeek >= nextWeek
+        ? world.loyaltyCounterOffer
+        : null,
   };
 
-  // Refresh transfer offers during mid-season and end-of-season windows
-  if (nextWeek === 12 || nextWeek === 26 || nextWeek === 36) {
-    nextWorld.transferOffers = generateTransferOffers(nextPlayer, nextWorld);
+  nextPlayer = {
+    ...nextPlayer,
+    squadRivalry: syncSquadRivalry(
+      nextPlayer,
+      world.teammates,
+      club,
+      `${world.seed}_riv_${world.season}_${nextWeek}`,
+    ),
+  };
+
+  // Refresh transfer offers & scout watchlist during transfer windows or weekly tracking
+  if (nextWeek === 1 || nextWeek === 12 || nextWeek === 13 || nextWeek === 26 || nextWeek === 27 || nextWeek === 36) {
+    const windowPoach = evaluateProactivePoachingBids(
+      nextPlayer,
+      nextWorld,
+      'window',
+      `${world.seed}_win_${world.season}_${nextWeek}`,
+    );
+    const mergedWindowOffers =
+      nextWeek === 12 || nextWeek === 26 || nextWeek === 36
+        ? generateTransferOffers(nextPlayer, nextWorld)
+        : [
+            ...nextWorld.transferOffers,
+            ...windowPoach.newOffers.filter(
+              (o) => !nextWorld.transferOffers.some((e) => e.clubId === o.clubId),
+            ),
+          ].slice(0, 5);
+    nextWorld = {
+      ...nextWorld,
+      transferOffers: mergedWindowOffers,
+      scoutWatchlist: windowPoach.watchlist,
+      loyaltyCounterOffer: windowPoach.loyaltyCounterOffer ?? nextWorld.loyaltyCounterOffer ?? null,
+      newsFeed: [...windowPoach.newsItems, ...nextWorld.newsFeed].slice(0, 20),
+    };
+  } else {
+    nextWorld.scoutWatchlist = computeScoutWatchlist(nextPlayer, nextWorld);
   }
 
+  const hasDueFollowUp = (nextPlayer.pendingFollowUps ?? []).some(
+    (fu) =>
+      nextWorld.season > fu.triggerSeason ||
+      (nextWorld.season === fu.triggerSeason && nextWorld.week >= fu.triggerWeek),
+  );
   let triggeredEvent: LifeEvent | null = null;
-  if (rng.chance(0.28)) {
-    triggeredEvent = rng.pick(LIFE_EVENTS);
+  if (hasDueFollowUp || rng.chance(0.3)) {
+    const picked = pickWeeklyLifeEvent(
+      nextPlayer,
+      nextWorld,
+      `EVT::${world.seed}::${nextWorld.season}::${nextWorld.week}`,
+    );
+    triggeredEvent = picked.event;
+    if (picked.consumedFollowUpIndex !== null && nextPlayer.pendingFollowUps) {
+      nextPlayer = {
+        ...nextPlayer,
+        pendingFollowUps: nextPlayer.pendingFollowUps.filter(
+          (_, idx) => idx !== picked.consumedFollowUpIndex,
+        ),
+      };
+    }
   }
 
   // End of Season rollover at week 41
@@ -1511,13 +1610,14 @@ function processEndOfSeason(
     seasonMotm: 0,
   };
 
-  const nextWorld: WorldState = {
+  const baseEndWorld: WorldState = {
     ...world,
     season: nextSeason,
     week: 1,
     clubs: updatedClubs,
     leagues: resetLeagues,
     fixtures: freshFixtures,
+    loyaltyCounterOffer: null,
     transferOffers: generateTransferOffers(nextPlayer, { ...world, clubs: updatedClubs, leagues: resetLeagues }),
     newsFeed: [
       ...promoNews,
@@ -1532,6 +1632,11 @@ function processEndOfSeason(
       },
       ...world.newsFeed,
     ].slice(0, 20),
+  };
+
+  const nextWorld: WorldState = {
+    ...baseEndWorld,
+    scoutWatchlist: computeScoutWatchlist(nextPlayer, baseEndWorld),
   };
 
   return { player: nextPlayer, world: nextWorld };
@@ -1853,6 +1958,15 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
       p?.unlockedAchievementIds && typeof p.unlockedAchievementIds === 'object'
         ? p.unlockedAchievementIds
         : { ach_first_step: { season: 1, week: 1 } },
+    storyFlags:
+      p?.storyFlags && typeof p.storyFlags === 'object' && !Array.isArray(p.storyFlags)
+        ? p.storyFlags
+        : {},
+    pendingFollowUps: Array.isArray(p?.pendingFollowUps) ? p.pendingFollowUps : [],
+    recentMatchRatings: Array.isArray(p?.recentMatchRatings)
+      ? p.recentMatchRatings.filter((r): r is number => typeof r === 'number' && Number.isFinite(r)).slice(-5)
+      : [],
+    squadRivalry: p?.squadRivalry ?? null,
     contract: {
       ...p.contract,
       clubId: resolvedClubId,
@@ -1860,6 +1974,38 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
       yearsRemaining: Math.max(1, Math.round(clampFinite(p?.contract?.yearsRemaining, 2, 1, 10))),
     },
   };
+
+  const normalizedTeammates = (slot.world?.teammates ?? []).map((tm) => ({
+    ...tm,
+    appearance: normalizeAppearance(tm.appearance),
+  }));
+
+  const normalizedWorld: WorldState = {
+    ...slot.world,
+    season: Math.max(1, Math.round(clampFinite(slot.world?.season, 1, 1, 99))),
+    week: Math.min(40, Math.max(1, Math.round(clampFinite(slot.world?.week, 1, 1, 40)))),
+    nations: slot.world?.nations?.length ? slot.world.nations : NATIONS,
+    clubs: normalizedClubs,
+    leagues: normalizedLeagues,
+    fixtures: Array.isArray(slot.world?.fixtures) ? slot.world.fixtures : [],
+    transferOffers: Array.isArray(slot.world?.transferOffers) ? slot.world.transferOffers : [],
+    scoutWatchlist: Array.isArray(slot.world?.scoutWatchlist) ? slot.world.scoutWatchlist : [],
+    loyaltyCounterOffer: slot.world?.loyaltyCounterOffer ?? null,
+    newsFeed: Array.isArray(slot.world?.newsFeed) ? slot.world.newsFeed : [],
+    teammates: normalizedTeammates,
+  };
+
+  if (!normalizedPlayer.squadRivalry) {
+    normalizedPlayer.squadRivalry = syncSquadRivalry(
+      normalizedPlayer,
+      normalizedTeammates,
+      normalizedClubs[resolvedClubId],
+      `${normalizedWorld.seed}_norm`,
+    );
+  }
+  if (!normalizedWorld.scoutWatchlist || normalizedWorld.scoutWatchlist.length === 0) {
+    normalizedWorld.scoutWatchlist = computeScoutWatchlist(normalizedPlayer, normalizedWorld);
+  }
 
   const validStyles = new Set(['gegenpress', 'counter', 'tiki_taka', 'low_block', 'wing_play']);
   const normalizedManager: ManagerModeState | null = slot.managerMode
@@ -1885,21 +2031,7 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
     ...slot,
     player: normalizedPlayer,
     managerMode: normalizedManager,
-    world: {
-      ...slot.world,
-      season: Math.max(1, Math.round(clampFinite(slot.world?.season, 1, 1, 99))),
-      week: Math.min(40, Math.max(1, Math.round(clampFinite(slot.world?.week, 1, 1, 40)))),
-      nations: slot.world?.nations?.length ? slot.world.nations : NATIONS,
-      clubs: normalizedClubs,
-      leagues: normalizedLeagues,
-      fixtures: Array.isArray(slot.world?.fixtures) ? slot.world.fixtures : [],
-      transferOffers: Array.isArray(slot.world?.transferOffers) ? slot.world.transferOffers : [],
-      newsFeed: Array.isArray(slot.world?.newsFeed) ? slot.world.newsFeed : [],
-      teammates: (slot.world?.teammates ?? []).map((tm) => ({
-        ...tm,
-        appearance: normalizeAppearance(tm.appearance),
-      })),
-    },
+    world: normalizedWorld,
   };
 }
 

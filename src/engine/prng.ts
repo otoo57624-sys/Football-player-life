@@ -76,6 +76,10 @@ export function createRng(seed: string | number): SeededRng {
   return { next, int, float, pick, weightedPick, shuffle, chance };
 }
 
+export function seededRandom(seed: string | number): () => number {
+  return createRng(seed).next;
+}
+
 export function generateRandomSeed(entropyCounter = 0): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const now = Date.now() + entropyCounter * 7919;
