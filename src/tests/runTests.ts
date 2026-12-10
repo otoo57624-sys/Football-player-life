@@ -346,6 +346,26 @@ function testUiFxAndMotionModules(): void {
   assert.ok(matchSrc.includes('carrierId'), 'Match engine must track active ball carrier');
   assert.ok(matchSrc.includes('actionState'), 'Match engine must compute player action states');
   assert.ok(matchSrc.includes('buildBallPhysics'), 'Match engine must compute continuous ballPhysics');
+  assert.ok(matchSrc.includes('headingX'), 'Match engine must compute 8-direction heading vectors');
+  assert.ok(matchSrc.includes('setPieceType'), 'Match engine must track set pieces');
+  assert.ok(matchSrc.includes("'throw_in'") && matchSrc.includes("'corner'"), 'Match engine must support throw-ins and corners');
+  assert.ok(matchSrc.includes("'interception'"), 'Match engine must support live pass interceptions');
+  assert.ok(matchSrc.includes("'post_rebound'"), 'Match engine must support goalpost ricochets');
+
+  const pitchSrc = fs.readFileSync('src/ui/PitchCanvas.tsx', 'utf8');
+  assert.ok(pitchSrc.includes('hoveredAction'), 'PitchCanvas must preview hovered highlight trajectory');
+  assert.ok(pitchSrc.includes('paused'), 'PitchCanvas must freeze cleanly when paused');
+  assert.ok(pitchSrc.includes('drawGoal3D'), 'PitchCanvas must render 3D goalposts and net waves');
+  assert.ok(pitchSrc.includes("'crouch'") && pitchSrc.includes("'catch'"), 'PitchCanvas must render GK crouch and catch poses');
+  assert.ok(pitchSrc.includes('particlesRef'), 'PitchCanvas must emit turf and post spark particles');
+
+  const matchPageSrc = fs.readFileSync('src/ui/pages/MatchPage.tsx', 'utf8');
+  assert.ok(matchPageSrc.includes('handleSkipToEnd'), 'MatchPage must include Skip to End control');
+  assert.ok(matchPageSrc.includes('pauseMatch'), 'MatchPage must include Pause/Resume control');
+  const hlSectionIdx = matchPageSrc.indexOf("session.phase === 'highlight'");
+  const ftSectionIdx = matchPageSrc.indexOf("session.phase === 'fulltime'");
+  const hlBlock = matchPageSrc.slice(hlSectionIdx, ftSectionIdx);
+  assert.equal(hlBlock.includes('fixed inset-0'), false, 'Key Highlight UI must stay inline without blocking the 2D pitch');
 
   const settingsSample: SettingsState = {
     language: 'th',

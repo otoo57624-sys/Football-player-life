@@ -31,18 +31,22 @@ function buildBallPhysics(params: {
   const dist = Math.hypot(targetX - fromX, targetY - fromY);
   const defaultDur =
     kind === 'kickoff'
-      ? 0.24
+      ? 0.34
       : kind === 'dribble'
-        ? 0.26
+        ? 0.24
         : kind === 'shot_power' || kind === 'goal_net'
           ? Math.max(0.24, Math.min(0.45, dist / 68))
-          : kind === 'shot_finesse'
-            ? Math.max(0.32, Math.min(0.52, dist / 52))
-            : kind === 'chip' || kind === 'cross' || kind === 'clearance' || kind === 'set_piece'
-              ? Math.max(0.42, Math.min(0.72, dist / 34))
-              : kind === 'save_deflect' || kind === 'post_rebound'
-                ? 0.34
-                : Math.max(0.28, Math.min(0.55, dist / 42));
+          : kind === 'shot_finesse' || kind === 'free_kick'
+            ? Math.max(0.32, Math.min(0.54, dist / 46))
+            : kind === 'chip' || kind === 'cross' || kind === 'clearance' || kind === 'set_piece' || kind === 'corner' || kind === 'goal_kick'
+              ? Math.max(0.42, Math.min(0.72, dist / 33))
+              : kind === 'throw_in'
+                ? Math.max(0.32, Math.min(0.54, dist / 30))
+                : kind === 'save_deflect' || kind === 'post_rebound'
+                  ? 0.34
+                  : kind === 'interception'
+                    ? Math.max(0.2, Math.min(0.36, dist / 48))
+                    : Math.max(0.28, Math.min(0.55, dist / 42));
 
   const durationSec = params.durationSec ?? defaultDur;
   const safeDur = Math.max(0.18, durationSec);
@@ -51,15 +55,25 @@ function buildBallPhysics(params: {
   const vz =
     kind === 'chip'
       ? 33
-      : kind === 'cross' || kind === 'clearance' || kind === 'set_piece'
-        ? 25
-        : kind === 'shot_finesse' || kind === 'through_ball' || kind === 'post_rebound'
-          ? 14
-          : kind === 'shot_power' || kind === 'goal_net' || kind === 'save_deflect'
-            ? 10
-            : kind === 'pass'
-              ? Math.min(9, dist * 0.45)
-              : 0;
+      : kind === 'goal_kick'
+        ? 29
+        : kind === 'corner'
+          ? 27
+          : kind === 'cross' || kind === 'clearance' || kind === 'set_piece'
+            ? 25
+            : kind === 'free_kick'
+              ? 21
+              : kind === 'throw_in'
+                ? 15
+                : kind === 'shot_finesse' || kind === 'through_ball' || kind === 'post_rebound'
+                  ? 14
+                  : kind === 'shot_power' || kind === 'goal_net' || kind === 'save_deflect'
+                    ? 10
+                    : kind === 'interception'
+                      ? 5
+                      : kind === 'pass'
+                        ? Math.min(9, dist * 0.45)
+                        : 0;
 
   return {
     x: targetX,
@@ -128,6 +142,8 @@ function buildPitchEntities(
       targetY: slot.y,
       shirtNumber: idx + 1,
       facing: 1,
+      headingX: 1,
+      headingY: 0,
       actionState: 'idle',
     });
   });
@@ -146,6 +162,8 @@ function buildPitchEntities(
       targetY: slot.y,
       shirtNumber: idx + 1,
       facing: -1,
+      headingX: -1,
+      headingY: 0,
       actionState: 'idle',
     });
   });
@@ -204,6 +222,7 @@ export function createMatchSession(params: {
       kind: 'kickoff',
     }),
     refereeSignal: 'kickoff',
+    setPieceType: 'kickoff',
     goalCelebrationTicks: 0,
     possessionHome: 50,
     possessionTeam: 'home',
@@ -817,118 +836,251 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
       }
     }
     next.refereeSignal = 'goal';
+    next.setPieceType = 'none';
     next.goalCelebrationTicks = Math.max(0, (session.goalCelebrationTicks ?? 1) - 1);
   } else if (wasGoalFinishing) {
-    // Clean center-spot kickoff reset after goal celebration finishes
+    // Clean center-spot kickoff reset with visible kickoff pass to supporting midfielder
     const kickoffTeam: 'home' | 'away' = session.ballX > 50 ? 'away' : 'home';
+    const kickDir = kickoffTeam === 'home' ? 1 : -1;
+    const passTargetX = 50 - kickDir * 6;
+    const passTargetY = 46;
+    const kickerId = kickoffTeam === 'home' ? 'h_10' : 'a_10';
+    const receiverId = kickoffTeam === 'home' ? 'h_6' : 'a_6';
     next.possessionTeam = kickoffTeam;
-    next.ballX = 50;
-    next.ballY = 50;
-    next.ballTargetX = 50;
-    next.ballTargetY = 50;
-    next.carrierId = kickoffTeam === 'home' ? 'h_10' : 'a_10';
+    next.ballX = passTargetX;
+    next.ballY = passTargetY;
+    next.ballTargetX = passTargetX;
+    next.ballTargetY = passTargetY;
+    next.carrierId = receiverId;
     next.refereeSignal = 'kickoff';
+    next.setPieceType = 'kickoff';
     next.goalCelebrationTicks = 0;
     next.ballPhysics = buildBallPhysics({
       prevSeq,
       fromX: 50,
       fromY: 50,
-      targetX: 50,
-      targetY: 50,
+      targetX: passTargetX,
+      targetY: passTargetY,
       kind: 'kickoff',
     });
     for (const ent of next.entities) {
       const basePool = ent.team === 'home' ? HOME_SLOTS : AWAY_SLOTS;
       const base = basePool[ent.shirtNumber - 1] ?? basePool[0]!;
-      const kickSpotX = ent.id === next.carrierId ? 50 : base.x;
-      const kickSpotY = ent.id === next.carrierId ? 50 : base.y;
+      const kickSpotX = ent.id === kickerId ? 50 : ent.id === receiverId ? passTargetX : base.x;
+      const kickSpotY = ent.id === kickerId ? 50 : ent.id === receiverId ? passTargetY : base.y;
       ent.targetX = kickSpotX;
       ent.targetY = kickSpotY;
-      ent.x = ent.x + (kickSpotX - ent.x) * 0.72;
-      ent.y = ent.y + (kickSpotY - ent.y) * 0.72;
+      ent.x = kickSpotX;
+      ent.y = kickSpotY;
       ent.facing = ent.team === 'home' ? 1 : -1;
-      ent.actionState = ent.id === next.carrierId ? 'control' : 'run';
+      ent.headingX = ent.team === 'home' ? 1 : -1;
+      ent.headingY = 0;
+      ent.actionState = ent.id === kickerId ? 'pass' : ent.id === receiverId ? 'control' : 'idle';
     }
   } else {
     next.refereeSignal = 'none';
+    next.setPieceType = 'none';
     const prevBallX = session.ballX;
     const prevBallY = session.ballY;
     const prevCarrier = next.entities.find((e) => e.id === session.carrierId);
-    const possTeam: 'home' | 'away' = rng.chance(homeShare / 100) ? 'home' : 'away';
-    next.possessionTeam = possTeam;
+    let possTeam: 'home' | 'away' = rng.chance(homeShare / 100) ? 'home' : 'away';
     const attackDir = possTeam === 'home' ? 1 : -1;
     const isHighlightMinute = !next.redCarded && next.highlightsRemaining.includes(nextMinute);
-
-    // Continuous progressive pass / transition kinematics (bounded displacement, zero teleport)
-    const rawAdvance = attackDir * rng.float(6, 17);
-    const lateralSwitch = rng.chance(0.24) ? rng.float(-19, 19) : rng.float(-11, 11);
-    let candX = Math.min(92, Math.max(8, prevBallX + rawAdvance));
-    let candY = Math.min(89, Math.max(11, prevBallY + lateralSwitch));
-
-    // If a highlight triggers this minute, route the pass smoothly toward the user's on-pitch feet
     const userEnt = next.entities.find((e) => e.isUser);
-    if (isHighlightMinute && userEnt && userEnt.role !== 'GK') {
-      candX = userEnt.x;
-      candY = userEnt.y;
-    }
 
-    // Clamp max continuous pass travel per tick to 22 pitch units
-    const rawDist = Math.hypot(candX - prevBallX, candY - prevBallY);
-    if (rawDist > 22) {
-      const scale = 22 / rawDist;
-      candX = prevBallX + (candX - prevBallX) * scale;
-      candY = prevBallY + (candY - prevBallY) * scale;
-    }
-
-    // Snap target to an actual receiver on possession team near candX/candY for foot-to-foot passes
+    let passKind: BallEventKind = 'pass';
+    let passFromX = prevBallX;
+    let passFromY = prevBallY;
     let carrierId = '';
-    let bestDist = Infinity;
-    for (const ent of next.entities) {
-      if (ent.team !== possTeam) continue;
-      if (ent.role === 'GK' && candX > 18 && candX < 82) continue;
-      const d = Math.hypot(ent.x - candX, ent.y - candY);
-      if (d < bestDist) {
-        bestDist = d;
-        carrierId = ent.id;
+    let isSetPieceTick = false;
+
+    // Organic Set Pieces (Throw-ins, Corners, Goal Kicks) without ball teleporting
+    if (!isHighlightMinute && (prevBallY <= 13 || prevBallY >= 87) && rng.chance(0.28)) {
+      isSetPieceTick = true;
+      next.setPieceType = 'throw_in';
+      passKind = 'throw_in';
+      passFromX = Math.min(89, Math.max(11, prevBallX));
+      passFromY = prevBallY <= 13 ? 9.5 : 90.5;
+      const inY = passFromY < 50 ? passFromY + rng.float(10, 15) : passFromY - rng.float(10, 15);
+      const inX = Math.min(90, Math.max(10, passFromX + attackDir * rng.float(2, 10)));
+      next.ballX = Number(inX.toFixed(2));
+      next.ballY = Number(inY.toFixed(2));
+      const taker =
+        next.entities.find((e) => e.team === possTeam && (e.role === 'LB' || e.role === 'RB')) ??
+        next.entities.find((e) => e.team === possTeam && e.role !== 'GK');
+      if (taker) {
+        taker.x = passFromX;
+        taker.y = passFromY;
+        taker.actionState = 'pass';
+      }
+      let bestD = Infinity;
+      for (const ent of next.entities) {
+        if (ent.team !== possTeam || ent.role === 'GK' || ent.id === taker?.id) continue;
+        const d = Math.hypot(ent.x - next.ballX, ent.y - next.ballY);
+        if (d < bestD) {
+          bestD = d;
+          carrierId = ent.id;
+        }
+      }
+    } else if (!isHighlightMinute && (prevBallX >= 84 || prevBallX <= 16) && rng.chance(0.18)) {
+      const attackingEnd = (prevBallX >= 84 && possTeam === 'home') || (prevBallX <= 16 && possTeam === 'away');
+      if (attackingEnd) {
+        isSetPieceTick = true;
+        next.setPieceType = 'corner';
+        passKind = 'corner';
+        passFromX = prevBallX >= 84 ? 91.5 : 8.5;
+        passFromY = prevBallY < 50 ? 11.5 : 88.5;
+        const targetX = prevBallX >= 84 ? 82 : 18;
+        const targetY = 42 + rng.float(0, 16);
+        // Clamp displacement from prevBallX/Y so physics remain smoothly bounded
+        const dx = targetX - prevBallX;
+        const dy = targetY - prevBallY;
+        const d = Math.hypot(dx, dy);
+        if (d > 24) {
+          next.ballX = Number((prevBallX + (dx / d) * 24).toFixed(2));
+          next.ballY = Number((prevBallY + (dy / d) * 24).toFixed(2));
+        } else {
+          next.ballX = Number(targetX.toFixed(2));
+          next.ballY = Number(targetY.toFixed(2));
+        }
+        const cornerTaker =
+          next.entities.find((e) => e.team === possTeam && (e.role === 'LW' || e.role === 'RW' || e.role === 'CAM')) ??
+          next.entities.find((e) => e.team === possTeam && e.role !== 'GK');
+        if (cornerTaker) {
+          cornerTaker.x = passFromX;
+          cornerTaker.y = passFromY;
+          cornerTaker.actionState = 'kick';
+        }
+        const targetSt = next.entities.find((e) => e.team === possTeam && e.role === 'ST');
+        carrierId = targetSt?.id ?? (possTeam === 'home' ? 'h_10' : 'a_10');
+      } else {
+        isSetPieceTick = true;
+        next.setPieceType = 'goal_kick';
+        passKind = 'goal_kick';
+        passFromX = prevBallX <= 16 ? 8 : 92;
+        passFromY = 50;
+        const gk = next.entities.find((e) => e.team === possTeam && e.role === 'GK');
+        if (gk) {
+          gk.x = passFromX;
+          gk.y = passFromY;
+          gk.actionState = 'kick';
+        }
+        const gkOutX = prevBallX <= 16 ? 25 : 75;
+        const gkOutY = rng.chance(0.5) ? 38 : 62;
+        const dx = gkOutX - prevBallX;
+        const dy = gkOutY - prevBallY;
+        const d = Math.hypot(dx, dy);
+        if (d > 24) {
+          next.ballX = Number((prevBallX + (dx / d) * 24).toFixed(2));
+          next.ballY = Number((prevBallY + (dy / d) * 24).toFixed(2));
+        } else {
+          next.ballX = Number(gkOutX.toFixed(2));
+          next.ballY = Number(gkOutY.toFixed(2));
+        }
+        const cb = next.entities.find((e) => e.team === possTeam && e.role === 'CB');
+        carrierId = cb?.id ?? (possTeam === 'home' ? 'h_2' : 'a_2');
       }
     }
-    const receiver = next.entities.find((e) => e.id === carrierId);
-    if (isHighlightMinute && userEnt && userEnt.role !== 'GK') {
-      carrierId = userEnt.id;
-      next.ballX = Number(candX.toFixed(2));
-      next.ballY = Number(candY.toFixed(2));
-      userEnt.x = next.ballX;
-      userEnt.y = next.ballY;
-    } else if (receiver && bestDist <= 14 && Math.hypot(receiver.x - prevBallX, receiver.y - prevBallY) <= 22) {
-      next.ballX = Number(Math.min(93, Math.max(7, receiver.x + attackDir * rng.float(0.5, 3))).toFixed(2));
-      next.ballY = Number(Math.min(89, Math.max(11, receiver.y + rng.float(-2, 2))).toFixed(2));
-    } else {
-      next.ballX = Number(Math.min(93, Math.max(7, candX)).toFixed(2));
-      next.ballY = Number(Math.min(89, Math.max(11, candY)).toFixed(2));
+
+    if (!isSetPieceTick) {
+      // Continuous progressive pass / transition kinematics (bounded displacement, zero teleport)
+      const rawAdvance = attackDir * rng.float(6, 17);
+      const lateralSwitch = rng.chance(0.24) ? rng.float(-19, 19) : rng.float(-11, 11);
+      let candX = Math.min(92, Math.max(8, prevBallX + rawAdvance));
+      let candY = Math.min(89, Math.max(11, prevBallY + lateralSwitch));
+
+      // If a highlight triggers this minute, route the pass smoothly toward the user's on-pitch feet
+      if (isHighlightMinute && userEnt && userEnt.role !== 'GK') {
+        candX = userEnt.x;
+        candY = userEnt.y;
+      }
+
+      // Clamp max continuous pass travel per tick to 22 pitch units
+      const rawDist = Math.hypot(candX - prevBallX, candY - prevBallY);
+      if (rawDist > 22) {
+        const scale = 22 / rawDist;
+        candX = prevBallX + (candX - prevBallX) * scale;
+        candY = prevBallY + (candY - prevBallY) * scale;
+      }
+
+      // Snap target to an actual receiver on possession team near candX/candY for foot-to-foot passes
+      let bestDist = Infinity;
+      for (const ent of next.entities) {
+        if (ent.team !== possTeam) continue;
+        if (ent.role === 'GK' && candX > 18 && candX < 82) continue;
+        const d = Math.hypot(ent.x - candX, ent.y - candY);
+        if (d < bestDist) {
+          bestDist = d;
+          carrierId = ent.id;
+        }
+      }
+      const receiver = next.entities.find((e) => e.id === carrierId);
+      if (isHighlightMinute && userEnt && userEnt.role !== 'GK') {
+        carrierId = userEnt.id;
+        next.ballX = Number(candX.toFixed(2));
+        next.ballY = Number(candY.toFixed(2));
+        userEnt.x = next.ballX;
+        userEnt.y = next.ballY;
+      } else if (receiver && bestDist <= 14 && Math.hypot(receiver.x - prevBallX, receiver.y - prevBallY) <= 22) {
+        next.ballX = Number(Math.min(93, Math.max(7, receiver.x + attackDir * rng.float(0.5, 3))).toFixed(2));
+        next.ballY = Number(Math.min(89, Math.max(11, receiver.y + rng.float(-2, 2))).toFixed(2));
+      } else {
+        next.ballX = Number(Math.min(93, Math.max(7, candX)).toFixed(2));
+        next.ballY = Number(Math.min(89, Math.max(11, candY)).toFixed(2));
+      }
+
+      const passDist = Math.hypot(next.ballX - prevBallX, next.ballY - prevBallY);
+      const sameCarrier = prevCarrier && prevCarrier.id === carrierId;
+      passKind =
+        sameCarrier && passDist < 8
+          ? 'dribble'
+          : Math.abs(next.ballY - prevBallY) > 13
+            ? 'cross'
+            : passDist > 13
+              ? 'through_ball'
+              : 'pass';
+
+      // Live Pass Interception Check along the ground pass line
+      if (!isHighlightMinute && (passKind === 'pass' || passKind === 'through_ball') && passDist > 5) {
+        const segDx = next.ballX - prevBallX;
+        const segDy = next.ballY - prevBallY;
+        const segLenSq = segDx * segDx + segDy * segDy;
+        if (segLenSq > 1) {
+          for (const opp of next.entities) {
+            if (opp.team === possTeam || opp.role === 'GK') continue;
+            const proj = ((opp.x - prevBallX) * segDx + (opp.y - prevBallY) * segDy) / segLenSq;
+            if (proj > 0.16 && proj < 0.86) {
+              const cx = prevBallX + segDx * proj;
+              const cy = prevBallY + segDy * proj;
+              const perpDist = Math.hypot(opp.x - cx, opp.y - cy);
+              if (perpDist <= 2.6 && rng.chance(0.55)) {
+                next.ballX = Number(opp.x.toFixed(2));
+                next.ballY = Number(opp.y.toFixed(2));
+                possTeam = opp.team;
+                carrierId = opp.id;
+                passKind = 'interception';
+                opp.actionState = 'slide';
+                break;
+              }
+            }
+          }
+        }
+      }
     }
 
+    next.possessionTeam = possTeam;
     next.ballTargetX = next.ballX;
     next.ballTargetY = next.ballY;
     next.carrierId = carrierId || (possTeam === 'home' ? 'h_10' : 'a_10');
 
-    const passDist = Math.hypot(next.ballX - prevBallX, next.ballY - prevBallY);
-    const sameCarrier = prevCarrier && prevCarrier.id === next.carrierId;
-    const passKind: BallEventKind =
-      sameCarrier && passDist < 8
-        ? 'dribble'
-        : Math.abs(next.ballY - prevBallY) > 13
-          ? 'cross'
-          : passDist > 13
-            ? 'through_ball'
-            : 'pass';
-
     next.ballPhysics = buildBallPhysics({
       prevSeq,
-      fromX: prevBallX,
-      fromY: prevBallY,
+      fromX: passFromX,
+      fromY: passFromY,
       targetX: next.ballX,
       targetY: next.ballY,
       kind: passKind,
+      spin: passKind === 'corner' ? (passFromY < 50 ? 1.5 : -1.5) : 0,
     });
 
     const ballBias = (next.ballX - 50) * 0.42;
@@ -995,23 +1147,38 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
       ent.x = ent.x + (ent.targetX - ent.x) * 0.58;
       ent.y = ent.y + (ent.targetY - ent.y) * 0.58;
 
-      const moveDist = Math.hypot(ent.x - prevX, ent.y - prevY);
-      if (Math.abs(ent.x - prevX) > 0.35) {
-        ent.facing = ent.x >= prevX ? 1 : -1;
+      const dx = ent.x - prevX;
+      const dy = ent.y - prevY;
+      const moveDist = Math.hypot(dx, dy);
+      if (moveDist > 0.45) {
+        ent.headingX = Number((dx / moveDist).toFixed(3));
+        ent.headingY = Number((dy / moveDist).toFixed(3));
       } else {
-        ent.facing = next.ballX >= ent.x ? 1 : -1;
+        const bdx = next.ballX - ent.x;
+        const bdy = next.ballY - ent.y;
+        const bd = Math.hypot(bdx, bdy);
+        if (bd > 0.1) {
+          ent.headingX = Number((bdx / bd).toFixed(3));
+          ent.headingY = Number((bdy / bd).toFixed(3));
+        }
       }
+      ent.facing = (ent.headingX ?? 1) >= 0 ? 1 : -1;
 
       const distToBall = Math.hypot(ent.x - next.ballX, ent.y - next.ballY);
-      if (ent.id === next.carrierId) {
+      if (ent.actionState === 'slide' && passKind === 'interception' && ent.id === next.carrierId) {
+        // Preserve interception slide pose
+      } else if (isSetPieceTick && (ent.actionState === 'pass' || ent.actionState === 'kick')) {
+        // Preserve set-piece taker kick/throw pose
+      } else if (ent.id === next.carrierId) {
         ent.actionState = passKind === 'dribble' ? 'dribble' : 'control';
       } else if (prevCarrier && ent.id === prevCarrier.id && passKind !== 'dribble') {
         ent.actionState = 'pass';
-        ent.facing = next.ballX >= ent.x ? 1 : -1;
       } else if (flippedPossession && !isTeamInPossession && distToBall < 8 && !isGk) {
         ent.actionState = 'slide';
-      } else if (passKind === 'cross' && distToBall < 11 && !isGk) {
+      } else if ((passKind === 'cross' || passKind === 'corner') && distToBall < 11 && !isGk) {
         ent.actionState = 'header';
+      } else if (isGk && (isHome ? next.ballX < 36 : next.ballX > 64)) {
+        ent.actionState = 'crouch';
       } else {
         ent.actionState = moveDist > 1.8 ? 'run' : 'idle';
       }
@@ -1325,12 +1492,34 @@ export function resolveHighlightChoice(
         ),
       });
     } else {
-      const onTarget = rng.chance(0.55);
+      const onTarget = rng.chance(0.58);
+      const hitPost = onTarget && rng.chance(0.38);
       if (onTarget) next.playerShotsOnTarget += 1;
       next.playerRating = Number(Math.max(4.5, next.playerRating - 0.1).toFixed(1));
       outcome = onTarget ? 'saved' : 'miss';
-      const endX = onTarget ? (next.isHomeUser ? 88 : 12) : attackX;
-      const endY = onTarget ? (rng.chance(0.5) ? 38 : 62) : rng.chance(0.5) ? 30 : 70;
+      const postY = rng.chance(0.5) ? 39.5 : 60.5;
+      const endX = hitPost
+        ? next.isHomeUser
+          ? 86
+          : 14
+        : onTarget
+          ? next.isHomeUser
+            ? 88
+            : 12
+          : next.isHomeUser
+            ? 97
+            : 3;
+      const endY = hitPost
+        ? postY < 50
+          ? 44
+          : 56
+        : onTarget
+          ? rng.chance(0.5)
+            ? 38
+            : 62
+          : rng.chance(0.5)
+            ? 28
+            : 72;
       next.ballX = endX;
       next.ballY = endY;
       next.ballTargetX = endX;
@@ -1342,10 +1531,18 @@ export function resolveHighlightChoice(
         fromY: startY,
         targetX: endX,
         targetY: endY,
-        kind: onTarget ? 'save_deflect' : actionKind === 'chip' ? 'chip' : actionKind === 'finesse' ? 'shot_finesse' : 'shot_power',
+        kind: hitPost
+          ? 'post_rebound'
+          : onTarget
+            ? 'save_deflect'
+            : actionKind === 'chip'
+              ? 'chip'
+              : actionKind === 'finesse'
+                ? 'shot_finesse'
+                : 'shot_power',
         spin: actionKind === 'finesse' ? (startY > 50 ? -1.8 : 1.8) : 0,
       });
-      setUserAndGkPose('shoot', onTarget ? 'dive' : 'idle');
+      setUserAndGkPose('shoot', hitPost ? 'dive' : onTarget ? 'dive' : 'crouch');
       next.lastAnimation = {
         type: outcome,
         actionKind,
@@ -1354,20 +1551,24 @@ export function resolveHighlightChoice(
         endX,
         endY,
         timer: 3,
-        bannerEn: onTarget ? 'GREAT SAVE!' : 'OFF TARGET!',
-        bannerTh: onTarget ? 'ติดเซฟ!' : 'หลุดกรอบ!',
+        bannerEn: hitPost ? 'OFF THE POST!' : onTarget ? 'GREAT SAVE!' : 'OFF TARGET!',
+        bannerTh: hitPost ? 'ชนเสาเต็ม ๆ!' : onTarget ? 'ติดเซฟ!' : 'หลุดกรอบ!',
       };
       next.commentary.unshift({
         id: `c_hl_${hl.minute}`,
         minute: hl.minute,
         type: 'highlight',
-        textEn: onTarget
-          ? `Agonizingly close! The keeper fingertips your ${option.labelEn} onto the post!`
-          : `Inches wide! Your ambitious ${option.labelEn} whistles past the upright.`,
+        textEn: hitPost
+          ? `CLANG! Your ${option.labelEn} rattles off the woodwork and bounces clear!`
+          : onTarget
+            ? `Agonizingly close! The keeper fingertips your ${option.labelEn} away from the corner!`
+            : `Inches wide! Your ambitious ${option.labelEn} whistles past the upright.`,
         textTh: enforceThaiBilateralSpacing(
-          onTarget
-            ? `เกือบได้เฮ! ผู้รักษาประตูพุ่งปัดลูก ${option.labelTh} ชนเสาอย่างหวุดหวิด`
-            : `เฉียดเสาออกไปนิดเดียว! ลูก ${option.labelTh} พุ่งหลุดกรอบไปอย่างน่าเสียดาย`,
+          hitPost
+            ? `เสียงเสาดังสนั่น! ลูก ${option.labelTh} พุ่งชนเสากระดอนออกมาอย่างน่าเสียดาย`
+            : onTarget
+              ? `เกือบได้เฮ! ผู้รักษาประตูพุ่งปัดลูก ${option.labelTh} ออกไปได้อย่างหวุดหวิด`
+              : `เฉียดเสาออกไปนิดเดียว! ลูก ${option.labelTh} พุ่งหลุดกรอบไปอย่างน่าเสียดาย`,
         ),
       });
     }
@@ -1518,7 +1719,7 @@ export function resolveHighlightChoice(
         targetY: parryY,
         kind: 'save_deflect',
       });
-      setUserAndGkPose('dive', 'idle');
+      setUserAndGkPose(action === 'gk_reflex_parry' ? 'catch' : 'dive', 'idle');
       next.lastAnimation = {
         type: 'saved',
         actionKind: 'save',

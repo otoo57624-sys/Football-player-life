@@ -477,6 +477,8 @@ export type PitchPlayerActionState =
   | 'shoot'
   | 'slide'
   | 'dive'
+  | 'crouch'
+  | 'catch'
   | 'celebrate';
 
 export type BallEventKind =
@@ -490,6 +492,11 @@ export type BallEventKind =
   | 'shot_finesse'
   | 'clearance'
   | 'set_piece'
+  | 'throw_in'
+  | 'corner'
+  | 'free_kick'
+  | 'goal_kick'
+  | 'interception'
   | 'save_deflect'
   | 'post_rebound'
   | 'goal_net';
@@ -522,6 +529,8 @@ export type PitchPlayerEntity = {
   targetY: number;
   shirtNumber: number;
   facing?: 1 | -1;
+  headingX?: number;
+  headingY?: number;
   actionState?: PitchPlayerActionState;
 };
 
@@ -563,6 +572,7 @@ export type MatchSession = {
   ballTargetY: number;
   ballPhysics?: BallPhysicsState;
   refereeSignal?: 'none' | 'goal' | 'foul' | 'yellow' | 'red' | 'kickoff' | 'offside';
+  setPieceType?: 'none' | 'kickoff' | 'throw_in' | 'corner' | 'goal_kick' | 'free_kick';
   goalCelebrationTicks?: number;
   possessionHome: number;
   possessionTeam?: 'home' | 'away';

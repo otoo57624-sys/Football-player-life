@@ -1,0 +1,70 @@
+# MASTER PROMPT: FOCUSED LIVE 2D MATCH ENGINE OVERHAUL — TRUE CONTINUOUS REAL-TIME BALL & PLAYER SIMULATION (ZERO TELEPORTATION)
+
+Act as a Principal 2D Sports Physics & Match Simulation Architect, Pixel-Art Canvas Animation Engineer, and Senior TypeScript/React Engineer. Deliver production-grade `TypeScript` + `React` code with zero shortcuts, zero stub logic, zero `any` type hacks, and 100% backward save-file compatibility.
+
+Inspect the entire repository first and read `PROGRESS.md` to understand the current match view and simulation state. **Focus 100% of this task exclusively on making the Live 2D Match Screen and Match Simulation Engine extraordinarily realistic, fluid, readable, and visually compelling**—do not alter unrelated career menus, birth destiny systems, or save structures.
+
+---
+
+## 1. ELIMINATE BALL TELEPORTATION & BUILD TRUE CONTINUOUS REAL-TIME PITCH PHYSICS
+
+**Root Cause Fix & Continuous Motion Mandate:**
+Currently, the ball snaps/teleports abruptly between coordinates, players move stiffly in disconnected jumps, and highlight choices resolve as isolated text banners without visibly playing out on the pitch. Replace that disconnected loop with a **true `60fps` continuous real-time 2D physics and state-machine match engine**:
+
+1. **Continuous Ball Physics & Visible Trajectory (`x`, `y`, `z` Altitude, Spin & Friction):**
+   - Simulate the ball as a continuous physical body updated smoothly every animation frame (`requestAnimationFrame` with clamped delta-time):
+     - **Dribbling:** When a player carries the ball, the ball stays visibly tethered just ahead of their stride, tapping forward rhythmically in sync with their running footsteps.
+     - **Ground Passes & Through-Balls:** The ball visibly travels across the grass from the passer's foot toward the target point/receiver with realistic turf deceleration, spinning motion, and live interception checks if a defender crosses its path.
+     - **Lofted Passes, Crosses, Clearances & Chips:** The ball follows a smooth parabolic `z`-height arc while its dark ground shadow separates below it and scales with altitude, bouncing naturally on the grass upon landing.
+     - **Shots, Keeper Saves, Post Rebounds & Goals:** Shots streak visibly from the shooter's boot toward the goal frame—either bulging and rippling the back of the net, deflecting off the diving goalkeeper's gloves for a live rebound or corner kick, bouncing off the goalpost/crossbar with realistic physics, or flying wide past the goal line.
+   - **Never snap or teleport the ball** during active play. Even on throw-ins, corners, free kicks, goal kicks, and kickoffs, show the taker positioning at the ball and visibly kicking it into play.
+
+---
+
+## 2. SEAMLESS INTERACTIVE KEY HIGHLIGHT MOMENTS INTEGRATED WITH LIVE PITCH ACTION
+
+**Play-Out-On-The-Pitch Highlight Mandate:**
+Make **Key Highlight Moments** feel directly connected to the live 2D pitch rather than a disconnected popup box:
+
+1. **Organic Build-Up & Smooth Time-Slow Trigger:**
+   - Do **not** randomly interrupt play with an out-of-nowhere popup while the ball is across the field. Instead, let the live play build up organically (for example, a teammate threads a pass toward the player, or an attacker dribbles into the player's defensive zone).
+   - Right as the ball arrives at the player or the critical 1-on-1 duel begins, smoothly ease the match into dramatic **Tactical Slow-Motion** with a glowing focus ring around the player and clean directional visual cues on the pitch (showing shot lanes, passing lanes, or dribble paths) alongside the compact tactical decision card.
+2. **Immediate Live Execution on the Pitch After Choosing:**
+   - The moment the player selects an action (such as power shot, finesse chip, through-ball pass, skill dribble, or sliding tackle), close the decision overlay and **immediately animate the player executing that exact action in real time on the 2D pitch**:
+     - If they choose a shot, watch the player wind up, strike the ball, watch the ball fly toward the goal, and watch the goalkeeper dive to save or miss as the net ripples.
+     - If they choose a through-ball, watch the ball slice between defenders to a sprinting teammate who finishes the attack.
+     - If they choose a dribble or tackle, watch the 1-on-1 duel resolve physically with turf dust, stumbled defenders, or referee whistle/card animations before seamlessly resuming normal match flow.
+
+---
+
+## 3. EXPRESSIVE 2D PIXEL PLAYERS, GOALKEEPERS & LIVING STADIUM ATMOSPHERE
+
+**Rich Visual Craft & Broadcast Polish Mandate:**
+Upgrade the visual quality and animation richness of the match canvas so watching a match feels like a classic 16-bit football broadcast:
+
+1. **Multi-Frame Player & Goalkeeper Animations (`24x32` Crisp Pixel Sprites):**
+   - Give every player on the pitch smooth 8-direction facing, speed-scaled running leg/arm cycles, kick wind-up and follow-through poses, sliding tackle animations with grass-blade particles, header jumps, and dynamic goalkeeper animations (ready crouch, side-shuffle, full-stretch horizontal dive, and ball catch).
+   - Clearly distinguish the user's player with an active pulsing gold/cyan tactical ring, stamina arc underneath their feet, and clean floating role indicator.
+   - When a goal is scored, animate the scorer sprinting toward the touchline/corner flag while teammates converge to celebrate, paired with a crisp broadcast **GOAL!** banner overlay and subtle camera shake.
+2. **Detailed Stadium Pitch, Nets, Weather & Animated Crowd:**
+   - Render rich two-tone mowed grass stripes, crisp penalty boxes, 3D-angled goalposts with animated net-wave physics when struck by the ball, fluttering corner flags, animated pitch-side LED sponsor boards, dynamic weather particles (sunlight shafts, diagonal rain streaks with splashes, snow), and animated multi-colored pixel spectators who wave scarves and jump when goals or big saves happen.
+3. **Clean Match Controls & Responsive Layout:**
+   - Keep `1x`, `2x`, `4x` speed controls, Pause/Resume, and Skip-to-End functional and responsive across mobile, tablet, and desktop viewports (`50%`–`150%` UI scale + auto-fit), with zero clipped buttons or overlapping panels.
+
+---
+
+## 4. STRICT PRESERVATION OF CORE PROJECT STANDARDS
+
+1. **Preserve All Core Standards & Existing Data:**
+   - Keep `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) on the Title screen.
+   - Keep the persistent **Pixel Gear Settings Button** accessible on every screen including the Live Match view.
+   - Maintain **100% bespoke pixel-art icons** (`image-rendering: pixelated`, `shape-rendering="crispEdges"`) with **zero Unicode emojis anywhere**.
+   - Preserve 100% English/Thai bilingual parity, selectable Thai fonts, and **strict bilateral spaces around all numbers and English/Latin words inside Thai strings**.
+   - Keep all existing career progression, birth destiny rerolls, portrait customization, and save-file compatibility completely intact.
+
+---
+
+## 5. VERIFICATION & HANDOVER
+
+1. Update and run automated tests verifying continuous frame-by-frame ball movement (confirming zero abrupt coordinate teleports during passes, shots, and highlight resolutions), clean state transitions during highlight decisions, zero Unicode emojis, and strict Thai bilateral spacing.
+2. Verify `npm run build` compiles cleanly with zero TypeScript or bundling errors, and document the 2D match engine overhaul in `PROGRESS.md` in both English and Thai.

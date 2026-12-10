@@ -402,6 +402,26 @@ export const I18N = {
     en: 'Attacking',
     th: 'บุกเต็มกำลัง',
   },
+  pauseMatch: {
+    en: 'Pause',
+    th: 'หยุดชั่วคราว',
+  },
+  resumeMatch: {
+    en: 'Resume',
+    th: 'เล่นต่อ',
+  },
+  skipToEnd: {
+    en: 'Skip to End',
+    th: 'จำลองจนจบเกม',
+  },
+  tacticalSlowMo: {
+    en: 'Tactical Slow-Motion',
+    th: 'สโลว์โมชันตัดสินใจ',
+  },
+  pausedStatus: {
+    en: 'Paused',
+    th: 'พักเกมชั่วคราว',
+  },
   noEmptySaveSlots: {
     en: 'No saved careers found yet.',
     th: 'ยังไม่มีข้อมูลเซฟอาชีพที่บันทึกไว้',
