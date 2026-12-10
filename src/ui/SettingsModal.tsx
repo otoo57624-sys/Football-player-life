@@ -1,11 +1,17 @@
-import { useRef, useState } from 'react';
-import { I18N, tr } from '../data/i18n';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { I18N, enforceThaiBilateralSpacing, tr } from '../data/i18n';
+import {
+  MUSIC_CATALOG,
+  MUSIC_MOOD_LABELS,
+  getTrackTitle,
+} from '../data/musicCatalog';
 import { pixelAudio } from '../engine/audio';
-import type { Language, SettingsState, ThaiFont } from '../engine/types';
+import type { Language, MusicMood, SettingsState, ThaiFont } from '../engine/types';
 import { PixelIcon } from './PixelIcon';
 
 type SettingsModalProps = {
   settings: SettingsState;
+  autoFitScale?: number;
   onUpdate: (next: SettingsState) => void;
   hasActiveGame: boolean;
   onSaveNow?: () => void;
@@ -14,8 +20,20 @@ type SettingsModalProps = {
   onReturnToTitle?: () => void;
 };
 
+const MOOD_FILTERS: { id: 'all' | MusicMood; en: string; th: string }[] = [
+  { id: 'all', en: 'All (30)', th: 'ทั้งหมด (30)' },
+  { id: 'title_anthem', ...MUSIC_MOOD_LABELS.title_anthem },
+  { id: 'hub_upbeat', ...MUSIC_MOOD_LABELS.hub_upbeat },
+  { id: 'training_drive', ...MUSIC_MOOD_LABELS.training_drive },
+  { id: 'life_chill', ...MUSIC_MOOD_LABELS.life_chill },
+  { id: 'match_hype', ...MUSIC_MOOD_LABELS.match_hype },
+  { id: 'derby_boss', ...MUSIC_MOOD_LABELS.derby_boss },
+  { id: 'triumph_legacy', ...MUSIC_MOOD_LABELS.triumph_legacy },
+];
+
 export function GlobalSettingsButton({
   settings,
+  autoFitScale = 1,
   onUpdate,
   hasActiveGame,
   onSaveNow,
@@ -25,8 +43,15 @@ export function GlobalSettingsButton({
 }: SettingsModalProps) {
   const [open, setOpen] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string>('');
+  const [moodFilter, setMoodFilter] = useState<'all' | MusicMood>('all');
+  const [, setAudioTick] = useState(0);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const lang = settings.language;
+
+  useEffect(() => {
+    if (!open) return;
+    return pixelAudio.subscribe(() => setAudioTick((v) => v + 1));
+  }, [open]);
 
   const setLang = (language: Language) => {
     pixelAudio.playSfx('click');
@@ -57,6 +82,20 @@ export function GlobalSettingsButton({
     reader.readAsText(file);
   };
 
+  const playbackState = pixelAudio.getPlaybackState();
+  const currentTrack = pixelAudio.getCurrentTrack();
+  const audioMode = settings.audioMode ?? playbackState.audioMode;
+  const loopMode = settings.jukeboxLoop ?? playbackState.loopMode;
+
+  const filteredTracks = useMemo(() => {
+    if (moodFilter === 'all') return MUSIC_CATALOG;
+    return MUSIC_CATALOG.filter((t) => t.mood === moodFilter);
+  }, [moodFilter]);
+
+  const effectivePercent = settings.autoFit
+    ? Math.round(autoFitScale * 100)
+    : settings.uiScale;
+
   return (
     <>
       <button
@@ -76,11 +115,11 @@ export function GlobalSettingsButton({
 
       {open && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-3 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >
-          <div className="pixel-panel animate-modal-in w-full max-w-xl p-4 sm:p-5 text-slate-100 max-h-[92vh] overflow-y-auto space-y-4">
+          <div className="pixel-panel animate-modal-in w-full max-w-2xl p-4 sm:p-5 text-slate-100 max-h-[92vh] overflow-y-auto space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-400/25 pb-3">
               <div className="flex items-center gap-2">
                 <PixelIcon id="gear" size={22} />
@@ -100,99 +139,136 @@ export function GlobalSettingsButton({
               </button>
             </div>
 
-            {/* Language */}
-            <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-300">
-                {tr(lang, I18N.language.en, I18N.language.th)}
-              </label>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setLang('th')}
-                  className={`pixel-btn py-2 px-3 text-sm font-bold ${
-                    settings.language === 'th'
-                      ? 'pixel-btn-emerald'
-                      : 'pixel-btn-slate'
-                  }`}
-                >
-                  ภาษาไทย (TH)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLang('en')}
-                  className={`pixel-btn py-2 px-3 text-sm font-bold ${
-                    settings.language === 'en'
-                      ? 'pixel-btn-emerald'
-                      : 'pixel-btn-slate'
-                  }`}
-                >
-                  English (EN)
-                </button>
-              </div>
-            </div>
-
-            {/* Thai Display Font */}
-            <div className="space-y-2">
-              <label className="block text-xs font-bold text-slate-300">
-                {tr(lang, I18N.thaiFont.en, I18N.thaiFont.th)}
-              </label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                {(
-                  [
-                    { id: 'chakra', label: 'Chakra Petch' },
-                    { id: 'noto-serif', label: 'Noto Serif Thai' },
-                    { id: 'ibm-plex', label: 'IBM Plex Sans Thai' },
-                  ] as const
-                ).map((f) => (
+            {/* Language & Thai Display Font */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-300">
+                  {tr(lang, I18N.language.en, I18N.language.th)}
+                </label>
+                <div className="grid grid-cols-2 gap-2">
                   <button
-                    key={f.id}
                     type="button"
-                    onClick={() => setFont(f.id)}
-                    className={`pixel-btn py-2 px-2 text-xs font-bold ${
-                      settings.thaiFont === f.id
-                        ? 'pixel-btn-gold'
-                        : 'pixel-btn-slate'
+                    onClick={() => setLang('th')}
+                    className={`pixel-btn py-2 px-3 text-xs sm:text-sm font-bold ${
+                      settings.language === 'th' ? 'pixel-btn-emerald' : 'pixel-btn-slate'
                     }`}
                   >
-                    {f.label}
+                    ภาษาไทย (TH)
                   </button>
-                ))}
+                  <button
+                    type="button"
+                    onClick={() => setLang('en')}
+                    className={`pixel-btn py-2 px-3 text-xs sm:text-sm font-bold ${
+                      settings.language === 'en' ? 'pixel-btn-emerald' : 'pixel-btn-slate'
+                    }`}
+                  >
+                    English (EN)
+                  </button>
+                </div>
               </div>
-            </div>
 
-            {/* UI Scale & Auto-Fit */}
-            <div className="space-y-2 pixel-panel-dark p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-200">
-                  {tr(lang, I18N.uiScale.en, I18N.uiScale.th)}: {settings.uiScale}%
-                </span>
-                <label className="flex items-center gap-2 text-xs cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={settings.autoFit}
-                    onChange={(e) =>
-                      onUpdate({ ...settings, autoFit: e.target.checked })
-                    }
-                    className="w-4 h-4 accent-emerald-500"
-                  />
-                  <span>{tr(lang, I18N.autoFitViewport.en, I18N.autoFitViewport.th)}</span>
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-slate-300">
+                  {tr(lang, I18N.thaiFont.en, I18N.thaiFont.th)}
                 </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      { id: 'chakra', label: 'Chakra' },
+                      { id: 'noto-serif', label: 'Noto Serif' },
+                      { id: 'ibm-plex', label: 'IBM Plex' },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setFont(f.id)}
+                      className={`pixel-btn py-2 px-1.5 text-[11px] font-bold ${
+                        settings.thaiFont === f.id ? 'pixel-btn-gold' : 'pixel-btn-slate'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
               </div>
-              <input
-                type="range"
-                min={50}
-                max={150}
-                step={5}
-                value={settings.uiScale}
-                disabled={settings.autoFit}
-                onChange={(e) =>
-                  onUpdate({ ...settings, uiScale: Number(e.target.value) })
-                }
-                className="w-full accent-amber-400"
-              />
             </div>
 
-            {/* Audio Controls */}
+            {/* Display Scale: Auto vs Manual Mode */}
+            <div className="space-y-2.5 pixel-panel-dark p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-200">
+                  {enforceThaiBilateralSpacing(
+                    tr(
+                      lang,
+                      `Display Scale (${effectivePercent}%)`,
+                      `โหมดปรับขนาดหน้าจอ (${effectivePercent}%)`,
+                    ),
+                  )}
+                </span>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      pixelAudio.playSfx('click');
+                      onUpdate({ ...settings, autoFit: true });
+                    }}
+                    className={`pixel-btn px-2.5 py-1 text-[11px] font-bold ${
+                      settings.autoFit ? 'pixel-btn-emerald' : 'pixel-btn-slate'
+                    }`}
+                  >
+                    {tr(lang, 'Auto Fit', 'โหมดอัตโนมัติ (พอดีจอ)')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      pixelAudio.playSfx('click');
+                      onUpdate({ ...settings, autoFit: false });
+                    }}
+                    className={`pixel-btn px-2.5 py-1 text-[11px] font-bold ${
+                      !settings.autoFit ? 'pixel-btn-gold' : 'pixel-btn-slate'
+                    }`}
+                  >
+                    {tr(lang, 'Manual Scale', 'โหมดปรับขนาดเอง')}
+                  </button>
+                </div>
+              </div>
+
+              {!settings.autoFit && (
+                <div className="space-y-2 pt-1">
+                  <input
+                    type="range"
+                    min={50}
+                    max={150}
+                    step={5}
+                    value={settings.uiScale}
+                    onChange={(e) =>
+                      onUpdate({ ...settings, uiScale: Number(e.target.value) })
+                    }
+                    className="w-full accent-amber-400"
+                  />
+                  <div className="grid grid-cols-6 gap-1">
+                    {[75, 90, 100, 115, 125, 150].map((pct) => (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => {
+                          pixelAudio.playSfx('click');
+                          onUpdate({ ...settings, uiScale: pct });
+                        }}
+                        className={`pixel-btn py-1 text-[10px] font-bold ${
+                          settings.uiScale === pct ? 'pixel-btn-sapphire' : 'pixel-btn-slate'
+                        }`}
+                      >
+                        {pct}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Volume Controls */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="pixel-panel-dark p-3 space-y-2">
                 <div className="flex items-center justify-between">
@@ -259,14 +335,175 @@ export function GlobalSettingsButton({
               </div>
             </div>
 
-            {/* Match Speed & Motion Accessibility */}
+            {/* 16-Bit Chiptune Jukebox (30 Tracks, Auto Mood vs Manual Select) */}
+            <div className="pixel-panel-dark p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5">
+                  <PixelIcon id="music" size={16} />
+                  <span className="text-xs font-bold text-amber-300">
+                    {enforceThaiBilateralSpacing(
+                      tr(lang, '16-Bit Chiptune Jukebox', 'เครื่องเล่นเพลง 16-Bit Chiptune'),
+                    )}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      pixelAudio.unlock();
+                      pixelAudio.playSfx('click');
+                      pixelAudio.setAudioMode('auto');
+                      onUpdate({ ...settings, audioMode: 'auto' });
+                    }}
+                    className={`pixel-btn px-2 py-1 text-[10px] font-bold ${
+                      audioMode === 'auto' ? 'pixel-btn-emerald' : 'pixel-btn-slate'
+                    }`}
+                  >
+                    {tr(lang, 'Auto Mood', 'เปลี่ยนตามบรรยากาศ')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      pixelAudio.unlock();
+                      pixelAudio.playSfx('click');
+                      pixelAudio.setAudioMode('manual');
+                      onUpdate({
+                        ...settings,
+                        audioMode: 'manual',
+                        selectedTrackId: currentTrack.id,
+                      });
+                    }}
+                    className={`pixel-btn px-2 py-1 text-[10px] font-bold ${
+                      audioMode === 'manual' ? 'pixel-btn-gold' : 'pixel-btn-slate'
+                    }`}
+                  >
+                    {tr(lang, 'Manual Track', 'เลือกเพลงเอง')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      pixelAudio.playSfx('click');
+                      const nextLoop = loopMode === 'playlist' ? 'single' : 'playlist';
+                      pixelAudio.setLoopMode(nextLoop);
+                      onUpdate({ ...settings, jukeboxLoop: nextLoop });
+                    }}
+                    className="pixel-btn pixel-btn-sapphire px-2 py-1 text-[10px] font-bold"
+                  >
+                    {loopMode === 'playlist'
+                      ? tr(lang, 'Loop: Playlist', 'วน: รายการเพลง')
+                      : tr(lang, 'Loop: Single', 'วน: เพลงเดียว')}
+                  </button>
+                </div>
+              </div>
+
+              {/* Now Playing Bar + Prev/Next */}
+              <div className="bg-slate-950/90 border border-sky-400/35 px-2.5 py-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[10px] text-sky-300 font-bold">
+                    {tr(
+                      lang,
+                      MUSIC_MOOD_LABELS[currentTrack.mood].en,
+                      MUSIC_MOOD_LABELS[currentTrack.mood].th,
+                    )}{' '}
+                    · {currentTrack.bpm} BPM
+                  </div>
+                  <div className="text-xs font-bold text-amber-200 truncate">
+                    {getTrackTitle(currentTrack, lang)}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      pixelAudio.unlock();
+                      pixelAudio.playSfx('click');
+                      const id = pixelAudio.prevTrack();
+                      onUpdate({ ...settings, selectedTrackId: id });
+                    }}
+                    className="pixel-btn pixel-btn-slate px-2 py-1 text-[11px] font-bold"
+                    aria-label="Previous track"
+                  >
+                    &lt;
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      pixelAudio.unlock();
+                      pixelAudio.playSfx('click');
+                      const id = pixelAudio.nextTrack();
+                      onUpdate({ ...settings, selectedTrackId: id });
+                    }}
+                    className="pixel-btn pixel-btn-slate px-2 py-1 text-[11px] font-bold"
+                    aria-label="Next track"
+                  >
+                    &gt;
+                  </button>
+                </div>
+              </div>
+
+              {/* Mood Filter Pills + Track List */}
+              <div className="flex flex-wrap gap-1">
+                {MOOD_FILTERS.map((mf) => (
+                  <button
+                    key={mf.id}
+                    type="button"
+                    onClick={() => {
+                      pixelAudio.playSfx('click');
+                      setMoodFilter(mf.id);
+                    }}
+                    className={`pixel-btn px-2 py-0.5 text-[10px] font-bold ${
+                      moodFilter === mf.id ? 'pixel-btn-sapphire' : 'pixel-btn-slate'
+                    }`}
+                  >
+                    {enforceThaiBilateralSpacing(tr(lang, mf.en, mf.th))}
+                  </button>
+                ))}
+              </div>
+
+              <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
+                {filteredTracks.map((trk, idx) => {
+                  const isActive = trk.id === currentTrack.id;
+                  return (
+                    <button
+                      key={trk.id}
+                      type="button"
+                      onClick={() => {
+                        pixelAudio.unlock();
+                        pixelAudio.playSfx('click');
+                        pixelAudio.setAudioMode('manual');
+                        pixelAudio.selectTrack(trk.id);
+                        onUpdate({
+                          ...settings,
+                          audioMode: 'manual',
+                          selectedTrackId: trk.id,
+                        });
+                      }}
+                      className={`w-full text-left px-2.5 py-1.5 border text-xs flex items-center justify-between gap-2 transition-colors ${
+                        isActive
+                          ? 'bg-amber-950/60 border-amber-400 text-amber-200 font-bold'
+                          : 'bg-slate-950/65 border-slate-800 text-slate-300 hover:border-sky-400/50'
+                      }`}
+                    >
+                      <span className="truncate">
+                        {idx + 1}. {getTrackTitle(trk, lang)}
+                      </span>
+                      <span className="text-[10px] text-slate-400 shrink-0 tabular-nums">
+                        {trk.bpm} BPM
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Match Speed (1x..5x) & Motion Accessibility */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
               <div className="space-y-2">
                 <span className="block text-xs font-bold text-slate-300">
-                  {tr(lang, I18N.matchSpeed.en, I18N.matchSpeed.th)}
+                  {tr(lang, I18N.matchSpeed.en, I18N.matchSpeed.th)} (1x - 5x)
                 </span>
-                <div className="grid grid-cols-3 gap-2">
-                  {([1, 2, 4] as const).map((spd) => (
+                <div className="grid grid-cols-5 gap-1.5">
+                  {([1, 2, 3, 4, 5] as const).map((spd) => (
                     <button
                       key={spd}
                       type="button"
@@ -275,9 +512,7 @@ export function GlobalSettingsButton({
                         onUpdate({ ...settings, matchSpeed: spd });
                       }}
                       className={`pixel-btn py-1.5 text-xs font-bold ${
-                        settings.matchSpeed === spd
-                          ? 'pixel-btn-sapphire'
-                          : 'pixel-btn-slate'
+                        settings.matchSpeed === spd ? 'pixel-btn-sapphire' : 'pixel-btn-slate'
                       }`}
                     >
                       {spd}x

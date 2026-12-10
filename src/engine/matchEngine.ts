@@ -1,3 +1,4 @@
+import { computeTalentModifiers } from '../data/birthTalentsCatalog';
 import { enforceThaiBilateralSpacing } from '../data/i18n';
 import { createRng } from './prng';
 import type {
@@ -369,6 +370,17 @@ function createHighlightMoment(
     scenario,
   );
 
+  const tMods = computeTalentModifiers(player.birth?.talents);
+  const isBigGame =
+    Boolean(session.fixture.isDerby) ||
+    session.fixture.competitionType === 'domestic_cup' ||
+    session.fixture.competitionType === 'league_cup' ||
+    session.fixture.competitionType === 'continental_cup' ||
+    session.fixture.competitionType === 'global_club_cup' ||
+    session.fixture.competitionType === 'world_cup' ||
+    session.fixture.competitionType === 'continental_nations_cup' ||
+    session.fixture.competitionType === 'international_qualifier';
+
   const opt = (
     action: HighlightActionType,
     labelEn: string,
@@ -379,7 +391,17 @@ function createHighlightMoment(
     riskLevel: HighlightOption['riskLevel'],
   ): HighlightOption => {
     const cueBonus = tacticalCue.bonusActions.includes(action) ? tacticalCue.oddsBonus : 0;
-    const adjustedOdds = Math.min(95, Math.max(10, odds + preHalfDelta + cueBonus));
+    const isDeadBallAction =
+      action === 'knuckle_free_kick' ||
+      scenario === 'free_kick' ||
+      scenario === 'penalty_kick' ||
+      scenario === 'aerial_corner' ||
+      scenario === 'gk_penalty_faceoff';
+    const talentBonus =
+      tMods.highlightOddsBonus +
+      (isBigGame ? tMods.bigGameOddsBonus : 0) +
+      (isDeadBallAction ? tMods.deadBallOddsBonus : 0);
+    const adjustedOdds = Math.min(95, Math.max(10, odds + preHalfDelta + cueBonus + talentBonus));
     return {
       action,
       labelEn,
@@ -873,10 +895,12 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
 
   // Update stamina & distance
   const traits = new Set(player.equippedTraits);
+  const tMods = computeTalentModifiers(player.birth?.talents);
   const drainMult =
     (session.mentality === 'attacking' ? 1.25 : session.mentality === 'defensive' ? 0.8 : 1.0) *
     offBallImpact.staminaMult *
-    (traits.has('box_to_box') ? 0.8 : 1.0);
+    (traits.has('box_to_box') ? 0.8 : 1.0) *
+    tMods.staminaDrainMult;
   const staminaDrain = (player.primaryRole === 'GK' ? 0.16 : 0.48) * drainMult;
   const curStamina = Number.isFinite(next.playerStamina) ? next.playerStamina : 60;
   const curDist = Number.isFinite(next.distanceKm) ? next.distanceKm : 0;

@@ -1,5 +1,27 @@
 import { useMemo, useState } from 'react';
-import { I18N, tr } from '../../data/i18n';
+import {
+  ACCESSORIES_CATALOG,
+  EXPRESSIONS_CATALOG,
+  EYEBROW_STYLES,
+  EYE_COLORS_CATALOG,
+  EYE_SHAPES,
+  FACE_SHAPES,
+  FACIAL_HAIRS,
+  HAIR_HIGHLIGHTS,
+  HAIR_PALETTES_CATALOG,
+  HAIR_STYLES,
+  KIT_STYLES_CATALOG,
+  MARKINGS_CATALOG,
+  OFF_PITCH_OUTFITS_CATALOG,
+  SKIN_PALETTES_CATALOG,
+  WRIST_GEAR_CATALOG,
+  getAppearanceItemLabel,
+} from '../../data/appearanceCatalog';
+import {
+  getTalentText,
+  resolveBirthTalents,
+} from '../../data/birthTalentsCatalog';
+import { I18N, enforceThaiBilateralSpacing, tr } from '../../data/i18n';
 import {
   EYE_COLORS,
   HAIR_PALETTES,
@@ -12,6 +34,7 @@ import { generateRandomSeed } from '../../engine/prng';
 import type {
   AppearanceConfig,
   BirthDestiny,
+  BirthTalentRarity,
   Gender,
   Language,
   PortraitExpression,
@@ -38,6 +61,8 @@ type CreatePlayerPageProps = {
   }) => void;
 };
 
+type StudioTab = 'face' | 'hair' | 'gear' | 'wardrobe';
+
 const POSITIONS: { id: PositionGroup; en: string; th: string }[] = [
   { id: 'FWD', en: 'Forward (ST / LW / RW)', th: 'กองหน้า (ST / LW / RW)' },
   { id: 'AM', en: 'Attacking Mid (CAM)', th: 'กองกลางตัวรุก (CAM)' },
@@ -48,12 +73,37 @@ const POSITIONS: { id: PositionGroup; en: string; th: string }[] = [
 ];
 
 const PREVIEW_MOODS: { id: PortraitExpression; en: string; th: string }[] = [
-  { id: 'determined', en: 'Focused', th: 'มุ่งมั่น' },
-  { id: 'confident', en: 'Confident', th: 'มั่นใจ' },
-  { id: 'cheerful', en: 'Cheerful', th: 'ยิ้มแย้ม' },
+  { id: 'determined', en: 'Studio', th: 'ตามที่เลือก' },
+  { id: 'cheerful', en: 'Smile', th: 'ยิ้มแย้ม' },
   { id: 'fierce', en: 'Fierce', th: 'ดุดัน' },
   { id: 'stoic', en: 'Stoic', th: 'สุขุม' },
 ];
+
+const TALENT_RARITY_STYLES: Record<
+  BirthTalentRarity,
+  { border: string; badge: string; title: string }
+> = {
+  common: {
+    border: 'border-slate-500/70 bg-slate-950/85',
+    badge: 'bg-slate-700 text-slate-200',
+    title: 'text-slate-100',
+  },
+  rare: {
+    border: 'border-sky-400/70 bg-sky-950/35',
+    badge: 'bg-sky-700/80 text-sky-100',
+    title: 'text-sky-200',
+  },
+  epic: {
+    border: 'border-purple-400/80 bg-purple-950/40',
+    badge: 'bg-purple-700/80 text-purple-100',
+    title: 'text-purple-200',
+  },
+  mythic: {
+    border: 'border-amber-400 bg-amber-950/45 shadow-[0_0_16px_rgba(251,191,36,0.28)]',
+    badge: 'bg-amber-500 text-slate-950',
+    title: 'text-amber-200',
+  },
+};
 
 export function CreatePlayerPage({
   language,
@@ -67,22 +117,30 @@ export function CreatePlayerPage({
   const [rerollCount, setRerollCount] = useState(0);
   const [lookRolls, setLookRolls] = useState(1);
   const [previewMood, setPreviewMood] = useState<PortraitExpression>('determined');
+  const [studioTab, setStudioTab] = useState<StudioTab>('face');
+  const [previewOutfitMode, setPreviewOutfitMode] = useState<'match_kit' | 'off_pitch'>('match_kit');
   const [appearance, setAppearance] = useState<AppearanceConfig>({
     faceShape: 0,
     skinTone: 2,
     hairStyle: 1,
     hairColor: 0,
+    hairHighlight: 0,
+    highlightColor: 7,
     facialHair: 0,
     eyebrowStyle: 0,
     eyeShape: 0,
     eyeColor: 0,
+    expression: 0,
     marking: 0,
     accessory: 0,
+    wristGear: 0,
     kitStyle: 0,
+    offPitchOutfit: 1,
   });
 
-  // Strictly determined by World Seed — ZERO manual selection for birth nation/tier/wealth/frame/potential
+  // Strictly determined by World Seed — ZERO manual selection for birth nation/tier/wealth/frame/potential/talents
   const birth = useMemo(() => rollBirthDestiny(seed), [seed]);
+  const rolledTalents = useMemo(() => resolveBirthTalents(birth.talents), [birth.talents]);
   const nation = NATIONS.find((n) => n.id === birth.nationId) ?? NATIONS[0]!;
   const archetype = TACTICAL_ROLE_ARCHETYPES[GROUP_DEFAULT_ROLE[preferredPosition]];
   const { emitSparks, emitFloatingText, emitConfetti } = usePixelFx();
@@ -108,7 +166,11 @@ export function CreatePlayerPage({
     emitSparks(rect.left + rect.width / 2, rect.top + rect.height / 2, 'sky', 6);
     const nextRoll = lookRolls + 1;
     setLookRolls(nextRoll);
-    setAppearance(rollRandomAppearance(`${seed}::LOOK-${nextRoll}`, gender));
+    const nextApp = rollRandomAppearance(`${seed}::LOOK-${nextRoll}`, gender);
+    setAppearance(nextApp);
+    if ((nextApp.offPitchOutfit ?? 0) > 0 && studioTab === 'wardrobe') {
+      setPreviewOutfitMode('off_pitch');
+    }
   };
 
   const wealthLabel = tr(
@@ -129,6 +191,11 @@ export function CreatePlayerPage({
 
   const cycleField = (field: keyof AppearanceConfig, max: number, delta: number) => {
     pixelAudio.playSfx('click');
+    if (field === 'offPitchOutfit') {
+      setPreviewOutfitMode('off_pitch');
+    } else if (field === 'kitStyle') {
+      setPreviewOutfitMode('match_kit');
+    }
     setAppearance((prev) => {
       const current = prev[field] ?? 0;
       return {
@@ -138,71 +205,133 @@ export function CreatePlayerPage({
     });
   };
 
-  const studioControls: {
+  type ControlSpec = {
     key: keyof AppearanceConfig;
     max: number;
     label: string;
+    valueLabel: string;
     swatch?: string;
-  }[] = [
-    {
-      key: 'faceShape',
-      max: APPEARANCE_LIMITS.faceShape,
-      label: tr(language, I18N.faceShape.en, I18N.faceShape.th),
-    },
-    {
-      key: 'skinTone',
-      max: APPEARANCE_LIMITS.skinTone,
-      label: tr(language, I18N.skinTone.en, I18N.skinTone.th),
-      swatch: SKIN_PALETTES[(appearance.skinTone ?? 0) % SKIN_PALETTES.length]?.base,
-    },
-    {
-      key: 'hairStyle',
-      max: APPEARANCE_LIMITS.hairStyle,
-      label: tr(language, I18N.hairStyle.en, I18N.hairStyle.th),
-    },
-    {
-      key: 'hairColor',
-      max: APPEARANCE_LIMITS.hairColor,
-      label: tr(language, I18N.hairColor.en, I18N.hairColor.th),
-      swatch: HAIR_PALETTES[(appearance.hairColor ?? 0) % HAIR_PALETTES.length]?.base,
-    },
-    {
-      key: 'eyebrowStyle',
-      max: APPEARANCE_LIMITS.eyebrowStyle,
-      label: tr(language, I18N.eyebrowStyle.en, I18N.eyebrowStyle.th),
-    },
-    {
-      key: 'eyeShape',
-      max: APPEARANCE_LIMITS.eyeShape,
-      label: tr(language, I18N.eyeShape.en, I18N.eyeShape.th),
-    },
-    {
-      key: 'eyeColor',
-      max: APPEARANCE_LIMITS.eyeColor,
-      label: tr(language, I18N.eyeColor.en, I18N.eyeColor.th),
-      swatch: EYE_COLORS[(appearance.eyeColor ?? 0) % EYE_COLORS.length],
-    },
-    {
-      key: 'facialHair',
-      max: APPEARANCE_LIMITS.facialHair,
-      label: tr(language, I18N.facialHair.en, I18N.facialHair.th),
-    },
-    {
-      key: 'marking',
-      max: APPEARANCE_LIMITS.marking,
-      label: tr(language, I18N.marking.en, I18N.marking.th),
-    },
-    {
-      key: 'accessory',
-      max: APPEARANCE_LIMITS.accessory,
-      label: tr(language, I18N.accessory.en, I18N.accessory.th),
-    },
-    {
-      key: 'kitStyle',
-      max: APPEARANCE_LIMITS.kitStyle,
-      label: tr(language, I18N.kitStyle.en, I18N.kitStyle.th),
-    },
+  };
+
+  const tabControls: Record<StudioTab, ControlSpec[]> = {
+    face: [
+      {
+        key: 'faceShape',
+        max: APPEARANCE_LIMITS.faceShape,
+        label: tr(language, I18N.faceShape.en, I18N.faceShape.th),
+        valueLabel: getAppearanceItemLabel(FACE_SHAPES, appearance.faceShape, language),
+      },
+      {
+        key: 'skinTone',
+        max: APPEARANCE_LIMITS.skinTone,
+        label: tr(language, I18N.skinTone.en, I18N.skinTone.th),
+        valueLabel: getAppearanceItemLabel(SKIN_PALETTES_CATALOG, appearance.skinTone, language),
+        swatch: SKIN_PALETTES[(appearance.skinTone ?? 0) % SKIN_PALETTES.length]?.base,
+      },
+      {
+        key: 'eyebrowStyle',
+        max: APPEARANCE_LIMITS.eyebrowStyle,
+        label: tr(language, I18N.eyebrowStyle.en, I18N.eyebrowStyle.th),
+        valueLabel: getAppearanceItemLabel(EYEBROW_STYLES, appearance.eyebrowStyle, language),
+      },
+      {
+        key: 'eyeShape',
+        max: APPEARANCE_LIMITS.eyeShape,
+        label: tr(language, I18N.eyeShape.en, I18N.eyeShape.th),
+        valueLabel: getAppearanceItemLabel(EYE_SHAPES, appearance.eyeShape, language),
+      },
+      {
+        key: 'eyeColor',
+        max: APPEARANCE_LIMITS.eyeColor,
+        label: tr(language, I18N.eyeColor.en, I18N.eyeColor.th),
+        valueLabel: getAppearanceItemLabel(EYE_COLORS_CATALOG, appearance.eyeColor, language),
+        swatch: EYE_COLORS[(appearance.eyeColor ?? 0) % EYE_COLORS.length],
+      },
+      {
+        key: 'expression',
+        max: APPEARANCE_LIMITS.expression,
+        label: tr(language, 'Expression', 'สีหน้าประจำตัว'),
+        valueLabel: getAppearanceItemLabel(EXPRESSIONS_CATALOG, appearance.expression, language),
+      },
+    ],
+    hair: [
+      {
+        key: 'hairStyle',
+        max: APPEARANCE_LIMITS.hairStyle,
+        label: tr(language, I18N.hairStyle.en, I18N.hairStyle.th),
+        valueLabel: getAppearanceItemLabel(HAIR_STYLES, appearance.hairStyle, language),
+      },
+      {
+        key: 'hairColor',
+        max: APPEARANCE_LIMITS.hairColor,
+        label: tr(language, I18N.hairColor.en, I18N.hairColor.th),
+        valueLabel: getAppearanceItemLabel(HAIR_PALETTES_CATALOG, appearance.hairColor, language),
+        swatch: HAIR_PALETTES[(appearance.hairColor ?? 0) % HAIR_PALETTES.length]?.base,
+      },
+      {
+        key: 'hairHighlight',
+        max: APPEARANCE_LIMITS.hairHighlight,
+        label: tr(language, 'Hair Highlights', 'สไตล์ไฮไลต์ผม'),
+        valueLabel: getAppearanceItemLabel(HAIR_HIGHLIGHTS, appearance.hairHighlight, language),
+      },
+      {
+        key: 'highlightColor',
+        max: APPEARANCE_LIMITS.highlightColor,
+        label: tr(language, 'Highlight Dye', 'สีไฮไลต์ผม'),
+        valueLabel: getAppearanceItemLabel(HAIR_PALETTES_CATALOG, appearance.highlightColor, language),
+        swatch: HAIR_PALETTES[(appearance.highlightColor ?? 0) % HAIR_PALETTES.length]?.high,
+      },
+      {
+        key: 'facialHair',
+        max: APPEARANCE_LIMITS.facialHair,
+        label: tr(language, I18N.facialHair.en, I18N.facialHair.th),
+        valueLabel: getAppearanceItemLabel(FACIAL_HAIRS, appearance.facialHair, language),
+      },
+    ],
+    gear: [
+      {
+        key: 'marking',
+        max: APPEARANCE_LIMITS.marking,
+        label: tr(language, I18N.marking.en, I18N.marking.th),
+        valueLabel: getAppearanceItemLabel(MARKINGS_CATALOG, appearance.marking, language),
+      },
+      {
+        key: 'accessory',
+        max: APPEARANCE_LIMITS.accessory,
+        label: tr(language, I18N.accessory.en, I18N.accessory.th),
+        valueLabel: getAppearanceItemLabel(ACCESSORIES_CATALOG, appearance.accessory, language),
+      },
+      {
+        key: 'wristGear',
+        max: APPEARANCE_LIMITS.wristGear,
+        label: tr(language, 'Wrist & Tape', 'เทปและสายรัดข้อมือ'),
+        valueLabel: getAppearanceItemLabel(WRIST_GEAR_CATALOG, appearance.wristGear, language),
+      },
+    ],
+    wardrobe: [
+      {
+        key: 'kitStyle',
+        max: APPEARANCE_LIMITS.kitStyle,
+        label: tr(language, I18N.kitStyle.en, I18N.kitStyle.th),
+        valueLabel: getAppearanceItemLabel(KIT_STYLES_CATALOG, appearance.kitStyle, language),
+      },
+      {
+        key: 'offPitchOutfit',
+        max: APPEARANCE_LIMITS.offPitchOutfit,
+        label: tr(language, 'Off-Pitch Wardrobe', 'ชุดลำลองนอกสนาม'),
+        valueLabel: getAppearanceItemLabel(OFF_PITCH_OUTFITS_CATALOG, appearance.offPitchOutfit, language),
+      },
+    ],
+  };
+
+  const studioTabs: { id: StudioTab; en: string; th: string }[] = [
+    { id: 'face', en: 'Face & Eyes', th: 'ใบหน้าและดวงตา' },
+    { id: 'hair', en: 'Hair & Beard', th: 'ทรงผมและหนวด' },
+    { id: 'gear', en: 'Markings & Gear', th: 'เครื่องประดับ' },
+    { id: 'wardrobe', en: 'Wardrobe & Kits', th: 'ชุดแต่งตัว' },
   ];
+
+  const activeControls = tabControls[studioTab];
 
   return (
     <div className="min-h-screen py-6 px-3 sm:px-6 max-w-6xl mx-auto space-y-5">
@@ -238,7 +367,7 @@ export function CreatePlayerPage({
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left: Full Player Identity & Etheria 16-Bit Pixel Studio */}
+        {/* Left: Full Player Identity & Categorized 16-Bit Character & Wardrobe Studio */}
         <section className="lg:col-span-7 pixel-panel p-4 sm:p-5 space-y-5 overflow-hidden">
           <div className="pixel-header-gradient -mx-4 sm:-mx-5 -mt-4 sm:-mt-5 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-sky-400/25">
             <div className="flex items-center gap-2">
@@ -289,9 +418,7 @@ export function CreatePlayerPage({
                       setGender(g);
                     }}
                     className={`pixel-btn py-2 px-2 text-xs font-bold ${
-                      gender === g
-                        ? 'pixel-btn-sapphire'
-                        : 'pixel-btn-slate'
+                      gender === g ? 'pixel-btn-sapphire' : 'pixel-btn-slate'
                     }`}
                   >
                     {tr(language, I18N[g].en, I18N[g].th)}
@@ -316,9 +443,7 @@ export function CreatePlayerPage({
                     setPreferredPosition(pos.id);
                   }}
                   className={`pixel-btn py-2 px-2 text-xs font-bold ${
-                    preferredPosition === pos.id
-                      ? 'pixel-btn-emerald'
-                      : 'pixel-btn-slate'
+                    preferredPosition === pos.id ? 'pixel-btn-emerald' : 'pixel-btn-slate'
                   }`}
                 >
                   {tr(language, pos.en, pos.th)}
@@ -338,84 +463,135 @@ export function CreatePlayerPage({
             </div>
           </div>
 
-          {/* Etheria 64x64 Portrait Bust + 11-Layer Studio Controls */}
-          <div className="pixel-panel-dark p-4 flex flex-col md:flex-row gap-4 items-center md:items-start">
-            <div className="flex flex-col items-center gap-2.5 shrink-0">
-              <PixelPortrait
-                appearance={appearance}
-                kitPrimary={nation.primaryColor}
-                kitSecondary={nation.secondaryColor}
-                kitAccent={nation.accentColor}
-                mood={previewMood}
-                size={140}
-              />
-              <span className="text-[11px] font-bold text-amber-300">
-                {tr(language, '64x64 Etheria Bust Preview', 'ตัวอย่างตัวละคร 64x64 Pixel')}
-              </span>
-              <div className="flex flex-wrap justify-center gap-1 max-w-[160px]">
-                {PREVIEW_MOODS.map((m) => (
+          {/* Categorized 16-Bit Character & Wardrobe Studio */}
+          <div className="pixel-panel-dark p-4 space-y-3">
+            {/* Category Tabs */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+              {studioTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    pixelAudio.playSfx('click');
+                    setStudioTab(tab.id);
+                  }}
+                  className={`pixel-btn py-1.5 px-2 text-[11px] font-bold ${
+                    studioTab === tab.id ? 'pixel-btn-gold' : 'pixel-btn-slate'
+                  }`}
+                >
+                  {tr(language, tab.en, tab.th)}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-col md:flex-row gap-4 items-center md:items-start">
+              {/* Left Portrait Preview + Match Kit / Casual Toggle */}
+              <div className="flex flex-col items-center gap-2 shrink-0">
+                <PixelPortrait
+                  appearance={appearance}
+                  kitPrimary={nation.primaryColor}
+                  kitSecondary={nation.secondaryColor}
+                  kitAccent={nation.accentColor}
+                  mood={previewMood}
+                  previewOutfitMode={previewOutfitMode}
+                  size={144}
+                />
+                {/* Outfit Mode Switcher */}
+                <div className="grid grid-cols-2 gap-1 w-full max-w-[164px]">
                   <button
-                    key={m.id}
                     type="button"
                     onClick={() => {
                       pixelAudio.playSfx('click');
-                      setPreviewMood(m.id);
+                      setPreviewOutfitMode('match_kit');
                     }}
-                    className={`pixel-btn px-2 py-0.5 text-[10px] font-bold ${
-                      previewMood === m.id
-                        ? 'pixel-btn-gold'
-                        : 'pixel-btn-slate'
+                    className={`pixel-btn px-2 py-1 text-[10px] font-bold ${
+                      previewOutfitMode === 'match_kit' ? 'pixel-btn-sapphire' : 'pixel-btn-slate'
                     }`}
                   >
-                    {tr(language, m.en, m.th)}
+                    {tr(language, 'Match Kit', 'ชุดแข่ง')}
                   </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {studioControls.map((ctrl) => {
-                const currentVal = (appearance[ctrl.key] ?? 0) % ctrl.max;
-                return (
-                  <div
-                    key={ctrl.key}
-                    className="pixel-panel-dark px-2.5 py-1.5 flex items-center justify-between gap-2"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      pixelAudio.playSfx('click');
+                      setPreviewOutfitMode('off_pitch');
+                    }}
+                    className={`pixel-btn px-2 py-1 text-[10px] font-bold ${
+                      previewOutfitMode === 'off_pitch' ? 'pixel-btn-emerald' : 'pixel-btn-slate'
+                    }`}
                   >
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      {ctrl.swatch && (
-                        <span
-                          className="w-3 h-3 border border-slate-200/70 shrink-0"
-                          style={{ backgroundColor: ctrl.swatch }}
-                        />
-                      )}
-                      <span className="text-xs text-slate-200 font-bold truncate">
-                        {ctrl.label}
-                      </span>
+                    {tr(language, 'Wardrobe', 'ชุดลำลอง')}
+                  </button>
+                </div>
+                <div className="flex flex-wrap justify-center gap-1 max-w-[164px]">
+                  {PREVIEW_MOODS.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        pixelAudio.playSfx('click');
+                        setPreviewMood(m.id);
+                      }}
+                      className={`pixel-btn px-1.5 py-0.5 text-[10px] font-bold ${
+                        previewMood === m.id ? 'pixel-btn-gold' : 'pixel-btn-slate'
+                      }`}
+                    >
+                      {tr(language, m.en, m.th)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Right Active Category Item Controls */}
+              <div className="w-full space-y-2">
+                {activeControls.map((ctrl) => {
+                  const currentVal = (appearance[ctrl.key] ?? 0) % ctrl.max;
+                  return (
+                    <div
+                      key={ctrl.key}
+                      className="pixel-panel-dark px-3 py-2 flex items-center justify-between gap-2"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        {ctrl.swatch && (
+                          <span
+                            className="w-4 h-4 border border-slate-200/80 shrink-0"
+                            style={{ backgroundColor: ctrl.swatch }}
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <div className="text-[11px] text-slate-400 font-bold truncate">
+                            {ctrl.label}
+                          </div>
+                          <div className="text-xs text-sky-200 font-bold truncate">
+                            {ctrl.valueLabel}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => cycleField(ctrl.key, ctrl.max, -1)}
+                          className="pixel-btn pixel-btn-slate px-2 py-1 text-xs font-bold"
+                          aria-label={`Previous ${ctrl.label}`}
+                        >
+                          &lt;
+                        </button>
+                        <span className="text-[11px] font-pixel text-amber-300 min-w-[44px] text-center tabular-nums">
+                          {currentVal + 1}/{ctrl.max}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => cycleField(ctrl.key, ctrl.max, 1)}
+                          className="pixel-btn pixel-btn-slate px-2 py-1 text-xs font-bold"
+                          aria-label={`Next ${ctrl.label}`}
+                        >
+                          &gt;
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => cycleField(ctrl.key, ctrl.max, -1)}
-                        className="pixel-btn pixel-btn-slate px-2 py-0.5 text-xs font-bold"
-                        aria-label={`Previous ${ctrl.label}`}
-                      >
-                        &lt;
-                      </button>
-                      <span className="text-[11px] font-pixel text-amber-300 min-w-[38px] text-center tabular-nums">
-                        {currentVal + 1}/{ctrl.max}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => cycleField(ctrl.key, ctrl.max, 1)}
-                        className="pixel-btn pixel-btn-slate px-2 py-0.5 text-xs font-bold"
-                        aria-label={`Next ${ctrl.label}`}
-                      >
-                        &gt;
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -434,7 +610,7 @@ export function CreatePlayerPage({
           </div>
         </section>
 
-        {/* Right: Fate-Determined Origin (Strictly Non-Selectable + Unlimited Free Rerolls) */}
+        {/* Right: Fate-Determined Origin + Innate Birth Talents (Strictly Seed-Locked) */}
         <section className="lg:col-span-5 pixel-panel p-4 sm:p-5 space-y-4 overflow-hidden">
           <div className="pixel-header-gradient -mx-4 sm:-mx-5 -mt-4 sm:-mt-5 px-4 sm:px-5 py-3 flex items-center justify-between gap-2 border-b-2 border-amber-400/35">
             <div className="flex items-center gap-2">
@@ -450,8 +626,8 @@ export function CreatePlayerPage({
             {tr(language, I18N.fateNotice.en, I18N.fateNotice.th)}
           </p>
 
-          <div className="space-y-2.5 text-xs sm:text-sm">
-            <div className="pixel-panel-dark p-3 flex items-center justify-between gap-2">
+          <div className="space-y-2 text-xs sm:text-sm">
+            <div className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2">
               <span className="text-slate-300 font-bold">
                 {tr(language, I18N.birthNation.en, I18N.birthNation.th)}
               </span>
@@ -461,7 +637,7 @@ export function CreatePlayerPage({
               </span>
             </div>
 
-            <div className="pixel-panel-dark p-3 flex items-center justify-between gap-2">
+            <div className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2">
               <span className="text-slate-300 font-bold">
                 {tr(language, I18N.footballTier.en, I18N.footballTier.th)}
               </span>
@@ -470,7 +646,7 @@ export function CreatePlayerPage({
               </span>
             </div>
 
-            <div className="pixel-panel-dark p-3 flex items-center justify-between gap-2">
+            <div className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2">
               <span className="text-slate-300 font-bold">
                 {tr(language, I18N.familyStanding.en, I18N.familyStanding.th)}
               </span>
@@ -489,7 +665,7 @@ export function CreatePlayerPage({
               </span>
             </div>
 
-            <div className="pixel-panel-dark p-3 flex items-center justify-between gap-2">
+            <div className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2">
               <span className="text-slate-300 font-bold">
                 {tr(language, I18N.heightBuild.en, I18N.heightBuild.th)}
               </span>
@@ -498,29 +674,66 @@ export function CreatePlayerPage({
               </span>
             </div>
 
-            <div className="pixel-panel-dark p-3 flex items-center justify-between gap-2">
+            <div className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2">
               <span className="text-slate-300 font-bold">
                 {tr(language, I18N.dominantFoot.en, I18N.dominantFoot.th)}
               </span>
               <span className="font-bold text-emerald-300">{footLabel}</span>
             </div>
 
-            <div className="pixel-panel-dark p-3 flex items-center justify-between gap-2">
-              <span className="text-slate-300 font-bold">
-                {tr(language, I18N.hiddenPotentialHint.en, I18N.hiddenPotentialHint.th)}
-              </span>
-              <span className="font-bold text-amber-300">
-                {tr(language, 'Concealed by Fate (Scouted Later)', 'ซ่อนเร้นตามโชคชะตา (รอแมวมองประเมิน)')}
-              </span>
-            </div>
-
-            <div className="pixel-panel-dark p-3 flex items-center justify-between gap-2">
+            <div className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2">
               <span className="text-slate-300 font-bold">
                 {tr(language, 'Starting Pocket Funds', 'เงินทุนตั้งต้น')}
               </span>
               <span className="font-bold text-amber-300 tabular-nums">
                 $<AnimatedNumber value={birth.startingFunding} formatter={(n) => n.toLocaleString()} />
               </span>
+            </div>
+          </div>
+
+          {/* Innate Birth Talents ("1 in 8 Billion") */}
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <PixelIcon id="star" size={16} />
+                <h3 className="text-xs sm:text-sm font-bold text-amber-300">
+                  {enforceThaiBilateralSpacing(
+                    tr(language, 'Innate Birth Talents', 'พรสวรรค์ติดตัวแต่กำเนิด'),
+                  )}
+                </h3>
+              </div>
+              <span className="text-[11px] font-bold text-slate-400">
+                {enforceThaiBilateralSpacing(
+                  tr(language, `${rolledTalents.length} Traits Rolled`, `สุ่มได้ ${rolledTalents.length} อย่าง`),
+                )}
+              </span>
+            </div>
+
+            <div className="space-y-2">
+              {rolledTalents.map((talent) => {
+                const txt = getTalentText(talent, language);
+                const rStyle = TALENT_RARITY_STYLES[talent.rarity];
+                return (
+                  <div
+                    key={talent.id}
+                    className={`border-2 p-2.5 space-y-1 ${rStyle.border}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <PixelIcon id={talent.icon} size={16} />
+                        <span className={`text-xs font-bold truncate ${rStyle.title}`}>
+                          {txt.name}
+                        </span>
+                      </div>
+                      <span className={`px-1.5 py-0.5 text-[10px] font-bold shrink-0 ${rStyle.badge}`}>
+                        {txt.rarityLabel}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 leading-snug">{txt.desc}</p>
+                    <p className="text-[11px] font-bold text-emerald-300">{txt.summary}</p>
+                  </div>
+                );
+              })}
             </div>
           </div>
 

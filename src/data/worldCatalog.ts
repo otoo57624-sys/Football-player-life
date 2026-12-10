@@ -940,73 +940,36 @@ export const LIFESTYLE_ASSETS: LifestyleAsset[] = [
   },
 ];
 
-// 8 hue-shifted cel-shaded skin palettes (warm golden highlight, mid rose/peach shadow, deep plum-umber shadow)
+import {
+  EYE_COLORS_CATALOG,
+  HAIR_PALETTES_CATALOG,
+  SKIN_PALETTES_CATALOG,
+} from './appearanceCatalog';
+
+// 12 hue-shifted cel-shaded skin palettes (first 8 preserve legacy indices 0..7)
 export const SKIN_PALETTES: {
   base: string;
   mid: string;
   deep: string;
   high: string;
-}[] = [
-  { base: '#ffdfc4', mid: '#eaab8e', deep: '#ba7263', high: '#fff6e8' },
-  { base: '#f9cba1', mid: '#de956e', deep: '#a85e4b', high: '#ffead2' },
-  { base: '#e8ad78', mid: '#c67a4d', deep: '#914b34', high: '#ffd5a8' },
-  { base: '#cf8b58', mid: '#a75f39', deep: '#753927', high: '#ebb07f' },
-  { base: '#b0693b', mid: '#874426', deep: '#5c2619', high: '#ce8b5a' },
-  { base: '#8e4f2a', mid: '#6a321a', deep: '#451b11', high: '#ae6d43' },
-  { base: '#6b371d', mid: '#4d2211', deep: '#301109', high: '#894e32' },
-  { base: '#4c2514', mid: '#34160b', deep: '#1e0a05', high: '#683924' },
-];
+}[] = SKIN_PALETTES_CATALOG.map(({ base, mid, deep, high }) => ({
+  base,
+  mid,
+  deep,
+  high,
+}));
 
 export const SKIN_TONES = SKIN_PALETTES.map((p) => p.base);
 
-// 32 3-tone hair color palettes (base, highlight, shadow)
-export const HAIR_PALETTES: { base: string; high: string; shadow: string }[] = [
-  { base: '#181c26', high: '#363f54', shadow: '#0b0e14' }, // Jet Black
-  { base: '#282220', high: '#4a3e3a', shadow: '#14100f' }, // Soft Black
-  { base: '#3d281c', high: '#634432', shadow: '#23150d' }, // Espresso Brown
-  { base: '#573621', high: '#805336', shadow: '#361f10' }, // Chestnut
-  { base: '#754929', high: '#9e6840', shadow: '#4d2c15' }, // Warm Walnut
-  { base: '#966134', high: '#bf844e', shadow: '#633c1b' }, // Caramel
-  { base: '#b88346', high: '#d9a768', shadow: '#805525' }, // Honey Brown
-  { base: '#cfa455', high: '#ebd083', shadow: '#966f2b' }, // Golden Blonde
-  { base: '#e3c474', high: '#fae7a5', shadow: '#ab8c3c' }, // Sunlit Blonde
-  { base: '#ebd9a4', high: '#fdf4d4', shadow: '#b59d65' }, // Platinum Blonde
-  { base: '#8c2d19', high: '#b8482e', shadow: '#59180b' }, // Auburn
-  { base: '#b53f21', high: '#db6342', shadow: '#78220d' }, // Copper Ginger
-  { base: '#d95b26', high: '#f28450', shadow: '#94340e' }, // Fiery Orange
-  { base: '#991b1b', high: '#c93838', shadow: '#5c0c0c' }, // Crimson Red
-  { base: '#dc2626', high: '#f86161', shadow: '#8c1111' }, // Scarlet Dye
-  { base: '#be185d', high: '#e8488c', shadow: '#7a0a38' }, // Rose Magenta
-  { base: '#ec4899', high: '#f985bf', shadow: '#a31d61' }, // Neon Pink
-  { base: '#6d28d9', high: '#955cf2', shadow: '#42128c' }, // Royal Violet
-  { base: '#4338ca', high: '#6e64eb', shadow: '#271e80' }, // Indigo Blue
-  { base: '#1d4ed8', high: '#4f7ef5', shadow: '#0e2d8a' }, // Cobalt Blue
-  { base: '#0284c7', high: '#3db3ed', shadow: '#03527d' }, // Cerulean Sky
-  { base: '#06b6d4', high: '#4fe0f7', shadow: '#07778c' }, // Electric Cyan
-  { base: '#0d9488', high: '#3bc4b7', shadow: '#085952' }, // Deep Teal
-  { base: '#15803d', high: '#3aad64', shadow: '#0b4d23' }, // Emerald Green
-  { base: '#65a30d', high: '#92cf38', shadow: '#3d6605' }, // Acid Lime
-  { base: '#ca8a04', high: '#edc034', shadow: '#855702' }, // Trophy Gold
-  { base: '#64748b', high: '#94a3b8', shadow: '#3e4a5c' }, // Steel Ash
-  { base: '#94a3b8', high: '#cbd5e1', shadow: '#5e6b7d' }, // Silver Grey
-  { base: '#cbd5e1', high: '#eef4fa', shadow: '#8e9bad' }, // Frost Silver
-  { base: '#e2e8f0', high: '#ffffff', shadow: '#a2b0c2' }, // Snow White
-  { base: '#4c1d95', high: '#7c48cf', shadow: '#2c0d5e' }, // Midnight Plum
-  { base: '#78350f', high: '#a85220', shadow: '#471c05' }, // Mahogany
-];
+// 42 3-tone hair color palettes (first 32 preserve legacy indices 0..31)
+export const HAIR_PALETTES: { base: string; high: string; shadow: string }[] =
+  HAIR_PALETTES_CATALOG.map(({ base, high, shadow }) => ({
+    base,
+    high,
+    shadow,
+  }));
 
 export const HAIR_COLORS = HAIR_PALETTES.map((p) => p.base);
 
-// 10 iris color palettes
-export const EYE_COLORS = [
-  '#1e293b', // Charcoal
-  '#451a03', // Dark Espresso
-  '#7c2d12', // Amber Hazel
-  '#1d4ed8', // Sapphire Blue
-  '#0284c7', // Ice Blue
-  '#15803d', // Emerald Green
-  '#65a30d', // Olive Green
-  '#6b7280', // Storm Grey
-  '#7e22ce', // Violet
-  '#b45309', // Golden Honey
-];
+// 14 iris color palettes (first 10 preserve legacy indices 0..9)
+export const EYE_COLORS: string[] = EYE_COLORS_CATALOG.map((e) => e.hex);

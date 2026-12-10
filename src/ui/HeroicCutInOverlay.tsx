@@ -12,7 +12,7 @@ import type {
 } from '../engine/types';
 import { usePixelFx } from './PixelFx';
 import { PixelIcon } from './PixelIcon';
-import { PixelClubCrest, resolveKitPatternIndex } from './PixelPortrait';
+import { APPEARANCE_LIMITS, PixelClubCrest, resolveKitPatternIndex } from './PixelPortrait';
 
 type HeroicCutInOverlayProps = {
   event: HeroicCutInEvent;
@@ -65,14 +65,17 @@ function PixelHeroFigure({
   };
   const skin = SKIN_PALETTES[safeMod(appearance.skinTone, SKIN_PALETTES.length)]!;
   const hair = HAIR_PALETTES[safeMod(appearance.hairColor, HAIR_PALETTES.length)]!;
+  const hiColor = HAIR_PALETTES[safeMod(appearance.highlightColor, HAIR_PALETTES.length)]!;
   const eyeColor = EYE_COLORS[safeMod(appearance.eyeColor, EYE_COLORS.length)]!;
 
-  const faceShape = safeMod(appearance.faceShape, 5);
-  const hairStyle = safeMod(appearance.hairStyle, 18);
-  const facialHair = safeMod(appearance.facialHair, 8);
-  const eyeShape = safeMod(appearance.eyeShape, 6);
-  const marking = safeMod(appearance.marking, 6);
-  const accessory = safeMod(appearance.accessory, 6);
+  const faceShape = safeMod(appearance.faceShape, APPEARANCE_LIMITS.faceShape);
+  const hairStyle = safeMod(appearance.hairStyle, APPEARANCE_LIMITS.hairStyle);
+  const hairHighlight = safeMod(appearance.hairHighlight, APPEARANCE_LIMITS.hairHighlight);
+  const facialHair = safeMod(appearance.facialHair, APPEARANCE_LIMITS.facialHair);
+  const eyeShape = safeMod(appearance.eyeShape, APPEARANCE_LIMITS.eyeShape);
+  const marking = safeMod(appearance.marking, APPEARANCE_LIMITS.marking);
+  const accessory = safeMod(appearance.accessory, APPEARANCE_LIMITS.accessory);
+  const wristGear = safeMod(appearance.wristGear, APPEARANCE_LIMITS.wristGear);
   const kitStyle = resolveKitPatternIndex(appearance.kitStyle, kitPattern);
 
   const isGkSave = pose === 'save_clutch';
@@ -80,7 +83,7 @@ function PixelHeroFigure({
   const jerseyTrim = kitSecondary;
   const jerseyAccent = isGkSave ? kitPrimary : kitAccent;
 
-  const headW = faceShape === 3 ? 16 : faceShape === 4 ? 14 : 15;
+  const headW = faceShape === 3 ? 16 : faceShape === 4 || faceShape === 7 ? 14 : 15;
   const headX = Math.floor((24 - headW) / 2);
 
   return (
@@ -89,32 +92,48 @@ function PixelHeroFigure({
       {pose !== 'goal_leap' && r(4, 48, 16, 3, 'rgba(2, 6, 23, 0.55)', `${prefix}_sh`)}
 
       {/* Back Hair Layer */}
-      {(hairStyle === 3 || hairStyle === 10 || hairStyle === 15 || hairStyle === 16) && (
+      {(hairStyle === 3 ||
+        hairStyle === 10 ||
+        hairStyle === 15 ||
+        hairStyle === 16 ||
+        hairStyle === 26 ||
+        hairStyle === 27 ||
+        hairStyle === 32) && (
         <>
           {r(headX - 2, 3, headW + 4, 15, OUTLINE, `${prefix}_bho`)}
           {r(headX - 1, 4, headW + 2, 13, hair.shadow, `${prefix}_bhs`)}
           {r(headX, 5, headW, 10, hair.base, `${prefix}_bhb`)}
+          {hairHighlight === 3 && r(headX - 1, 13, headW + 2, 3, hiColor.base, `${prefix}_bhom`)}
         </>
       )}
       {hairStyle === 7 && (
         <>
           {r(headX + headW - 2, 1, 5, 9, OUTLINE, `${prefix}_pto`)}
-          {r(headX + headW - 1, 2, 3, 7, hair.base, `${prefix}_ptb`)}
+          {r(headX + headW - 1, 2, 3, 7, hairHighlight > 0 ? hiColor.base : hair.base, `${prefix}_ptb`)}
         </>
       )}
-      {hairStyle === 8 && (
+      {(hairStyle === 8 || hairStyle === 20 || hairStyle === 31) && (
         <>
           {r(headX - 2, 7, 3, 12, OUTLINE, `${prefix}_tbo1`)}
           {r(headX + headW - 1, 7, 3, 12, OUTLINE, `${prefix}_tbo2`)}
           {r(headX - 1, 8, 2, 10, hair.base, `${prefix}_tbb1`)}
-          {r(headX + headW - 1, 8, 2, 10, hair.base, `${prefix}_tbb2`)}
+          {r(headX + headW - 1, 8, 2, 10, hairHighlight === 5 ? hiColor.base : hair.base, `${prefix}_tbb2`)}
         </>
       )}
-      {hairStyle === 9 && (
+      {(hairStyle === 9 || hairStyle === 30) && (
         <>
           {r(headX - 3, 0, headW + 6, 13, OUTLINE, `${prefix}_afo`)}
           {r(headX - 2, 1, headW + 4, 11, hair.shadow, `${prefix}_afs`)}
           {r(headX - 1, 2, headW + 2, 8, hair.base, `${prefix}_afb`)}
+          {hairHighlight === 5 && r(headX + Math.floor(headW / 2), 2, Math.ceil(headW / 2) + 1, 7, hiColor.base, `${prefix}_afsp`)}
+        </>
+      )}
+      {hairStyle === 29 && (
+        <>
+          {r(headX - 2, 0, 5, 5, OUTLINE, `${prefix}_dbo1`)}
+          {r(headX + headW - 3, 0, 5, 5, OUTLINE, `${prefix}_dbo2`)}
+          {r(headX - 1, 1, 3, 3, hair.base, `${prefix}_dbb1`)}
+          {r(headX + headW - 2, 1, 3, 3, hairHighlight === 5 ? hiColor.base : hair.base, `${prefix}_dbb2`)}
         </>
       )}
 
@@ -156,37 +175,32 @@ function PixelHeroFigure({
       {/* Arms (Dynamic Hero Poses) */}
       {pose === 'goal_leap' && (
         <>
-          {/* Left arm trailing back */}
           {r(1, 22, 4, 9, OUTLINE, `${prefix}_la_o`)}
           {r(2, 23, 2, 7, skin.base, `${prefix}_la_s`)}
-          {/* Right arm thrust triumphantly skyward */}
           {r(18, 9, 5, 13, OUTLINE, `${prefix}_ra_o`)}
           {r(19, 10, 3, 11, skin.base, `${prefix}_ra_s`)}
+          {wristGear > 0 && r(19, 13, 3, 2, wristGear === 5 ? '#facc15' : '#f8fafc', `${prefix}_wg_gl`)}
           {r(18, 8, 5, 4, skin.high, `${prefix}_ra_fist`)}
         </>
       )}
       {pose === 'assist_point' && (
         <>
-          {/* Left hand on hip / pump */}
           {r(1, 21, 4, 8, OUTLINE, `${prefix}_la_o`)}
           {r(2, 22, 2, 6, skin.base, `${prefix}_la_s`)}
-          {/* Right arm pointing sharply forward toward scorer */}
           {r(18, 20, 10, 4, OUTLINE, `${prefix}_ra_o`)}
           {r(19, 21, 8, 2, skin.base, `${prefix}_ra_s`)}
+          {wristGear > 0 && r(24, 21, 2, 2, wristGear === 5 ? '#facc15' : '#f8fafc', `${prefix}_wg_as`)}
         </>
       )}
       {pose === 'save_clutch' && (
         <>
-          {/* Left arm clutching match ball tightly */}
           {r(0, 21, 5, 9, OUTLINE, `${prefix}_la_o`)}
           {r(1, 22, 3, 7, skin.base, `${prefix}_la_s`)}
           {r(0, 25, 5, 4, '#f8fafc', `${prefix}_gk_gl_l`)}
-          {/* Match ball tucked against chest */}
           {r(1, 21, 7, 7, OUTLINE, `${prefix}_ball_o`)}
           {r(2, 22, 5, 5, '#ffffff', `${prefix}_ball_w`)}
           {r(3, 23, 2, 2, '#0f172a', `${prefix}_ball_p1`)}
           {r(5, 25, 1, 1, '#0f172a', `${prefix}_ball_p2`)}
-          {/* Right fist raised high in defiance */}
           {r(18, 10, 5, 12, OUTLINE, `${prefix}_ra_o`)}
           {r(19, 11, 3, 10, skin.base, `${prefix}_ra_s`)}
           {r(18, 9, 5, 4, '#f8fafc', `${prefix}_gk_gl_r`)}
@@ -298,24 +312,26 @@ function PixelHeroFigure({
       {marking === 1 && r(headX + 4, 6, 1, 4, '#c27a68', `${prefix}_mk1`)}
       {marking === 2 && r(headX + headW - 5, 11, 3, 1, '#c27a68', `${prefix}_mk2`)}
       {marking === 3 && r(headX + headW - 5, 11, 4, 2, '#fef3c7', `${prefix}_mk3`)}
-      {marking === 4 && (
+      {(marking === 4 || marking === 7) && (
         <>
-          {r(headX + 3, 11, 3, 1, '#1e293b', `${prefix}_mk4a`)}
-          {r(headX + headW - 6, 11, 3, 1, '#1e293b', `${prefix}_mk4b`)}
+          {r(headX + 3, 11, 3, 1, marking === 7 ? jerseyMain : '#1e293b', `${prefix}_mk4a`)}
+          {r(headX + headW - 6, 11, 3, 1, marking === 7 ? jerseyAccent : '#1e293b', `${prefix}_mk4b`)}
         </>
       )}
-      {accessory === 1 && (
+      {marking === 6 && r(headX + 5, 10, headW - 10, 1, '#f8fafc', `${prefix}_mk6`)}
+      {marking === 9 && r(headX + headW - 5, 11, 2, 2, '#fde047', `${prefix}_mk9`)}
+      {(accessory === 1 || accessory === 8) && (
         <>
-          {r(headX + 1, 5, headW - 2, 2, jerseyMain, `${prefix}_hb1`)}
-          {r(headX + 5, 5, 4, 2, jerseyAccent, `${prefix}_hb2`)}
+          {r(headX + 1, 5, headW - 2, 2, accessory === 8 ? '#f8fafc' : jerseyMain, `${prefix}_hb1`)}
+          {r(headX + 5, 5, 4, 2, accessory === 8 ? '#ef4444' : jerseyAccent, `${prefix}_hb2`)}
         </>
       )}
-      {accessory === 3 && (
+      {(accessory === 3 || accessory === 4 || accessory === 6 || accessory === 10 || accessory === 13) && (
         <>
           {r(headX + 2, 8, 4, 3, OUTLINE, `${prefix}_gl1`)}
           {r(headX + headW - 6, 8, 4, 3, OUTLINE, `${prefix}_gl2`)}
-          {r(headX + 3, 9, 2, 1, '#38bdf8', `${prefix}_gl1i`)}
-          {r(headX + headW - 5, 9, 2, 1, '#38bdf8', `${prefix}_gl2i`)}
+          {r(headX + 3, 9, 2, 1, accessory === 13 ? '#22d3ee' : accessory === 4 ? '#0f172a' : '#38bdf8', `${prefix}_gl1i`)}
+          {r(headX + headW - 5, 9, 2, 1, accessory === 13 ? '#22d3ee' : accessory === 4 ? '#0f172a' : '#38bdf8', `${prefix}_gl2i`)}
         </>
       )}
 
@@ -326,21 +342,28 @@ function PixelHeroFigure({
         <>
           {r(headX, 2, headW, 5, OUTLINE, `${prefix}_fho`)}
           {r(headX + 1, 3, headW - 2, 4, hair.base, `${prefix}_fhb`)}
-          {r(headX + 3, 3, Math.max(4, headW - 7), 2, hair.high, `${prefix}_fhh`)}
-          {(hairStyle === 2 || hairStyle === 15) && (
+          {r(headX + 3, 3, Math.max(4, headW - 7), 2, hairHighlight === 1 ? hiColor.high : hair.high, `${prefix}_fhh`)}
+          {hairHighlight === 2 && (
+            <>
+              {r(headX + 1, 4, 2, 4, hiColor.base, `${prefix}_hhts1`)}
+              {r(headX + headW - 3, 4, 2, 4, hiColor.base, `${prefix}_hhts2`)}
+            </>
+          )}
+          {hairHighlight === 5 && r(headX + Math.floor(headW / 2), 3, Math.ceil(headW / 2) - 1, 4, hiColor.base, `${prefix}_hhsp`)}
+          {(hairStyle === 2 || hairStyle === 15 || hairStyle === 22 || hairStyle === 28) && (
             <>
               {r(headX + 1, 0, 3, 3, hair.base, `${prefix}_sp1`)}
-              {r(headX + 6, 0, 3, 3, hair.high, `${prefix}_sp2`)}
+              {r(headX + 6, 0, 3, 3, hairHighlight > 0 ? hiColor.high : hair.high, `${prefix}_sp2`)}
               {r(headX + 10, 1, 3, 2, hair.base, `${prefix}_sp3`)}
             </>
           )}
-          {(hairStyle === 4 || hairStyle === 13) && (
+          {(hairStyle === 4 || hairStyle === 13 || hairStyle === 18) && (
             <>
-              {r(headX + 2, 1, headW - 4, 3, hair.base, `${prefix}_pm1`)}
-              {r(headX + 4, 1, headW - 8, 1, hair.high, `${prefix}_pm2`)}
+              {r(headX + 2, 0, headW - 4, 4, hair.base, `${prefix}_pm1`)}
+              {r(headX + 4, 1, headW - 8, 1, hairHighlight > 0 ? hiColor.high : hair.high, `${prefix}_pm2`)}
             </>
           )}
-          {hairStyle === 14 && r(headX + 5, 0, 5, 3, hair.base, `${prefix}_tk`)}
+          {(hairStyle === 14 || hairStyle === 26) && r(headX + 5, 0, 5, 3, hair.base, `${prefix}_tk`)}
           {hairStyle === 11 && r(headX + 1, 5, headW - 2, 2, jerseyAccent, `${prefix}_hbb`)}
         </>
       )}
@@ -439,9 +462,9 @@ export function HeroicCutInOverlay({
   // Derive 2 cheering teammate appearances (distinct hair/skin, wearing active team kit)
   const modPos = (v: number, m: number) => ((Math.trunc(v) % m) + m) % m;
   const tmA: AppearanceConfig = {
-    skinTone: modPos(player.appearance.skinTone + 2, 8),
-    hairStyle: modPos(player.appearance.hairStyle + 4, 18),
-    hairColor: modPos(player.appearance.hairColor + 7, 32),
+    skinTone: modPos(player.appearance.skinTone + 2, SKIN_PALETTES.length),
+    hairStyle: modPos(player.appearance.hairStyle + 4, APPEARANCE_LIMITS.hairStyle),
+    hairColor: modPos(player.appearance.hairColor + 7, HAIR_PALETTES.length),
     facialHair: 0,
     eyebrowStyle: 1,
     eyeShape: 0,
@@ -452,9 +475,9 @@ export function HeroicCutInOverlay({
     kitStyle: player.appearance.kitStyle ?? 0,
   };
   const tmB: AppearanceConfig = {
-    skinTone: modPos(player.appearance.skinTone + 5, 8),
-    hairStyle: modPos(player.appearance.hairStyle + 9, 18),
-    hairColor: modPos(player.appearance.hairColor + 15, 32),
+    skinTone: modPos(player.appearance.skinTone + 5, SKIN_PALETTES.length),
+    hairStyle: modPos(player.appearance.hairStyle + 9, APPEARANCE_LIMITS.hairStyle),
+    hairColor: modPos(player.appearance.hairColor + 15, HAIR_PALETTES.length),
     facialHair: 2,
     eyebrowStyle: 0,
     eyeShape: 2,

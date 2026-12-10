@@ -40,8 +40,8 @@ type MatchPageProps = {
   player: PlayerState;
   seed: string;
   session: MatchSession;
-  matchSpeed: 1 | 2 | 4;
-  onChangeSpeed: (spd: 1 | 2 | 4) => void;
+  matchSpeed: 1 | 2 | 3 | 4 | 5;
+  onChangeSpeed: (spd: 1 | 2 | 3 | 4 | 5) => void;
   onUpdateSession: (next: MatchSession) => void;
   onFinishMatch: (finalSession: MatchSession) => void;
 };
@@ -132,7 +132,16 @@ export function MatchPage({
 
   useEffect(() => {
     if (session.phase !== 'playing' || paused || execHold || activeCutIn !== null) return;
-    const intervalMs = matchSpeed === 4 ? 120 : matchSpeed === 2 ? 250 : 480;
+    const intervalMs =
+      matchSpeed === 5
+        ? 92
+        : matchSpeed === 4
+          ? 175
+          : matchSpeed === 3
+            ? 320
+            : matchSpeed === 2
+              ? 540
+              : 980;
     const id = window.setInterval(() => {
       const next = stepMatchMinute(session, player);
       if (next.phase === 'highlight') {
@@ -317,11 +326,7 @@ export function MatchPage({
   const userClub = session.isHomeUser ? session.homeClub : session.awayClub;
 
   return (
-    <div
-      className={`min-h-screen py-3 sm:py-4 px-3 sm:px-6 max-w-6xl mx-auto space-y-3 sm:space-y-4 ${
-        session.phase === 'highlight' ? 'pb-[310px] sm:pb-64' : ''
-      }`}
-    >
+    <div className="min-h-screen py-3 sm:py-4 px-3 sm:px-6 max-w-6xl mx-auto space-y-3 sm:space-y-4">
       {/* Broadcast Live Scoreboard HUD */}
       <header className="pixel-panel overflow-hidden">
         <div className="pixel-header-gradient p-2.5 sm:p-4 pr-14 sm:pr-32 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
@@ -532,8 +537,8 @@ export function MatchPage({
                     </span>
                   </button>
 
-                  <div className="flex items-center gap-1.5">
-                    {([1, 2, 4] as const).map((spd) => (
+                  <div className="flex items-center gap-1">
+                    {([1, 2, 3, 4, 5] as const).map((spd) => (
                       <button
                         key={spd}
                         type="button"
@@ -541,7 +546,7 @@ export function MatchPage({
                           pixelAudio.playSfx('click');
                           onChangeSpeed(spd);
                         }}
-                        className={`pixel-btn px-2.5 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 ${
+                        className={`pixel-btn px-2 py-1.5 text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 tabular-nums ${
                           matchSpeed === spd
                             ? 'pixel-btn-sapphire animate-tab-glow'
                             : 'pixel-btn-slate'
@@ -900,15 +905,15 @@ export function MatchPage({
         </aside>
       </div>
 
-      {/* Zero-Scroll Responsive Docked Key Highlight Decision Overlay (Never Blocks Pitch) */}
+      {/* Zero-Scroll Centered Key Highlight Decision Overlay (Never Covers Pitch With inset-0) */}
       {session.phase === 'highlight' && session.activeHighlight && (
         <section
           aria-live="polite"
-          className="fixed bottom-2 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1rem)] max-w-3xl max-h-[62vh] overflow-y-auto pixel-panel-gold animate-modal-in p-2.5 sm:p-3.5 space-y-2 shadow-[0_-10px_36px_rgba(2,6,23,0.9)]"
+          className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 w-[calc(100%-1rem)] max-w-2xl max-h-[86vh] overflow-y-auto pixel-panel-gold animate-modal-in p-2.5 sm:p-3 space-y-1.5 shadow-[0_18px_60px_rgba(2,6,23,0.92)]"
         >
-          <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-amber-500/45 pb-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-amber-500/45 pb-1">
             <div className="flex items-center gap-1.5 min-w-0">
-              <PixelIcon id="lightning" size={16} className="shrink-0" />
+              <PixelIcon id="lightning" size={15} className="shrink-0" />
               <h2 className="text-xs sm:text-sm font-bold text-amber-200 truncate">
                 {tr(language, I18N.keyMomentTitle.en, I18N.keyMomentTitle.th)} ·{' '}
                 {session.activeHighlight.minute}&apos;
@@ -918,7 +923,7 @@ export function MatchPage({
               </span>
             </div>
 
-            <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto sm:min-w-[160px]">
+            <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto sm:min-w-[150px]">
               <span className="text-[11px] font-bold text-rose-200 whitespace-nowrap">
                 {tr(
                   language,
@@ -931,7 +936,7 @@ export function MatchPage({
               <PixelStatBar
                 value={session.activeHighlight.defenderPressure}
                 color="rose"
-                heightClass="h-2"
+                heightClass="h-1.5"
               />
             </div>
           </div>
@@ -954,7 +959,7 @@ export function MatchPage({
           </div>
 
           {session.activeHighlight.tacticalCue && (
-            <div className="pixel-panel-emerald px-2.5 py-1.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-[11px]">
+            <div className="pixel-panel-emerald px-2.5 py-1 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-[11px]">
               <div className="flex items-center gap-1.5 font-bold text-emerald-200">
                 <PixelIcon id="eye" size={14} className="shrink-0" />
                 <span>
@@ -976,10 +981,10 @@ export function MatchPage({
           )}
 
           {/* Interactive Precision Timing & Power Execution Gauge */}
-          <div className="pixel-panel-dark px-2.5 py-2 space-y-1.5">
+          <div className="pixel-panel-dark px-2.5 py-1.5 space-y-1">
             <div className="flex items-center justify-between gap-2 text-[11px]">
               <span className="font-bold text-amber-200 flex items-center gap-1.5">
-                <PixelIcon id="target" size={14} />
+                <PixelIcon id="target" size={13} />
                 <span>
                   {tr(language, I18N.precisionTimingLabel.en, I18N.precisionTimingLabel.th)}
                 </span>
@@ -1009,7 +1014,7 @@ export function MatchPage({
               </div>
             </div>
 
-            <div className="relative h-3.5 bg-slate-950 border-2 border-slate-600 overflow-hidden">
+            <div className="relative h-3 bg-slate-950 border-2 border-slate-600 overflow-hidden">
               <div
                 className="absolute top-0 bottom-0 bg-amber-500/30"
                 style={{ left: '21%', width: '58%' }}
@@ -1027,7 +1032,7 @@ export function MatchPage({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
             {session.activeHighlight.options.map((opt, idx) => {
               const barColor =
                 opt.successOdds >= 65
@@ -1056,7 +1061,7 @@ export function MatchPage({
                   onBlur={() => setHoveredAction(null)}
                   onTouchStart={() => setHoveredAction(opt.action)}
                   onClick={(e) => handleChoice(opt.action, e)}
-                  className={`pixel-btn animate-stagger-in text-left p-2 sm:p-2.5 space-y-1 transition-colors min-w-0 ${
+                  className={`pixel-btn animate-stagger-in text-left p-2 space-y-1 transition-colors min-w-0 ${
                     isHovered
                       ? 'pixel-btn-gold text-slate-950'
                       : hasTacticalEdge

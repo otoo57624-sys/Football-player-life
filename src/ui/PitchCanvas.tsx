@@ -884,9 +884,15 @@ export function PitchCanvas({
       drawList.sort((a, b) => a.ySort - b.ySort);
 
       const userSkin =
-        SKIN_PALETTES[(pl.appearance.skinTone ?? 0) % SKIN_PALETTES.length]!.base;
+        SKIN_PALETTES[((pl.appearance.skinTone ?? 0) % SKIN_PALETTES.length + SKIN_PALETTES.length) % SKIN_PALETTES.length]!.base;
       const userHair =
-        HAIR_PALETTES[(pl.appearance.hairColor ?? 0) % HAIR_PALETTES.length]!.base;
+        HAIR_PALETTES[((pl.appearance.hairColor ?? 0) % HAIR_PALETTES.length + HAIR_PALETTES.length) % HAIR_PALETTES.length]!.base;
+      const userHairHi =
+        HAIR_PALETTES[((pl.appearance.highlightColor ?? 0) % HAIR_PALETTES.length + HAIR_PALETTES.length) % HAIR_PALETTES.length]!.high;
+      const userHasHighlight = (pl.appearance.hairHighlight ?? 0) > 0;
+      const userHairStyle = pl.appearance.hairStyle ?? 0;
+      const userAccessory = pl.appearance.accessory ?? 0;
+      const userWrist = pl.appearance.wristGear ?? 0;
       const userKitStyle = pl.appearance.kitStyle ?? 0;
 
       for (const item of drawList) {
@@ -1134,33 +1140,62 @@ export function PitchCanvas({
           ctx.fillRect(ex - halfW + leanX, pySprite - 4, 2, 2);
         }
 
-        // 8-Direction Head, Hair & Facial Orientation
+        // 8-Direction Head, Hair, Highlights & Accessories
         const skinCol = ent.isUser ? userSkin : '#f9cba1';
         const hairCol = ent.isUser ? userHair : '#1e293b';
         ctx.fillStyle = skinCol;
         ctx.fillRect(ex - 4 + leanX, pySprite - 13, 8, 7);
-        ctx.fillStyle = hairCol;
-        ctx.fillRect(ex - 4 + leanX, pySprite - 14, 8, 3);
+
+        if (ent.isUser && userHairStyle === 17) {
+          // Clean Shaved specular top dot
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(ex - 1 + leanX, pySprite - 13, 2, 1);
+        } else {
+          ctx.fillStyle = hairCol;
+          ctx.fillRect(ex - 4 + leanX, pySprite - 14, 8, 3);
+          if (ent.isUser && (userHairStyle === 9 || userHairStyle === 18 || userHairStyle === 30)) {
+            ctx.fillRect(ex - 5 + leanX, pySprite - 16, 10, 3);
+          } else if (ent.isUser && (userHairStyle === 2 || userHairStyle === 15 || userHairStyle === 22 || userHairStyle === 28)) {
+            ctx.fillRect(ex - 3 + leanX, pySprite - 16, 2, 2);
+            ctx.fillRect(ex + 1 + leanX, pySprite - 16, 2, 2);
+          } else if (ent.isUser && (userHairStyle === 7 || userHairStyle === 14 || userHairStyle === 26 || userHairStyle === 29)) {
+            ctx.fillRect(ex - 1 + leanX, pySprite - 16, 3, 2);
+          }
+          if (ent.isUser && userHasHighlight) {
+            ctx.fillStyle = userHairHi;
+            ctx.fillRect(ex - 2 + leanX, pySprite - 14, 4, 1);
+          }
+        }
 
         if (isFacingBack) {
-          // Facing North/Away: full back-of-head hair silhouette, no eyes
-          ctx.fillRect(ex - 4 + leanX, pySprite - 12, 8, 5);
+          if (!(ent.isUser && userHairStyle === 17)) {
+            ctx.fillStyle = hairCol;
+            ctx.fillRect(ex - 4 + leanX, pySprite - 12, 8, 5);
+          }
         } else if (isFacingFront) {
-          // Facing South/Camera: symmetrical eyes shifted slightly toward hx
           const eyeShift = Math.round(hx * 1);
           ctx.fillStyle = '#0f172a';
           ctx.fillRect(ex - 2 + leanX + eyeShift, pySprite - 10, 1, 2);
           ctx.fillRect(ex + 1 + leanX + eyeShift, pySprite - 10, 1, 2);
         } else {
-          // East / West side profile: back-of-head hair + single leading eye
-          ctx.fillRect(facing > 0 ? ex - 4 + leanX : ex + 2 + leanX, pySprite - 12, 2, 4);
+          if (!(ent.isUser && userHairStyle === 17)) {
+            ctx.fillStyle = hairCol;
+            ctx.fillRect(facing > 0 ? ex - 4 + leanX : ex + 2 + leanX, pySprite - 12, 2, 4);
+          }
           ctx.fillStyle = '#0f172a';
           ctx.fillRect(facing > 0 ? ex + 2 + leanX : ex - 3 + leanX, pySprite - 10, 1, 2);
         }
 
-        if (ent.isUser && pl.appearance.accessory === 1) {
-          ctx.fillStyle = sess.homeClub.accentColor;
+        if (ent.isUser && (userAccessory === 1 || userAccessory === 8)) {
+          ctx.fillStyle = userAccessory === 8 ? '#f8fafc' : sess.homeClub.accentColor;
           ctx.fillRect(ex - 4 + leanX, pySprite - 12, 8, 1);
+        } else if (ent.isUser && (userAccessory === 3 || userAccessory === 4 || userAccessory === 6 || userAccessory === 10 || userAccessory === 13)) {
+          ctx.fillStyle = userAccessory === 13 ? '#22d3ee' : userAccessory === 4 ? '#0f172a' : '#38bdf8';
+          ctx.fillRect(ex - 3 + leanX, pySprite - 10, 6, 1);
+        }
+        if (ent.isUser && userWrist > 0) {
+          ctx.fillStyle = userWrist === 5 ? '#facc15' : userWrist === 4 ? '#22d3ee' : '#f8fafc';
+          ctx.fillRect(ex + halfW + leanX, pySprite - 2, 2, 1);
         }
 
         // Animated Pixel Boots (Kick Follow-Through / Stride / Crouch)

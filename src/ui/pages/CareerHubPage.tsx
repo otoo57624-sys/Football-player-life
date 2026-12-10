@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react';
+import { getTalentText, resolveBirthTalents } from '../../data/birthTalentsCatalog';
 import { ACHIEVEMENTS } from '../../data/eventsAndAchievements';
 import {
   EVENT_CATEGORY_LABELS,
@@ -125,6 +126,7 @@ export function CareerHubPage({
   onRetire,
 }: CareerHubPageProps) {
   const [tab, setTab] = useState<CareerTab>('overview');
+  const [hubOutfitMode, setHubOutfitMode] = useState<'match_kit' | 'off_pitch'>('match_kit');
   const [activeEvent, setActiveEvent] = useState<LifeEvent | null>(null);
   const [resolvedEventResult, setResolvedEventResult] = useState<ResolvedLifeEventResult | null>(
     null,
@@ -554,26 +556,41 @@ export function CareerHubPage({
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
-            <PixelPortrait
-              appearance={player.appearance}
-              kitPrimary={club.primaryColor}
-              kitSecondary={club.secondaryColor}
-              kitAccent={club.accentColor}
-              kitPattern={club.kitPattern}
-              injured={Boolean(player.injury)}
-              tired={player.energy < 35}
-              captain={player.contract.squadRole === 'captain' || player.nationalCaptain}
-              mood={
-                player.morale >= 80
-                  ? 'confident'
-                  : player.morale >= 60
-                    ? 'determined'
-                    : player.morale < 40
-                      ? 'tense'
-                      : 'stoic'
-              }
-              size={84}
-            />
+            <div className="flex flex-col items-center gap-1 shrink-0">
+              <PixelPortrait
+                appearance={player.appearance}
+                kitPrimary={club.primaryColor}
+                kitSecondary={club.secondaryColor}
+                kitAccent={club.accentColor}
+                kitPattern={club.kitPattern}
+                previewOutfitMode={hubOutfitMode}
+                injured={Boolean(player.injury)}
+                tired={player.energy < 35}
+                captain={player.contract.squadRole === 'captain' || player.nationalCaptain}
+                mood={
+                  player.morale >= 80
+                    ? 'confident'
+                    : player.morale >= 60
+                      ? 'determined'
+                      : player.morale < 40
+                        ? 'tense'
+                        : 'stoic'
+                }
+                size={84}
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  pixelAudio.playSfx('click');
+                  setHubOutfitMode((m) => (m === 'match_kit' ? 'off_pitch' : 'match_kit'));
+                }}
+                className="pixel-btn pixel-btn-slate px-1.5 py-0.5 text-[10px] font-bold whitespace-nowrap"
+              >
+                {hubOutfitMode === 'match_kit'
+                  ? tr(language, 'Match Kit', 'ชุดแข่ง')
+                  : tr(language, 'Wardrobe', 'ชุดลำลอง')}
+              </button>
+            </div>
             <div className="min-w-0 space-y-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <PixelNationCrest nation={nation} size={18} />
@@ -895,6 +912,59 @@ export function CareerHubPage({
                 </p>
               </div>
             </section>
+
+            {/* Innate Birth Talents (1 in 8 Billion) */}
+            {resolveBirthTalents(player.birth?.talents).length > 0 && (
+              <section className="pixel-panel-gold p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/40 pb-2">
+                  <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                    <PixelIcon id="star" size={16} />
+                    <span>
+                      {tr(
+                        language,
+                        'Innate Birth Talents (1 in 8 Billion)',
+                        'พรสวรรค์ติดตัวตอนเกิด (1 ใน 8 พันล้าน)',
+                      )}
+                    </span>
+                  </h2>
+                  <span className="font-pixel text-[10px] text-amber-200 bg-slate-950/75 px-2 py-0.5 border border-amber-400/40">
+                    {resolveBirthTalents(player.birth?.talents).length} {tr(language, 'Gifts', 'พรสวรรค์')}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {resolveBirthTalents(player.birth?.talents).map((tal) => {
+                    const txt = getTalentText(tal, language);
+                    const badgeCls =
+                      tal.rarity === 'mythic'
+                        ? 'bg-amber-400 text-slate-950 border-amber-200'
+                        : tal.rarity === 'epic'
+                          ? 'bg-fuchsia-900 text-fuchsia-100 border-fuchsia-400/60'
+                          : tal.rarity === 'rare'
+                            ? 'bg-sky-900 text-sky-100 border-sky-400/60'
+                            : 'bg-slate-800 text-slate-200 border-slate-600';
+                    return (
+                      <div key={tal.id} className="pixel-panel-dark p-2.5 space-y-1">
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="flex items-center gap-1.5 text-xs font-bold text-white min-w-0">
+                            <PixelIcon id={tal.icon} size={15} className="shrink-0" />
+                            <span className="truncate">{txt.name}</span>
+                          </span>
+                          <span className={`text-[9px] font-bold px-1.5 py-0.5 border shrink-0 ${badgeCls}`}>
+                            {txt.rarityLabel}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-emerald-300 font-bold leading-snug">
+                          {txt.summary}
+                        </p>
+                        <p className="text-[11px] text-slate-300 leading-snug">
+                          {txt.desc}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
 
             {/* Reputation & Relationship Gauges */}
             <section className="pixel-panel p-4 space-y-3">
@@ -2175,15 +2245,15 @@ export function CareerHubPage({
 
         return (
           <div
-            className="fixed inset-0 z-40 bg-black/80 flex items-center justify-center p-3 overflow-y-auto"
+            className="fixed inset-0 z-40 bg-black/80 flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
             role="dialog"
             aria-modal="true"
           >
-            <div className="pixel-panel animate-modal-in w-full max-w-xl max-h-[92vh] overflow-y-auto p-4 sm:p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-700 pb-2.5">
+            <div className="pixel-panel animate-modal-in w-full max-w-xl max-h-[88vh] overflow-y-auto p-3 sm:p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-700 pb-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <PixelIcon id={activeEvent.icon} size={20} className="shrink-0" />
-                  <h2 className="text-base font-bold text-amber-300 truncate">
+                  <PixelIcon id={activeEvent.icon} size={18} className="shrink-0" />
+                  <h2 className="text-sm sm:text-base font-bold text-amber-300 truncate">
                     {tr(language, narrative.titleEn, narrative.titleTh)}
                   </h2>
                 </div>
@@ -2201,10 +2271,10 @@ export function CareerHubPage({
 
               {!resolvedEventResult ? (
                 <>
-                  <p className="text-xs sm:text-sm text-slate-200 leading-relaxed">
+                  <p className="text-xs sm:text-sm text-slate-200 leading-snug">
                     {tr(language, narrative.bodyEn, narrative.bodyTh)}
                   </p>
-                  <div className="space-y-2.5">
+                  <div className="space-y-2">
                     {activeEvent.choices.map((choice) => {
                       const checkLabel = getCheckStatLabel(choice.checkStat, language);
                       const risk = choice.riskLevel ?? 'low';
@@ -2237,7 +2307,7 @@ export function CareerHubPage({
                             setResolvedEventResult(res);
                             onUpdateState(res.player, world);
                           }}
-                          className="w-full pixel-btn pixel-btn-slate text-left p-3 space-y-1.5"
+                          className="w-full pixel-btn pixel-btn-slate text-left p-2.5 space-y-1"
                         >
                           <p className="text-xs sm:text-sm font-bold text-white leading-snug">
                             {tr(language, choice.labelEn, choice.labelTh)}
@@ -2382,14 +2452,14 @@ export function CareerHubPage({
 
         return (
           <div
-            className="fixed inset-0 z-40 bg-black/80 flex items-center justify-center p-3 overflow-y-auto"
+            className="fixed inset-0 z-40 bg-black/80 flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
             role="dialog"
             aria-modal="true"
           >
-            <div className="pixel-panel animate-modal-in w-full max-w-lg max-h-[92vh] overflow-y-auto p-4 sm:p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-700 pb-2.5">
+            <div className="pixel-panel animate-modal-in w-full max-w-xl max-h-[88vh] overflow-y-auto p-3 sm:p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-700 pb-2">
                 <div className="flex items-center gap-2 min-w-0">
-                  <PixelClubCrest club={targetClub} size={24} className="shrink-0" />
+                  <PixelClubCrest club={targetClub} size={22} className="shrink-0" />
                   <div className="min-w-0">
                     <h2 className="text-sm sm:text-base font-bold text-amber-300 truncate">
                       {tr(language, I18N.negotiateOfferBtn.en, I18N.negotiateOfferBtn.th)} ·{' '}
@@ -2416,7 +2486,7 @@ export function CareerHubPage({
                 </button>
               </div>
 
-              <div className="pixel-panel-dark p-3 space-y-1.5 text-xs">
+              <div className="pixel-panel-dark p-2.5 space-y-1 text-xs">
                 <div className="flex items-center justify-between font-bold">
                   <span className="text-slate-200">
                     {tr(language, 'Club Patience Strain', 'ความตึงเครียดของบอร์ดบริหาร')}
@@ -2432,17 +2502,17 @@ export function CareerHubPage({
                 <PixelStatBar
                   value={Math.min(100, greedVal)}
                   color={greedVal >= 75 ? 'rose' : greedVal >= 45 ? 'amber' : 'emerald'}
-                  heightClass="h-2"
+                  heightClass="h-1.5"
                 />
               </div>
 
-              <div className="space-y-3 text-xs">
-                <div className="pixel-panel-dark p-3 space-y-1.5">
-                  <div className="flex items-center justify-between font-bold">
-                    <span className="text-slate-200">
-                      {tr(language, 'Demanded Weekly Wage', 'ค่าเหนื่อยรายสัปดาห์ที่ต้องการ')}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                <div className="pixel-panel-dark p-2.5 space-y-1">
+                  <div className="flex items-center justify-between font-bold gap-1">
+                    <span className="text-slate-200 truncate">
+                      {tr(language, 'Weekly Wage', 'ค่าเหนื่อย/สัปดาห์')}
                     </span>
-                    <span className="text-emerald-300 tabular-nums">${negWage.toLocaleString()}</span>
+                    <span className="text-emerald-300 tabular-nums shrink-0">${negWage.toLocaleString()}</span>
                   </div>
                   <input
                     type="range"
@@ -2456,12 +2526,12 @@ export function CareerHubPage({
                   />
                 </div>
 
-                <div className="pixel-panel-dark p-3 space-y-1.5">
-                  <div className="flex items-center justify-between font-bold">
-                    <span className="text-slate-200">
-                      {tr(language, 'Demanded Signing Bonus', 'โบนัสเซ็นสัญญาที่ต้องการ')}
+                <div className="pixel-panel-dark p-2.5 space-y-1">
+                  <div className="flex items-center justify-between font-bold gap-1">
+                    <span className="text-slate-200 truncate">
+                      {tr(language, 'Signing Bonus', 'โบนัสเซ็นสัญญา')}
                     </span>
-                    <span className="text-amber-300 tabular-nums">${negBonus.toLocaleString()}</span>
+                    <span className="text-amber-300 tabular-nums shrink-0">${negBonus.toLocaleString()}</span>
                   </div>
                   <input
                     type="range"
@@ -2475,7 +2545,7 @@ export function CareerHubPage({
                   />
                 </div>
 
-                <div className="pixel-panel-dark p-3 space-y-1.5">
+                <div className="pixel-panel-dark p-2.5 space-y-1 sm:col-span-2">
                   <div className="flex items-center justify-between font-bold">
                     <span className="text-slate-200">
                       {tr(language, 'Release Clause', 'ค่าฉีกสัญญา')}
@@ -2494,7 +2564,7 @@ export function CareerHubPage({
                   />
                 </div>
 
-                <div className="pixel-panel-dark p-3 space-y-2">
+                <div className="pixel-panel-dark p-2.5 space-y-1.5 sm:col-span-2">
                   <span className="font-bold text-slate-200 block">
                     {tr(language, 'Contract Length & Squad Role', 'ระยะสัญญาและบทบาทในทีม')}
                   </span>
@@ -2505,7 +2575,7 @@ export function CareerHubPage({
                         type="button"
                         disabled={isClosed || status === 'accepted'}
                         onClick={() => setNegYears(yr)}
-                        className={`pixel-btn px-2.5 py-1 text-[11px] font-bold ${
+                        className={`pixel-btn px-2 py-0.5 text-[11px] font-bold ${
                           negYears === yr ? 'pixel-btn-gold' : 'pixel-btn-slate'
                         }`}
                       >
@@ -2521,7 +2591,7 @@ export function CareerHubPage({
                           type="button"
                           disabled={isClosed || status === 'accepted'}
                           onClick={() => setNegRole(r)}
-                          className={`pixel-btn px-2 py-1 text-[11px] font-bold ${
+                          className={`pixel-btn px-2 py-0.5 text-[11px] font-bold ${
                             negRole === r ? 'pixel-btn-sapphire' : 'pixel-btn-slate'
                           }`}
                         >

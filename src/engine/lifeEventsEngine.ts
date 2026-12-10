@@ -1,3 +1,4 @@
+import { computeTalentModifiers } from '../data/birthTalentsCatalog';
 import { enforceThaiBilateralSpacing } from '../data/i18n';
 import { seededRandom } from './prng';
 import type {
@@ -4308,7 +4309,8 @@ export function resolveInteractiveLifeEvent(
   const difficulty = choice.difficulty ?? 42;
   const luckRoll = Math.round((rng() - 0.38) * 32); // -12..+20 range leaning fair
   const gritBonus = Math.round((player.birth.gritBonus ?? 0) * 0.6);
-  const rollScore = statValue + gritBonus + luckRoll;
+  const talentLuck = computeTalentModifiers(player.birth?.talents).lifeEventLuckBonus;
+  const rollScore = statValue + gritBonus + talentLuck + luckRoll;
 
   let tier: LifeEventOutcomeTier = 'success';
   if (choice.riskLevel === 'high' && rollScore < difficulty) {

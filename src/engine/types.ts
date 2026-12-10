@@ -43,6 +43,19 @@ export type GameScreen =
   | 'ENDING'
   | 'HALL_OF_FAME';
 
+export type AudioPlaybackMode = 'auto' | 'manual';
+
+export type JukeboxLoopMode = 'playlist' | 'single';
+
+export type MusicMood =
+  | 'title_anthem'
+  | 'hub_upbeat'
+  | 'training_drive'
+  | 'life_chill'
+  | 'match_hype'
+  | 'derby_boss'
+  | 'triumph_legacy';
+
 export type SettingsState = {
   language: Language;
   thaiFont: ThaiFont;
@@ -52,8 +65,11 @@ export type SettingsState = {
   sfxVolume: number; // 0 to 1
   bgmMuted: boolean;
   sfxMuted: boolean;
-  matchSpeed: 1 | 2 | 4;
+  matchSpeed: 1 | 2 | 3 | 4 | 5;
   reducedMotion?: boolean;
+  audioMode?: AudioPlaybackMode;
+  jukeboxLoop?: JukeboxLoopMode;
+  selectedTrackId?: string;
 };
 
 export type PortraitExpression =
@@ -69,17 +85,22 @@ export type PortraitExpression =
   | 'tense';
 
 export type AppearanceConfig = {
-  skinTone: number; // 0..7
-  hairStyle: number; // 0..17
-  hairColor: number; // 0..31
-  facialHair: number; // 0..7
-  eyebrowStyle: number; // 0..5
-  eyeShape: number; // 0..5
-  eyeColor: number; // 0..9
-  faceShape?: number; // 0..4
-  marking?: number; // 0..5
-  accessory?: number; // 0..5
-  kitStyle?: number; // 0..5
+  skinTone: number; // 0..11
+  hairStyle: number; // 0..33
+  hairColor: number; // 0..41
+  facialHair: number; // 0..13
+  eyebrowStyle: number; // 0..7
+  eyeShape: number; // 0..7
+  eyeColor: number; // 0..13
+  faceShape?: number; // 0..7
+  marking?: number; // 0..9
+  accessory?: number; // 0..13
+  kitStyle?: number; // 0..7
+  hairHighlight?: number; // 0..5
+  highlightColor?: number; // 0..41
+  expression?: number; // 0..7
+  offPitchOutfit?: number; // 0..17
+  wristGear?: number; // 0..7
 };
 
 export type Attributes = {
@@ -217,6 +238,37 @@ export type Nation = {
     | 'arabic';
 };
 
+export type BirthTalentRarity = 'common' | 'rare' | 'epic' | 'mythic';
+
+export type BirthTalentEffect = {
+  attributeBonuses?: Partial<Record<keyof Attributes, number>>;
+  trainingXpMult?: number; // e.g., 1.15
+  matchXpMult?: number;
+  staminaDrainMult?: number; // e.g., 0.82
+  injuryRiskMult?: number; // e.g., 0.6
+  bigGameOddsBonus?: number; // e.g., +8
+  deadBallOddsBonus?: number; // e.g., +10
+  highlightOddsBonus?: number; // flat match highlight odds boost
+  lifeEventLuckBonus?: number; // e.g., +8
+  wageBonusMult?: number; // e.g., 1.12
+  fameMult?: number; // e.g., 1.2
+  energyRecoveryBonus?: number; // weekly flat +energy
+  potentialBonus?: number; // added to hidden potential ceiling
+};
+
+export type BirthTalent = {
+  id: string;
+  rarity: BirthTalentRarity;
+  icon: PixelIconId;
+  nameEn: string;
+  nameTh: string;
+  descEn: string;
+  descTh: string;
+  effectSummaryEn: string;
+  effectSummaryTh: string;
+  effects: BirthTalentEffect;
+};
+
 export type BirthDestiny = {
   seed: string;
   nationId: string;
@@ -234,6 +286,7 @@ export type BirthDestiny = {
   startingFunding: number;
   academyAccessBoost: number;
   narrativeTag: 'street_survivor' | 'rural_dreamer' | 'working_grit' | 'academy_heir';
+  talents?: string[];
 };
 
 export type SquadRole = 'prospect' | 'rotation' | 'starter' | 'key_star' | 'captain';

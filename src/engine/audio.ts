@@ -1,4 +1,15 @@
-import type { SettingsState } from './types';
+import {
+  MUSIC_CATALOG,
+  type MusicTrackSpec,
+  findMusicTrack,
+  getTracksByMood,
+} from '../data/musicCatalog';
+import type {
+  AudioPlaybackMode,
+  JukeboxLoopMode,
+  MusicMood,
+  SettingsState,
+} from './types';
 
 export type BgmTrack = 'title' | 'menu' | 'match' | 'final' | 'legacy';
 
@@ -22,125 +33,29 @@ export type SfxKind =
   | 'cutin_assist'
   | 'cutin_save';
 
-type NoteStep = {
-  lead: number; // MIDI note, 0 = rest
-  bass: number; // MIDI note, 0 = rest
-};
-
-const TRACKS: Record<BgmTrack, { bpm: number; steps: NoteStep[] }> = {
-  title: {
-    bpm: 132,
-    steps: [
-      { lead: 64, bass: 40 },
-      { lead: 67, bass: 0 },
-      { lead: 71, bass: 40 },
-      { lead: 76, bass: 47 },
-      { lead: 74, bass: 43 },
-      { lead: 71, bass: 0 },
-      { lead: 69, bass: 45 },
-      { lead: 67, bass: 43 },
-      { lead: 64, bass: 40 },
-      { lead: 67, bass: 0 },
-      { lead: 71, bass: 47 },
-      { lead: 74, bass: 50 },
-      { lead: 72, bass: 48 },
-      { lead: 71, bass: 47 },
-      { lead: 69, bass: 45 },
-      { lead: 67, bass: 43 },
-    ],
-  },
-  menu: {
-    bpm: 112,
-    steps: [
-      { lead: 60, bass: 36 },
-      { lead: 64, bass: 0 },
-      { lead: 67, bass: 43 },
-      { lead: 64, bass: 0 },
-      { lead: 69, bass: 45 },
-      { lead: 67, bass: 0 },
-      { lead: 64, bass: 40 },
-      { lead: 62, bass: 43 },
-      { lead: 60, bass: 36 },
-      { lead: 64, bass: 0 },
-      { lead: 67, bass: 43 },
-      { lead: 72, bass: 48 },
-      { lead: 71, bass: 47 },
-      { lead: 69, bass: 45 },
-      { lead: 67, bass: 43 },
-      { lead: 62, bass: 38 },
-    ],
-  },
-  match: {
-    bpm: 148,
-    steps: [
-      { lead: 62, bass: 38 },
-      { lead: 62, bass: 38 },
-      { lead: 65, bass: 41 },
-      { lead: 69, bass: 45 },
-      { lead: 67, bass: 43 },
-      { lead: 65, bass: 41 },
-      { lead: 64, bass: 40 },
-      { lead: 62, bass: 38 },
-      { lead: 69, bass: 45 },
-      { lead: 69, bass: 45 },
-      { lead: 72, bass: 48 },
-      { lead: 74, bass: 50 },
-      { lead: 72, bass: 48 },
-      { lead: 70, bass: 46 },
-      { lead: 69, bass: 45 },
-      { lead: 67, bass: 43 },
-    ],
-  },
-  final: {
-    bpm: 156,
-    steps: [
-      { lead: 64, bass: 40 },
-      { lead: 69, bass: 45 },
-      { lead: 71, bass: 47 },
-      { lead: 76, bass: 52 },
-      { lead: 74, bass: 50 },
-      { lead: 72, bass: 48 },
-      { lead: 71, bass: 47 },
-      { lead: 69, bass: 45 },
-      { lead: 67, bass: 43 },
-      { lead: 71, bass: 47 },
-      { lead: 74, bass: 50 },
-      { lead: 79, bass: 55 },
-      { lead: 76, bass: 52 },
-      { lead: 74, bass: 50 },
-      { lead: 72, bass: 48 },
-      { lead: 71, bass: 47 },
-    ],
-  },
-  legacy: {
-    bpm: 92,
-    steps: [
-      { lead: 60, bass: 36 },
-      { lead: 0, bass: 43 },
-      { lead: 64, bass: 40 },
-      { lead: 67, bass: 43 },
-      { lead: 69, bass: 45 },
-      { lead: 0, bass: 48 },
-      { lead: 67, bass: 43 },
-      { lead: 64, bass: 40 },
-      { lead: 65, bass: 41 },
-      { lead: 64, bass: 40 },
-      { lead: 62, bass: 38 },
-      { lead: 60, bass: 36 },
-      { lead: 59, bass: 35 },
-      { lead: 62, bass: 38 },
-      { lead: 60, bass: 36 },
-      { lead: 0, bass: 36 },
-    ],
-  },
-};
-
 function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
+function legacyTrackToMood(track: BgmTrack): MusicMood {
+  switch (track) {
+    case 'title':
+      return 'title_anthem';
+    case 'match':
+      return 'match_hype';
+    case 'final':
+      return 'derby_boss';
+    case 'legacy':
+      return 'triumph_legacy';
+    case 'menu':
+    default:
+      return 'hub_upbeat';
+  }
+}
+
 class PixelAudioEngine {
   private ctx: AudioContext | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
   private settings: SettingsState = {
     language: 'th',
     thaiFont: 'chakra',
@@ -151,11 +66,37 @@ class PixelAudioEngine {
     bgmMuted: false,
     sfxMuted: false,
     matchSpeed: 1,
+    audioMode: 'auto',
+    jukeboxLoop: 'playlist',
+    selectedTrackId: MUSIC_CATALOG[0]!.id,
   };
-  private currentTrack: BgmTrack = 'title';
+
+  private audioMode: AudioPlaybackMode = 'auto';
+  private loopMode: JukeboxLoopMode = 'playlist';
+  private currentMood: MusicMood = 'title_anthem';
+  private currentTrackId: string = MUSIC_CATALOG[0]!.id;
   private stepIdx = 0;
+  private barLoopsDone = 0;
   private timerId: number | null = null;
   private unlocked = false;
+  private listeners: Set<() => void> = new Set();
+
+  private notify(): void {
+    for (const fn of this.listeners) {
+      try {
+        fn();
+      } catch {
+        /* ignore subscriber error */
+      }
+    }
+  }
+
+  public subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
@@ -176,6 +117,20 @@ class PixelAudioEngine {
     }
   }
 
+  private getOrCreateNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
+      return this.noiseBuffer;
+    }
+    const len = Math.max(1, Math.floor(ctx.sampleRate * 0.5));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buf;
+    return buf;
+  }
+
   public unlock(): void {
     this.unlocked = true;
     this.ensureContext();
@@ -183,18 +138,136 @@ class PixelAudioEngine {
   }
 
   public updateSettings(next: SettingsState): void {
+    const prevTrackId = this.currentTrackId;
+    const prevMode = this.audioMode;
+
     this.settings = next;
+    this.audioMode = next.audioMode === 'manual' ? 'manual' : 'auto';
+    this.loopMode = next.jukeboxLoop === 'single' ? 'single' : 'playlist';
+
+    if (this.audioMode === 'manual' && next.selectedTrackId) {
+      const target = findMusicTrack(next.selectedTrackId);
+      if (target.id !== this.currentTrackId) {
+        this.currentTrackId = target.id;
+        this.stepIdx = 0;
+        this.barLoopsDone = 0;
+      }
+    } else if (prevMode === 'manual' && this.audioMode === 'auto') {
+      const pool = getTracksByMood(this.currentMood);
+      if (pool.length > 0 && !pool.some((t) => t.id === this.currentTrackId)) {
+        this.currentTrackId = pool[0]!.id;
+        this.stepIdx = 0;
+        this.barLoopsDone = 0;
+      }
+    }
+
     if (this.settings.bgmMuted || this.settings.bgmVolume <= 0) {
       this.stopLoop();
     } else if (this.unlocked) {
+      if (prevTrackId !== this.currentTrackId && this.timerId !== null) {
+        this.stopLoop();
+      }
       this.startLoopIfNeeded();
     }
   }
 
+  public setAudioMode(mode: AudioPlaybackMode): void {
+    if (this.audioMode === mode) return;
+    this.audioMode = mode;
+    if (mode === 'auto') {
+      const pool = getTracksByMood(this.currentMood);
+      if (pool.length > 0 && !pool.some((t) => t.id === this.currentTrackId)) {
+        this.currentTrackId = pool[0]!.id;
+        this.stepIdx = 0;
+        this.barLoopsDone = 0;
+        this.restartLoopIfPlaying();
+      }
+    }
+    this.notify();
+  }
+
+  public setLoopMode(mode: JukeboxLoopMode): void {
+    this.loopMode = mode;
+    this.notify();
+  }
+
+  public setMood(mood: MusicMood): void {
+    this.currentMood = mood;
+    if (this.audioMode === 'manual') {
+      return;
+    }
+    const pool = getTracksByMood(mood);
+    if (pool.length === 0) return;
+    const alreadyInMood = pool.some((t) => t.id === this.currentTrackId);
+    if (!alreadyInMood) {
+      this.currentTrackId = pool[0]!.id;
+      this.stepIdx = 0;
+      this.barLoopsDone = 0;
+      this.restartLoopIfPlaying();
+      this.notify();
+    }
+  }
+
   public setTrack(track: BgmTrack): void {
-    if (this.currentTrack === track) return;
-    this.currentTrack = track;
+    this.setMood(legacyTrackToMood(track));
+  }
+
+  public selectTrack(trackId: string): void {
+    const resolved = findMusicTrack(trackId);
+    this.currentTrackId = resolved.id;
     this.stepIdx = 0;
+    this.barLoopsDone = 0;
+    this.restartLoopIfPlaying();
+    this.notify();
+  }
+
+  public nextTrack(): string {
+    const pool =
+      this.audioMode === 'auto' ? getTracksByMood(this.currentMood) : MUSIC_CATALOG;
+    const idx = pool.findIndex((t) => t.id === this.currentTrackId);
+    const nextIdx = idx >= 0 ? (idx + 1) % pool.length : 0;
+    const next = pool[nextIdx] ?? MUSIC_CATALOG[0]!;
+    this.currentTrackId = next.id;
+    this.stepIdx = 0;
+    this.barLoopsDone = 0;
+    this.restartLoopIfPlaying();
+    this.notify();
+    return next.id;
+  }
+
+  public prevTrack(): string {
+    const pool =
+      this.audioMode === 'auto' ? getTracksByMood(this.currentMood) : MUSIC_CATALOG;
+    const idx = pool.findIndex((t) => t.id === this.currentTrackId);
+    const prevIdx = idx >= 0 ? (idx - 1 + pool.length) % pool.length : 0;
+    const prev = pool[prevIdx] ?? MUSIC_CATALOG[0]!;
+    this.currentTrackId = prev.id;
+    this.stepIdx = 0;
+    this.barLoopsDone = 0;
+    this.restartLoopIfPlaying();
+    this.notify();
+    return prev.id;
+  }
+
+  public getCurrentTrack(): MusicTrackSpec {
+    return findMusicTrack(this.currentTrackId);
+  }
+
+  public getPlaybackState(): {
+    audioMode: AudioPlaybackMode;
+    loopMode: JukeboxLoopMode;
+    mood: MusicMood;
+    trackId: string;
+  } {
+    return {
+      audioMode: this.audioMode,
+      loopMode: this.loopMode,
+      mood: this.currentMood,
+      trackId: this.currentTrackId,
+    };
+  }
+
+  private restartLoopIfPlaying(): void {
     if (this.timerId !== null) {
       this.stopLoop();
       this.startLoopIfNeeded();
@@ -212,7 +285,7 @@ class PixelAudioEngine {
     if (typeof window === 'undefined') return;
     if (this.settings.bgmMuted || this.settings.bgmVolume <= 0) return;
     if (this.timerId !== null) return;
-    const track = TRACKS[this.currentTrack];
+    const track = this.getCurrentTrack();
     const stepMs = Math.round((60 / track.bpm / 2) * 1000);
     this.timerId = window.setInterval(() => {
       this.tickBgm();
@@ -224,17 +297,33 @@ class PixelAudioEngine {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
     try {
-      const track = TRACKS[this.currentTrack];
-      const step = track.steps[this.stepIdx % track.steps.length]!;
-      this.stepIdx = (this.stepIdx + 1) % track.steps.length;
-      const now = ctx.currentTime;
-      const masterVol = Math.max(0.001, this.settings.bgmVolume * 0.08);
+      const track = this.getCurrentTrack();
+      const len = track.lead.length;
+      const idx = this.stepIdx % len;
+      const leadNote = track.lead[idx] ?? 0;
+      const harmNote = track.harmony[idx % track.harmony.length] ?? 0;
+      const bassNote = track.bass[idx % track.bass.length] ?? 0;
+      const drumChar = track.drums[idx % track.drums.length] ?? '.';
 
-      if (step.lead > 0) {
+      this.stepIdx = (this.stepIdx + 1) % len;
+      if (this.stepIdx === 0) {
+        this.barLoopsDone += 1;
+        if (this.loopMode === 'playlist' && this.barLoopsDone >= 4) {
+          this.barLoopsDone = 0;
+          this.nextTrack();
+          return;
+        }
+      }
+
+      const now = ctx.currentTime;
+      const masterVol = Math.max(0.001, this.settings.bgmVolume * 0.075);
+
+      // Channel 1: Lead Synth
+      if (leadNote > 0) {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'square';
-        osc.frequency.setValueAtTime(midiToFreq(step.lead), now);
+        osc.type = track.leadWave;
+        osc.frequency.setValueAtTime(midiToFreq(leadNote), now);
         gain.gain.setValueAtTime(masterVol, now);
         gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
         osc.connect(gain);
@@ -243,17 +332,75 @@ class PixelAudioEngine {
         osc.stop(now + 0.17);
       }
 
-      if (step.bass > 0) {
+      // Channel 2: Harmony / Arpeggio
+      if (harmNote > 0) {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(midiToFreq(step.bass), now);
-        gain.gain.setValueAtTime(masterVol * 1.15, now);
+        osc.type = track.harmonyWave;
+        osc.frequency.setValueAtTime(midiToFreq(harmNote), now);
+        gain.gain.setValueAtTime(masterVol * 0.45, now);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.18);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.19);
+      }
+
+      // Channel 3: Bassline
+      if (bassNote > 0) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = track.bassWave;
+        osc.frequency.setValueAtTime(midiToFreq(bassNote), now);
+        gain.gain.setValueAtTime(masterVol * 1.1, now);
         gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.22);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(now);
         osc.stop(now + 0.23);
+      }
+
+      // Channel 4: 16-bit Chiptune Percussion
+      if (drumChar === 'K') {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(135, now);
+        osc.frequency.exponentialRampToValueAtTime(42, now + 0.075);
+        gain.gain.setValueAtTime(masterVol * 1.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.08);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.085);
+      } else if (drumChar === 'S') {
+        const src = ctx.createBufferSource();
+        src.buffer = this.getOrCreateNoiseBuffer(ctx);
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(1950, now);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(masterVol * 0.65, now);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.065);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(now);
+        src.stop(now + 0.07);
+      } else if (drumChar === 'H') {
+        const src = ctx.createBufferSource();
+        src.buffer = this.getOrCreateNoiseBuffer(ctx);
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'highpass';
+        filter.frequency.setValueAtTime(5200, now);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(masterVol * 0.28, now);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.028);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(now);
+        src.stop(now + 0.032);
       }
     } catch {
       /* ignore audio playback interruption */
@@ -385,7 +532,6 @@ class PixelAudioEngine {
         tone('square', 1046, 1046, 0.24, 0.24, 0.9);
         break;
       case 'cutin_goal':
-        // Stadium horn chord + rapid heroic arpeggio + sustained crowd roar
         tone('square', 523.25, 523.25, 0.09, 0, 0.9);
         tone('square', 659.25, 659.25, 0.09, 0.08, 0.95);
         tone('square', 783.99, 783.99, 0.11, 0.16, 1.0);
@@ -394,7 +540,6 @@ class PixelAudioEngine {
         noiseBurst(0.85, 1150, 0.95);
         break;
       case 'cutin_assist':
-        // Electric playmaker chime + rising pass chord + crowd cheer
         tone('triangle', 587.33, 587.33, 0.08, 0, 0.85);
         tone('square', 739.99, 739.99, 0.09, 0.07, 0.9);
         tone('square', 880, 880, 0.12, 0.15, 0.95);
@@ -402,7 +547,6 @@ class PixelAudioEngine {
         noiseBurst(0.68, 1250, 0.8);
         break;
       case 'cutin_save':
-        // Impact block thud + triumphant emerald GK fanfare + stadium roar
         tone('triangle', 220, 90, 0.14, 0, 1.0);
         tone('square', 493.88, 493.88, 0.09, 0.06, 0.85);
         tone('square', 659.25, 659.25, 0.11, 0.14, 0.9);

@@ -1,6 +1,33 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import {
+  ACCESSORIES_CATALOG,
+  EXPANDED_APPEARANCE_LIMITS,
+  EXPRESSIONS_CATALOG,
+  EYEBROW_STYLES,
+  EYE_COLORS_CATALOG,
+  EYE_SHAPES,
+  FACE_SHAPES,
+  FACIAL_HAIRS,
+  HAIR_HIGHLIGHTS,
+  HAIR_PALETTES_CATALOG,
+  HAIR_STYLES,
+  KIT_STYLES_CATALOG,
+  MARKINGS_CATALOG,
+  OFF_PITCH_OUTFITS_CATALOG,
+  SKIN_PALETTES_CATALOG,
+  WRIST_GEAR_CATALOG,
+} from '../data/appearanceCatalog.ts';
+import {
+  BIRTH_TALENTS_BY_ID,
+  BIRTH_TALENTS_CATALOG,
+  BIRTH_TALENT_RARITY_LABELS,
+  computeTalentModifiers,
+  getTalentText,
+  resolveBirthTalents,
+  rollBirthTalents,
+} from '../data/birthTalentsCatalog.ts';
 import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog.ts';
 import { ACHIEVEMENTS, LIFE_EVENTS } from '../data/eventsAndAchievements.ts';
 import {
@@ -15,6 +42,13 @@ import {
   tr,
 } from '../data/i18n.ts';
 import {
+  MUSIC_CATALOG,
+  MUSIC_MOOD_LABELS,
+  findMusicTrack,
+  getTrackTitle,
+  getTracksByMood,
+} from '../data/musicCatalog.ts';
+import {
   AGENTS,
   EYE_COLORS,
   HAIR_PALETTES,
@@ -24,6 +58,7 @@ import {
   SKIN_PALETTES,
   TACTICAL_ROLE_ARCHETYPES,
 } from '../data/worldCatalog.ts';
+import { pixelAudio } from '../engine/audio.ts';
 import {
   MAX_WEEKLY_ACTIONS,
   acceptTransferOffer,
@@ -178,9 +213,9 @@ function testThaiBilateralSpacing(): void {
 }
 
 function testEtheriaCatalogAndContent(): void {
-  assert.equal(SKIN_PALETTES.length, 8);
-  assert.equal(HAIR_PALETTES.length, 32);
-  assert.equal(EYE_COLORS.length, 10);
+  assert.equal(SKIN_PALETTES.length, 12);
+  assert.equal(HAIR_PALETTES.length, 42);
+  assert.equal(EYE_COLORS.length, 14);
   assert.ok(NATIONS.length >= 20);
   assert.equal(ACHIEVEMENTS.length, 30);
 
@@ -203,10 +238,15 @@ function testEtheriaCatalogAndContent(): void {
   assert.ok(achIds.has('ach_motm_25'));
 
   const rolledLook = rollRandomAppearance('STUDIO-SEED-1', 'male');
-  assert.ok(rolledLook.skinTone >= 0 && rolledLook.skinTone < 8);
-  assert.ok(rolledLook.hairStyle >= 0 && rolledLook.hairStyle < 18);
-  assert.ok(rolledLook.hairColor >= 0 && rolledLook.hairColor < 32);
-  assert.ok((rolledLook.faceShape ?? 0) >= 0 && (rolledLook.faceShape ?? 0) < 5);
+  assert.ok(rolledLook.skinTone >= 0 && rolledLook.skinTone < EXPANDED_APPEARANCE_LIMITS.skinTone);
+  assert.ok(rolledLook.hairStyle >= 0 && rolledLook.hairStyle < EXPANDED_APPEARANCE_LIMITS.hairStyle);
+  assert.ok(rolledLook.hairColor >= 0 && rolledLook.hairColor < EXPANDED_APPEARANCE_LIMITS.hairColor);
+  assert.ok((rolledLook.hairHighlight ?? 0) >= 0 && (rolledLook.hairHighlight ?? 0) < EXPANDED_APPEARANCE_LIMITS.hairHighlight);
+  assert.ok((rolledLook.highlightColor ?? 0) >= 0 && (rolledLook.highlightColor ?? 0) < EXPANDED_APPEARANCE_LIMITS.highlightColor);
+  assert.ok((rolledLook.faceShape ?? 0) >= 0 && (rolledLook.faceShape ?? 0) < EXPANDED_APPEARANCE_LIMITS.faceShape);
+  assert.ok((rolledLook.expression ?? 0) >= 0 && (rolledLook.expression ?? 0) < EXPANDED_APPEARANCE_LIMITS.expression);
+  assert.ok((rolledLook.offPitchOutfit ?? 0) >= 0 && (rolledLook.offPitchOutfit ?? 0) < EXPANDED_APPEARANCE_LIMITS.offPitchOutfit);
+  assert.ok((rolledLook.wristGear ?? 0) >= 0 && (rolledLook.wristGear ?? 0) < EXPANDED_APPEARANCE_LIMITS.wristGear);
 }
 
 function testFateDeterminismAndSimulation(): void {
@@ -957,9 +997,10 @@ function testAuditHardeningAndLocalization(): void {
   assert.ok(Array.isArray(repaired.player.ownedAssetIds));
   assert.ok(Number.isFinite(repaired.player.attributes.finishing));
   assert.ok(repaired.player.attributes.stamina <= 99);
-  assert.ok(repaired.player.appearance.skinTone >= 0 && repaired.player.appearance.skinTone < 8);
-  assert.ok(repaired.player.appearance.hairStyle >= 0 && repaired.player.appearance.hairStyle < 18);
-  assert.ok(repaired.player.appearance.hairColor >= 0 && repaired.player.appearance.hairColor < 32);
+  assert.ok(repaired.player.appearance.skinTone >= 0 && repaired.player.appearance.skinTone < EXPANDED_APPEARANCE_LIMITS.skinTone);
+  assert.ok(repaired.player.appearance.hairStyle >= 0 && repaired.player.appearance.hairStyle < EXPANDED_APPEARANCE_LIMITS.hairStyle);
+  assert.ok(repaired.player.appearance.hairColor >= 0 && repaired.player.appearance.hairColor < EXPANDED_APPEARANCE_LIMITS.hairColor);
+  assert.ok((repaired.player.appearance.offPitchOutfit ?? 0) >= 0 && (repaired.player.appearance.offPitchOutfit ?? 0) < EXPANDED_APPEARANCE_LIMITS.offPitchOutfit);
 
   // 3. applyMatchResult sanitizes NaN match stats and resolves missing clubs safely
   const club = resolveFixtureClub(repaired.player.contract.clubId, repaired.world);
@@ -1397,6 +1438,213 @@ function testAaaSystemsIntegration(): void {
   assert.ok(matchPageSrc.includes('cursorToUse'));
 }
 
+function testMassiveStudioAudioAndBirthTalents(): void {
+  const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
+  const collisionRegex = /([\u0E00-\u0E7F][A-Za-z0-9])|([A-Za-z0-9][\u0E00-\u0E7F])/;
+
+  // 1. Massive Character Customization & Wardrobe Studio Catalogs
+  assert.equal(SKIN_PALETTES_CATALOG.length, 12);
+  assert.equal(HAIR_PALETTES_CATALOG.length, 42);
+  assert.equal(EYE_COLORS_CATALOG.length, 14);
+  assert.equal(FACE_SHAPES.length, 8);
+  assert.equal(HAIR_STYLES.length, 34);
+  assert.equal(HAIR_HIGHLIGHTS.length, 6);
+  assert.equal(FACIAL_HAIRS.length, 14);
+  assert.equal(EYEBROW_STYLES.length, 8);
+  assert.equal(EYE_SHAPES.length, 8);
+  assert.equal(EXPRESSIONS_CATALOG.length, 8);
+  assert.equal(MARKINGS_CATALOG.length, 10);
+  assert.equal(ACCESSORIES_CATALOG.length, 14);
+  assert.equal(WRIST_GEAR_CATALOG.length, 8);
+  assert.equal(KIT_STYLES_CATALOG.length, 8);
+  assert.equal(OFF_PITCH_OUTFITS_CATALOG.length, 18);
+
+  const labelLists = [
+    FACE_SHAPES,
+    HAIR_STYLES,
+    HAIR_HIGHLIGHTS,
+    FACIAL_HAIRS,
+    EYEBROW_STYLES,
+    EYE_SHAPES,
+    EXPRESSIONS_CATALOG,
+    MARKINGS_CATALOG,
+    ACCESSORIES_CATALOG,
+    WRIST_GEAR_CATALOG,
+    KIT_STYLES_CATALOG,
+    OFF_PITCH_OUTFITS_CATALOG,
+  ];
+  for (const list of labelLists) {
+    for (const item of list) {
+      assert.ok(item.en.length > 0 && item.th.length > 0);
+      assert.equal(emojiRegex.test(item.th), false);
+      assert.equal(
+        collisionRegex.test(enforceThaiBilateralSpacing(item.th)),
+        false,
+        `Thai spacing collision in appearance item: ${item.th}`,
+      );
+    }
+  }
+
+  // 2. Original 16-Bit Multi-Channel Chiptune Music Catalog & Jukebox
+  assert.equal(MUSIC_CATALOG.length, 30, 'Music catalog must contain 30 original 16-bit tracks');
+  const trackIds = new Set<string>();
+  for (const track of MUSIC_CATALOG) {
+    assert.equal(trackIds.has(track.id), false, `Duplicate track id: ${track.id}`);
+    trackIds.add(track.id);
+    assert.ok(track.lead.length === 16 || track.lead.length === 32);
+    assert.equal(track.harmony.length, track.lead.length);
+    assert.equal(track.bass.length, track.lead.length);
+    assert.equal(track.drums.length, track.lead.length);
+    assert.equal(emojiRegex.test(track.titleTh), false);
+    assert.equal(
+      collisionRegex.test(enforceThaiBilateralSpacing(track.titleTh)),
+      false,
+      `Thai spacing collision in music title: ${track.titleTh}`,
+    );
+    assert.ok(getTrackTitle(track, 'en').length > 0 && getTrackTitle(track, 'th').length > 0);
+  }
+  for (const moodKey of Object.keys(MUSIC_MOOD_LABELS) as (keyof typeof MUSIC_MOOD_LABELS)[]) {
+    assert.ok(getTracksByMood(moodKey).length >= 3, `Expected >= 3 tracks for mood ${moodKey}`);
+    const label = MUSIC_MOOD_LABELS[moodKey];
+    assert.equal(emojiRegex.test(label.th), false);
+    assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(label.th)), false);
+  }
+  assert.equal(findMusicTrack('non_existent_track_id')?.id, MUSIC_CATALOG[0]!.id);
+
+  // Headless audio engine jukebox API check
+  pixelAudio.setAudioMode('manual');
+  pixelAudio.setLoopMode('single');
+  pixelAudio.selectTrack(MUSIC_CATALOG[5]!.id);
+  assert.equal(pixelAudio.getCurrentTrack().id, MUSIC_CATALOG[5]!.id);
+  assert.equal(pixelAudio.getPlaybackState().audioMode, 'manual');
+  assert.equal(pixelAudio.getPlaybackState().loopMode, 'single');
+  pixelAudio.nextTrack();
+  assert.equal(pixelAudio.getCurrentTrack().id, MUSIC_CATALOG[6]!.id);
+  pixelAudio.prevTrack();
+  assert.equal(pixelAudio.getCurrentTrack().id, MUSIC_CATALOG[5]!.id);
+  pixelAudio.setAudioMode('auto');
+  pixelAudio.setMood('derby_boss');
+  assert.equal(pixelAudio.getPlaybackState().mood, 'derby_boss');
+
+  // 3. 36 Innate Birth Talents ("1 in 8 Billion") & Gameplay Integration
+  assert.equal(BIRTH_TALENTS_CATALOG.length, 36);
+  assert.equal(BIRTH_TALENTS_CATALOG.filter((t) => t.rarity === 'common').length, 14);
+  assert.equal(BIRTH_TALENTS_CATALOG.filter((t) => t.rarity === 'rare').length, 11);
+  assert.equal(BIRTH_TALENTS_CATALOG.filter((t) => t.rarity === 'epic').length, 7);
+  assert.equal(BIRTH_TALENTS_CATALOG.filter((t) => t.rarity === 'mythic').length, 4);
+
+  for (const tal of BIRTH_TALENTS_CATALOG) {
+    assert.ok(BIRTH_TALENTS_BY_ID[tal.id]);
+    const thTxt = getTalentText(tal, 'th');
+    assert.equal(emojiRegex.test(thTxt.name), false);
+    assert.equal(emojiRegex.test(thTxt.desc), false);
+    assert.equal(collisionRegex.test(thTxt.name), false);
+    assert.equal(collisionRegex.test(thTxt.desc), false);
+    assert.equal(collisionRegex.test(thTxt.summary), false);
+  }
+  for (const r of Object.keys(BIRTH_TALENT_RARITY_LABELS) as (keyof typeof BIRTH_TALENT_RARITY_LABELS)[]) {
+    assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(BIRTH_TALENT_RARITY_LABELS[r].th)), false);
+  }
+
+  const rolledA = rollBirthTalents('TALENT-CHECK-SEED');
+  const rolledB = rollBirthTalents('TALENT-CHECK-SEED');
+  assert.deepEqual(rolledA, rolledB);
+  assert.ok(rolledA.length >= 1 && rolledA.length <= 3);
+  assert.equal(resolveBirthTalents(rolledA).length, rolledA.length);
+
+  const destinyWithTalents = rollBirthDestiny('DESTINY-TALENT-1');
+  assert.ok(Array.isArray(destinyWithTalents.talents) && destinyWithTalents.talents.length >= 1);
+
+  const world = generateWorldUniverse(destinyWithTalents.seed, 'male', destinyWithTalents);
+  const basePlayer = createInitialPlayerState({
+    name: 'Talent Striker',
+    gender: 'male',
+    preferredPosition: 'FWD',
+    appearance: rollRandomAppearance('TAL-LOOK', 'male'),
+    birth: destinyWithTalents,
+    world,
+  });
+  const club = world.clubs[basePlayer.contract.clubId]!;
+
+  // Verify talent modifiers affect training XP, stamina drain, weekly energy, and life event luck
+  const noTalentPlayer = {
+    ...basePlayer,
+    energy: 90,
+    attributes: { ...basePlayer.attributes, finishing: 65 },
+    attributeXp: { ...basePlayer.attributeXp, finishing: 0 },
+    birth: { ...basePlayer.birth, talents: [] },
+  };
+  const spongePlayer = {
+    ...noTalentPlayer,
+    birth: { ...basePlayer.birth, talents: ['tal_sponge_learner'] },
+  };
+  const trainNoTal = applyTraining(noTalentPlayer, 'shooting', club);
+  const trainSponge = applyTraining(spongePlayer, 'shooting', club);
+  assert.ok(
+    (trainSponge.player.attributeXp.finishing ?? 0) > (trainNoTal.player.attributeXp.finishing ?? 0) ||
+      trainSponge.player.attributes.finishing > trainNoTal.player.attributes.finishing,
+    'tal_sponge_learner must boost training XP gain',
+  );
+
+  const enginePlayer = {
+    ...basePlayer,
+    energy: 60,
+    birth: { ...basePlayer.birth, talents: ['tal_mythic_immortal_engine'] },
+  };
+  const modsEngine = computeTalentModifiers(enginePlayer.birth.talents);
+  assert.equal(modsEngine.staminaDrainMult, 0.7);
+  assert.equal(modsEngine.energyRecoveryBonus, 12);
+
+  const weekNoTal = advanceWeek({ ...noTalentPlayer, energy: 50 }, world);
+  const weekEngine = advanceWeek({ ...noTalentPlayer, energy: 50, birth: enginePlayer.birth }, world);
+  assert.ok(
+    weekEngine.player.energy > weekNoTal.player.energy,
+    'tal_mythic_immortal_engine must grant bonus weekly energy recovery',
+  );
+
+  const evt = CURATED_LIFE_EVENTS[0]!;
+  const choice = evt.choices[0]!;
+  const luckNoTal = resolveInteractiveLifeEvent(noTalentPlayer, world, evt, choice, 'SAME-EVT-SEED');
+  const luckLeader = resolveInteractiveLifeEvent(
+    { ...noTalentPlayer, birth: { ...noTalentPlayer.birth, talents: ['tal_captain_born'] } },
+    world,
+    evt,
+    choice,
+    'SAME-EVT-SEED',
+  );
+  assert.equal(luckLeader.rollScore - luckNoTal.rollScore, 12);
+
+  // Legacy save without talents gets deterministic backfill
+  const legacyNoTalentsSlot: SaveSlot = {
+    slotId: 'legacy_talents_backfill',
+    updatedAt: new Date().toISOString(),
+    player: { ...basePlayer, birth: { ...basePlayer.birth, talents: undefined } },
+    world,
+    managerMode: null,
+  };
+  const backfilledSlot = normalizeLoadedSlot(legacyNoTalentsSlot);
+  assert.ok(
+    Array.isArray(backfilledSlot.player.birth.talents) && backfilledSlot.player.birth.talents.length >= 1,
+    'normalizeLoadedSlot must backfill birth.talents for legacy saves',
+  );
+
+  // 4. UI Integration Checks: 4-tab Studio, 1x-5x Match Speed, Centered Highlight Card, Auto/Manual Scale, Jukebox UI
+  const matchPageSrc = fs.readFileSync('src/ui/pages/MatchPage.tsx', 'utf8');
+  assert.ok(matchPageSrc.includes('[1, 2, 3, 4, 5]'), 'MatchPage must provide 1x to 5x match speed');
+  assert.ok(matchPageSrc.includes('top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2'), 'MatchPage Highlight UI must be dead-centered');
+
+  const settingsSrc = fs.readFileSync('src/ui/SettingsModal.tsx', 'utf8');
+  assert.ok(settingsSrc.includes('Auto Fit') && settingsSrc.includes('Manual'), 'SettingsModal must support Auto vs Manual scale');
+  assert.ok(settingsSrc.includes('MUSIC_CATALOG') && settingsSrc.includes('setAudioMode'), 'SettingsModal must include 16-bit Chiptune Jukebox controls');
+
+  const createSrc = fs.readFileSync('src/ui/pages/CreatePlayerPage.tsx', 'utf8');
+  assert.ok(createSrc.includes('hairHighlight') && createSrc.includes('offPitchOutfit') && createSrc.includes('wristGear'));
+  assert.ok(createSrc.includes('resolveBirthTalents'));
+
+  const hubSrc = fs.readFileSync('src/ui/pages/CareerHubPage.tsx', 'utf8');
+  assert.ok(hubSrc.includes('resolveBirthTalents') && hubSrc.includes('previewOutfitMode'));
+}
+
 testZeroUnicodeEmojis();
 testThaiBilateralSpacing();
 testEtheriaCatalogAndContent();
@@ -1407,4 +1655,6 @@ testGlobalCatalogAndLeaguesExpansion();
 testAuditHardeningAndLocalization();
 testProgressionBalanceOverhaul();
 testAaaSystemsIntegration();
-console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, global 32-nation/38-league/410+ copyright-safe clubs catalog, crests/kits, promotion/relegation, progression balance, AAA Indie systems, audit hardening, and authentic match simulation verified.');
+testMassiveStudioAudioAndBirthTalents();
+console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, 34-style/42-palette Pixel Studio, 30-track 16-bit Chiptune Jukebox, 36 Birth Talents, 1x-5x speeds, centered zero-scroll modals, Auto/Manual scaling, and full career/match simulations verified.');
+

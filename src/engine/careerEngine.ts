@@ -1,3 +1,5 @@
+import { EXPANDED_APPEARANCE_LIMITS } from '../data/appearanceCatalog';
+import { computeTalentModifiers, rollBirthTalents } from '../data/birthTalentsCatalog';
 import { ACHIEVEMENTS, evaluateCareerEnding } from '../data/eventsAndAchievements';
 import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog';
 import { enforceThaiBilateralSpacing, TACTICAL_STYLE_LABELS } from '../data/i18n';
@@ -502,10 +504,14 @@ export function applyTraining(
     video_analysis: ['vision', 'positioning', 'composure', 'shortPassing'],
   };
 
+  const tMods = computeTalentModifiers(player.birth?.talents);
+
   // Overtraining injury risk when starting drill below 30% energy
   let overtrainingInjury: InjuryState | null = null;
   if (player.energy < 30) {
-    const risk = 0.16 + (30 - player.energy) * 0.012 + player.birth.injuryProneness * 0.001;
+    const risk =
+      (0.16 + (30 - player.energy) * 0.012 + player.birth.injuryProneness * 0.001) *
+      tMods.injuryRiskMult;
     if (rng.chance(risk)) {
       const strain = INJURIES[rng.chance(0.55) ? 0 : 2]!;
       overtrainingInjury = {
@@ -540,7 +546,15 @@ export function applyTraining(
     const fatigueFactor = player.energy < 30 ? 0.7 : 1.0;
     xpMap[stat] = Math.max(
       6,
-      Math.round(baseXp * ageFactor * facilityFactor * bootFactor * ceilingFactor * fatigueFactor),
+      Math.round(
+        baseXp *
+          ageFactor *
+          facilityFactor *
+          bootFactor *
+          ceilingFactor *
+          fatigueFactor *
+          tMods.trainingXpMult,
+      ),
     );
   }
 
@@ -595,16 +609,20 @@ export function applyMatchResult(
     ? Math.min(100, Math.max(15, Math.round(session.playerStamina)))
     : 55;
 
-  const bonusPay = player.contract.appearanceBonus + safeGoals * player.contract.goalBonus;
+  const tMods = computeTalentModifiers(player.birth?.talents);
+  const bonusPay = Math.round(
+    (player.contract.appearanceBonus + safeGoals * player.contract.goalBonus) * tMods.wageBonusMult,
+  );
   const agent = AGENTS.find((a) => a.id === player.agentId) ?? AGENTS[0]!;
   const netBonus = Math.round(bonusPay * (1 - agent.commissionPct / 100));
 
   // Injury roll based on stamina, proneness, and long-term wear
   let newlyInjured: InjuryState | null = null;
   const injuryProb =
-    (safeStamina < 30 ? 0.14 : 0.025) +
-    player.birth.injuryProneness * 0.0005 +
-    player.longTermWear * 0.0007;
+    ((safeStamina < 30 ? 0.14 : 0.025) +
+      player.birth.injuryProneness * 0.0005 +
+      player.longTermWear * 0.0007) *
+    tMods.injuryRiskMult;
 
   if (rng.chance(injuryProb)) {
     const picked = rng.pick(INJURIES);
@@ -690,12 +708,13 @@ export function applyMatchResult(
 
   const isMotm = session.motmName === player.name;
   const trustDelta = safeRating >= 7.5 ? 5 : safeRating >= 6.5 ? 2 : -4;
-  const fameDelta =
+  const baseFameDelta =
     safeGoals * 2 +
     (isMotm ? 3 : 0) +
     (club.tier === 1 ? 1 : 0) +
     (session.fixture.isDerby ? 1 : 0) +
     (session.fixture.isNationalTeam ? 2 : 0);
+  const fameDelta = Math.round(baseFameDelta * tMods.fameMult);
 
   // Match XP contribution & boot durability wear
   const ratingMult = safeRating >= 8.0 ? 1.4 : safeRating >= 7.0 ? 1.1 : 0.75;
@@ -719,6 +738,9 @@ export function applyMatchResult(
       matchXpMap.tackling = Math.round((18 + (cleanSheet ? 12 : 0)) * ratingMult);
       matchXpMap.marking = Math.round(16 * ratingMult);
     }
+  }
+  for (const k of Object.keys(matchXpMap) as (keyof Attributes)[]) {
+    matchXpMap[k] = Math.round((matchXpMap[k] ?? 0) * tMods.matchXpMult);
   }
   const matchXpRes = applyAttributeXpGains(player, matchXpMap);
   const bootWear = rng.int(3, 5);
@@ -1082,9 +1104,11 @@ export function advanceWeek(
     return sum + (a ? a.recoveryBonus : 0);
   }, 0);
 
+  const tMods = computeTalentModifiers(player.birth?.talents);
   const agent = AGENTS.find((a) => a.id === player.agentId) ?? AGENTS[0]!;
-  const afterAgentWage = Math.round(player.contract.weeklyWage * (1 - agent.commissionPct / 100));
-  const taxPaid = Math.round(afterAgentWage * getWeeklyTaxRate(player.contract.weeklyWage));
+  const effectiveWeeklyWage = Math.round(player.contract.weeklyWage * tMods.wageBonusMult);
+  const afterAgentWage = Math.round(effectiveWeeklyWage * (1 - agent.commissionPct / 100));
+  const taxPaid = Math.round(afterAgentWage * getWeeklyTaxRate(effectiveWeeklyWage));
   const netWage = Math.max(0, afterAgentWage - taxPaid);
   const netCashFlow = netWage + assetIncome - player.weeklyLivingCost - assetUpkeep;
 
@@ -1126,7 +1150,7 @@ export function advanceWeek(
     ovr: calculateOvr(rustAttrs, player.primaryRole),
     money: Math.max(0, player.money + netCashFlow),
     careerEarnings: player.careerEarnings + Math.max(0, netWage + assetIncome),
-    energy: Math.min(100, player.energy + 12 + assetRecovery),
+    energy: Math.min(100, player.energy + 12 + assetRecovery + tMods.energyRecoveryBonus),
     sharpness: Math.max(25, player.sharpness - 2),
     injury: nextInjury,
     weeklyActionsRemaining: MAX_WEEKLY_ACTIONS,
@@ -1808,17 +1832,22 @@ export function normalizeAppearance(
     return Math.min(max, Math.max(0, Math.round(val)));
   };
   return {
-    skinTone: clampIdx(appearance?.skinTone, 2, 7),
-    hairStyle: clampIdx(appearance?.hairStyle, 1, 17),
-    hairColor: clampIdx(appearance?.hairColor, 0, 31),
-    facialHair: clampIdx(appearance?.facialHair, 0, 7),
-    eyebrowStyle: clampIdx(appearance?.eyebrowStyle, 0, 5),
-    eyeShape: clampIdx(appearance?.eyeShape, 0, 5),
-    eyeColor: clampIdx(appearance?.eyeColor, 0, 9),
-    faceShape: clampIdx(appearance?.faceShape, 0, 4),
-    marking: clampIdx(appearance?.marking, 0, 5),
-    accessory: clampIdx(appearance?.accessory, 0, 5),
-    kitStyle: clampIdx(appearance?.kitStyle, 0, 5),
+    skinTone: clampIdx(appearance?.skinTone, 2, EXPANDED_APPEARANCE_LIMITS.skinTone - 1),
+    hairStyle: clampIdx(appearance?.hairStyle, 1, EXPANDED_APPEARANCE_LIMITS.hairStyle - 1),
+    hairColor: clampIdx(appearance?.hairColor, 0, EXPANDED_APPEARANCE_LIMITS.hairColor - 1),
+    hairHighlight: clampIdx(appearance?.hairHighlight, 0, EXPANDED_APPEARANCE_LIMITS.hairHighlight - 1),
+    highlightColor: clampIdx(appearance?.highlightColor, 7, EXPANDED_APPEARANCE_LIMITS.highlightColor - 1),
+    facialHair: clampIdx(appearance?.facialHair, 0, EXPANDED_APPEARANCE_LIMITS.facialHair - 1),
+    eyebrowStyle: clampIdx(appearance?.eyebrowStyle, 0, EXPANDED_APPEARANCE_LIMITS.eyebrowStyle - 1),
+    eyeShape: clampIdx(appearance?.eyeShape, 0, EXPANDED_APPEARANCE_LIMITS.eyeShape - 1),
+    eyeColor: clampIdx(appearance?.eyeColor, 0, EXPANDED_APPEARANCE_LIMITS.eyeColor - 1),
+    faceShape: clampIdx(appearance?.faceShape, 0, EXPANDED_APPEARANCE_LIMITS.faceShape - 1),
+    expression: clampIdx(appearance?.expression, 0, EXPANDED_APPEARANCE_LIMITS.expression - 1),
+    marking: clampIdx(appearance?.marking, 0, EXPANDED_APPEARANCE_LIMITS.marking - 1),
+    accessory: clampIdx(appearance?.accessory, 0, EXPANDED_APPEARANCE_LIMITS.accessory - 1),
+    wristGear: clampIdx(appearance?.wristGear, 0, EXPANDED_APPEARANCE_LIMITS.wristGear - 1),
+    kitStyle: clampIdx(appearance?.kitStyle, 0, EXPANDED_APPEARANCE_LIMITS.kitStyle - 1),
+    offPitchOutfit: clampIdx(appearance?.offPitchOutfit, 0, EXPANDED_APPEARANCE_LIMITS.offPitchOutfit - 1),
   };
 }
 
@@ -1898,8 +1927,25 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
     distribution: clampFinite(rawAttrs.distribution, 45, 15, 99),
   };
 
+  const hasTalents = Array.isArray(p?.birth?.talents) && p.birth.talents.length > 0;
+  const resolvedBirthSeed = p?.birth?.seed || slot.world?.seed || 'LEGACY-1';
+  const resolvedTalents = hasTalents
+    ? p.birth.talents!.slice(0, 3)
+    : rollBirthTalents(resolvedBirthSeed);
+  const legacyTalentMods = hasTalents ? null : computeTalentModifiers(resolvedTalents);
+  const safeBaseCeiling = clampFinite(p?.birth?.hiddenPotentialCeiling, 78, 55, 99);
+  const adjustedCeiling = legacyTalentMods
+    ? Math.min(99, safeBaseCeiling + legacyTalentMods.potentialBonus)
+    : safeBaseCeiling;
+
   const normalizedPlayer: PlayerState = {
     ...p,
+    birth: {
+      ...p.birth,
+      seed: resolvedBirthSeed,
+      hiddenPotentialCeiling: adjustedCeiling,
+      talents: resolvedTalents,
+    },
     name: typeof p?.name === 'string' && p.name.trim() ? p.name : 'Alex Starter',
     age: clampFinite(p?.age, 17, 15, 55),
     appearance: normalizeAppearance(p?.appearance),

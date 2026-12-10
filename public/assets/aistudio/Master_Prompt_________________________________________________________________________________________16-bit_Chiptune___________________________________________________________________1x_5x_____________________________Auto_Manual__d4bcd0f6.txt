@@ -1,0 +1,72 @@
+# MASTER PROMPT: MASSIVE-SCALE CONTENT EXPANSION & STUDIO POLISH — ENORMOUS CHARACTER WARDROBE & APPEARANCE STUDIO, MASSIVE 16-BIT CHIPTUNE SOUNDTRACK, ENORMOUS INNATE BIRTH TALENT POOL, 1X–5X MATCH SPEED, CENTERED ZERO-SCROLL EVENTS & AUTO/MANUAL DISPLAY SCALING
+
+Act as a Principal Game Systems Architect, Creative Art & Audio Director, UX Layout Engineer, and Senior TypeScript/React Engineer. Deliver **studio-grade, production-ready `TypeScript` + `React` code** with zero shortcuts, zero stub functions, zero `any` type hacks, and 100% backward save-file compatibility.
+
+Inspect the repository first and read `PROGRESS.md` to understand the existing codebase. **Go truly massive in content volume, variety, and creative depth across every requested expansion** while keeping the architecture modular, fast, bug-free, and strictly faithful to every project quality standard.
+
+---
+
+## 1. MASSIVE CHARACTER CUSTOMIZATION & WARDROBE EXPANSION (ENORMOUS VARIETY)
+
+**Massive Creative Customization Mandate:**
+Transform the character creator into an extraordinarily deep, expressive `16-bit` pixel-art character & fashion studio with **hundreds of total visual combinations** across every single customization category—giving players endless freedom to craft a completely unique footballer identity:
+
+1. **Enormous Multi-Layer Customization Pool:**
+   - **Hairstyles, Hair Colors & Highlights:** Build a massive collection of distinct pixel hairstyles (short fades, crops, side parts, spiky anime styles, curls, afros, braids, cornrows, dreadlocks, topknots, long flowing hair, ponytails, mullets, mohawks, buzzcuts, headband styles, two-tone dyed tips) paired with an expansive palette of natural and bold pro-athlete hair colors.
+   - **Facial Structures, Eyes, Expressions & Facial Hair:** Provide rich variety in face shapes, skin tones, eye shapes, iris colors, dynamic expressions, and a huge assortment of facial hair styles (stubble varieties, mustaches, goatees, full beards, chinstraps, sideburns).
+   - **Accessories, Pitch Gear & Off-Pitch Wardrobe:** Add an enormous variety of athletic and lifestyle items—eyebrow/cheek scars, athletic nose strips, cheek bandages, sport headbands, sweatbands, wristbands, captain armbands, goalkeeper gloves, eyewear/sunglasses, and dozens of off-pitch outfits (streetwear hoodies, bomber jackets, tracksuits, tailored suits, training bibs, retro jerseys, and formal gala wear) alongside match kits.
+2. **Synchronized Everywhere & Effortless Browsing:**
+   - Every customization choice must render cleanly across the `16-bit` Etheria-style portrait, `2D` on-pitch sprite, and `GOAL!!!` / `ASSIST!!!` / `SUPER SAVE!!!` cut-ins, with clean category tabs, smooth `<` / `>` steppers, item labels/counters, and an instant **Randomize Look** button.
+
+---
+
+## 2. MASSIVE ORIGINAL `16-BIT` CHIPTUNE SOUNDTRACK & FULL JUKEBOX SYSTEM
+
+**Enormous Procedural Music Library Mandate:**
+Use Web Audio synthesis creatively to compose a **massive, unforgettable `16-bit` chiptune soundtrack** packed with **dozens of distinct, high-energy, catchy, and emotional original compositions**—so the game never feels repetitive even across `20+` seasons:
+
+1. **Huge Multi-Mood Track Collection:**
+   - Compose a vast catalog of original multi-channel tracks (`bass`, `lead`, `harmony/arpeggio`, and `crisp percussion`) spanning every mood and career moment:
+     - Upbeat, fun training-ground & daily career hub tracks.
+     - Chill, atmospheric evening recovery & off-pitch life tracks.
+     - High-adrenaline, intense match-day, derby clash, and cup-final boss themes.
+     - Dramatic transfer window, media storm, and major story event themes.
+     - Triumphant championship victory, award ceremony, and Hall-of-Fame anthems.
+2. **Full Interactive Jukebox & Auto-Mood Engine:**
+   - Provide **Auto-Mood Mode (`เปลี่ยนตามอารมณ์สถานการณ์อัตโนมัติ` / `Auto Mood`)** that smoothly transitions tracks to match screen context and match intensity, alongside **Manual Jukebox Mode (`เลือกเพลงเอง` / `Manual Track`)** where players can browse the entire song library, pick any track directly, skip forward/back, and toggle **Single-Track Loop (`วนซ้ำเพลงเดียว`)** or **Playlist Loop (`เล่นวนทั้งหมด`)**, plus independent BGM/SFX volume controls.
+
+---
+
+## 3. MASSIVE POOL OF INNATE BIRTH TALENTS & GENETIC GIFTS ("1 IN 8 BILLION")
+
+**Enormous Rollable Talent Ecosystem Mandate:**
+Massively expand the pool of **Innate Birth Talents / Traits** rolled during character creation (`Reroll Destiny`) so players discover exciting, game-changing, and wildly varied genetic gifts every time they reroll:
+
+1. **Huge Rarity-Tiered Talent Catalog (`Common`, `Rare`, `Epic`, and Mythic `1 in 8 Billion`):**
+   - Create an enormous, deeply varied roster of innate talents covering speed, stamina, aerial dominance, clinical finishing, dead-ball wizardry, two-footed mastery, vision, leadership, clutch big-game mentality, injury resilience, fast training growth, media charisma, and high-risk/high-reward maverick traits.
+   - Display rolled talents clearly with rarity frames, crisp pixel icons, bilingual names, and exact gameplay effects—and wire every talent directly into match simulation, training progression, stamina/injury checks, and interactive weekly events.
+
+---
+
+## 4. MATCH SPEED `1X`–`5X` (TRUE SLOW `1X`), CENTERED ZERO-SCROLL EVENTS & AUTO/MANUAL SCREEN SCALING
+
+1. **Match Simulation Speed `1x` to `5x` with True Unhurried `1x`:**
+   - Provide a crisp **`1x` | `2x` | `3x` | `4x` | `5x`** speed bar during live matches.
+   - Make **`1x` genuinely slow, calm, and watchable** so players can comfortably read passing lanes, watch off-ball runs, and press off-ball tactical commands without feeling rushed, while scaling smoothly up to **`5x`** with continuous real-time ball physics (`zero` teleportation) and clean pauses on Key Highlights and cut-ins.
+2. **Dead-Center, Zero-Scroll Event & Decision Modals:**
+   - Render all weekly life events (`1 in 8 Billion` choice cards), outcome epilogues, incoming contract offers, and match highlight decisions in a **fixed dead-center viewport overlay** sized cleanly so the entire card and every choice button fit inside the visible screen on mobile, iPad, laptop, and desktop **without scrolling**.
+3. **Auto vs. Manual Display Scaling Mode in Settings:**
+   - Inside the universal Settings modal, offer two explicit screen-fit modes:
+     - **Auto Mode (`อัตโนมัติ` / `Auto`):** Automatically calculates optimal responsive scaling and layout proportions for small phones, iPads/tablets, laptops, and desktop monitors with zero clipping or overflow.
+     - **Manual Mode (`แมนนวล` / `Manual`):** Provides a direct `50%`–`150%` scale slider and quick presets so the player can adjust screen size manually.
+
+---
+
+## 5. STRICT QUALITY GUARDRAILS (NON-NEGOTIABLE STANDARDS)
+
+- **Modular & Clean Code:** Keep new content tables and engines cleanly separated into well-typed modules (`strict` TypeScript, zero `any`), zero memory leaks, and full backward save compatibility.
+- **Title Screen Credit:** Display only `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) cleanly styled on the Title screen.
+- **Persistent Settings Access:** Keep the **Pixel Gear Settings Button** accessible on **every single screen and modal**.
+- **Fate-Determined Birth:** Keep birth nation, football culture tier, family background, dominant foot, and innate talents strictly non-selectable (rolled by seed with unlimited free rerolls) alongside the prominent gold-bordered motto plaque (`"ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!"` / `"You don't need to be born with everything—building your legacy from nothing is far more thrilling!"`).
+- **100% Bespoke Pixel-Art Visuals (`Zero` Unicode Emojis):** Every icon, club crest, portrait, outfit, and cut-in must use crisp pixel art (`image-rendering: pixelated`, `shape-rendering="crispEdges"`) with **zero Unicode emojis anywhere**.
+- **100% Bilingual Parity & Thai Bilateral Spacing:** Maintain full English/Thai translations with **strict spaces before and after every number and English/Latin word inside Thai strings**, and verify `npm run typecheck`, all automated tests, and `npm run build` pass with zero errors before updating `PROGRESS.md`.

@@ -1,3 +1,5 @@
+import { EXPANDED_APPEARANCE_LIMITS } from '../data/appearanceCatalog';
+import { computeTalentModifiers, rollBirthTalents } from '../data/birthTalentsCatalog';
 import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog';
 import { enforceThaiBilateralSpacing } from '../data/i18n';
 import { AGENTS, NATIONS } from '../data/worldCatalog';
@@ -333,12 +335,18 @@ export function rollBirthDestiny(seed: string): BirthDestiny {
     GK: rng.int(35, 92),
   };
 
-  const injuryProneness = rng.int(15, 78);
+  const talents = rollBirthTalents(seed);
+  const tMods = computeTalentModifiers(talents);
+
+  const injuryProneness = Math.min(
+    90,
+    Math.max(8, Math.round(rng.int(15, 78) * tMods.injuryRiskMult)),
+  );
   const tierPotentialBias =
     nation.regionTier === 1 ? 4 : nation.regionTier === 2 ? 2 : nation.regionTier === 3 ? 0 : -2;
   const hiddenPotentialCeiling = Math.min(
     99,
-    Math.max(62, rng.int(68, 96) + tierPotentialBias),
+    Math.max(62, rng.int(68, 96) + tierPotentialBias + tMods.potentialBonus),
   );
   const gritBonus =
     familyWealth === 'destitute'
@@ -397,6 +405,7 @@ export function rollBirthDestiny(seed: string): BirthDestiny {
     startingFunding,
     academyAccessBoost,
     narrativeTag,
+    talents,
   };
 }
 
@@ -408,9 +417,12 @@ export function buildStartingAttributes(
   const rng = createRng(`ATTR::${seed}::${position}`);
   const affinity = birth.naturalAffinities[position];
   const base = Math.round(38 + (affinity - 50) * 0.16 + birth.academyAccessBoost * 0.25);
+  const tMods = computeTalentModifiers(birth.talents);
 
-  const rollStat = (bonus: number) =>
-    Math.min(72, Math.max(26, base + bonus + rng.int(-4, 5)));
+  const rollStat = (key: keyof Attributes, bonus: number) => {
+    const talentBoost = tMods.attributeBonuses[key] ?? 0;
+    return Math.min(82, Math.max(24, base + bonus + talentBoost + rng.int(-4, 5)));
+  };
 
   const buildSpeedBonus = birth.build === 'lean' ? 6 : birth.build === 'towering' ? -4 : 2;
   const buildStrengthBonus =
@@ -425,28 +437,31 @@ export function buildStartingAttributes(
   const isGk = position === 'GK';
 
   return {
-    acceleration: rollStat((isFwd || isAm ? 8 : isGk ? -4 : 2) + buildSpeedBonus),
-    sprintSpeed: rollStat((isFwd || isDef ? 7 : isGk ? -5 : 2) + buildSpeedBonus),
-    finishing: rollStat(isFwd ? 14 : isAm ? 7 : isCm ? 2 : -10),
-    shotPower: rollStat((isFwd || isAm ? 9 : isDm ? 5 : -2) + Math.floor(buildStrengthBonus / 2)),
-    longShots: rollStat(isAm || isCm ? 8 : isFwd ? 5 : -6),
-    shortPassing: rollStat(isCm || isAm || isDm ? 12 : isGk ? 2 : 4),
-    vision: rollStat(isAm || isCm ? 12 : isDm ? 7 : 1),
-    crossing: rollStat(isAm || isDef ? 6 : isFwd ? 3 : -4),
-    dribbling: rollStat(isFwd || isAm ? 11 : isCm ? 7 : -6),
-    ballControl: rollStat(isFwd || isAm || isCm ? 10 : 2),
-    tackling: rollStat(isDef || isDm ? 13 : isCm ? 5 : -12),
-    marking: rollStat(isDef || isDm ? 12 : isCm ? 4 : -12),
-    heading: rollStat((isDef || isFwd ? 7 : 0) + buildHeadingBonus),
-    stamina: rollStat((isCm || isDm ? 10 : 4) + Math.floor(birth.gritBonus / 2)),
-    strength: rollStat((isDef || isDm ? 6 : 0) + buildStrengthBonus),
-    agility: rollStat((isFwd || isAm || isGk ? 7 : 2) + buildSpeedBonus),
-    composure: rollStat(4 + Math.floor(birth.gritBonus / 2)),
-    workRate: rollStat(6 + birth.gritBonus),
-    positioning: rollStat(isFwd || isDef || isGk ? 9 : 5),
-    reflexes: rollStat(isGk ? 20 : -18),
-    handling: rollStat(isGk ? 19 : -19),
-    distribution: rollStat(isGk ? 15 : -12),
+    acceleration: rollStat('acceleration', (isFwd || isAm ? 8 : isGk ? -4 : 2) + buildSpeedBonus),
+    sprintSpeed: rollStat('sprintSpeed', (isFwd || isDef ? 7 : isGk ? -5 : 2) + buildSpeedBonus),
+    finishing: rollStat('finishing', isFwd ? 14 : isAm ? 7 : isCm ? 2 : -10),
+    shotPower: rollStat(
+      'shotPower',
+      (isFwd || isAm ? 9 : isDm ? 5 : -2) + Math.floor(buildStrengthBonus / 2),
+    ),
+    longShots: rollStat('longShots', isAm || isCm ? 8 : isFwd ? 5 : -6),
+    shortPassing: rollStat('shortPassing', isCm || isAm || isDm ? 12 : isGk ? 2 : 4),
+    vision: rollStat('vision', isAm || isCm ? 12 : isDm ? 7 : 1),
+    crossing: rollStat('crossing', isAm || isDef ? 6 : isFwd ? 3 : -4),
+    dribbling: rollStat('dribbling', isFwd || isAm ? 11 : isCm ? 7 : -6),
+    ballControl: rollStat('ballControl', isFwd || isAm || isCm ? 10 : 2),
+    tackling: rollStat('tackling', isDef || isDm ? 13 : isCm ? 5 : -12),
+    marking: rollStat('marking', isDef || isDm ? 12 : isCm ? 4 : -12),
+    heading: rollStat('heading', (isDef || isFwd ? 7 : 0) + buildHeadingBonus),
+    stamina: rollStat('stamina', (isCm || isDm ? 10 : 4) + Math.floor(birth.gritBonus / 2)),
+    strength: rollStat('strength', (isDef || isDm ? 6 : 0) + buildStrengthBonus),
+    agility: rollStat('agility', (isFwd || isAm || isGk ? 7 : 2) + buildSpeedBonus),
+    composure: rollStat('composure', 4 + Math.floor(birth.gritBonus / 2)),
+    workRate: rollStat('workRate', 6 + birth.gritBonus),
+    positioning: rollStat('positioning', isFwd || isDef || isGk ? 9 : 5),
+    reflexes: rollStat('reflexes', isGk ? 20 : -18),
+    handling: rollStat('handling', isGk ? 19 : -19),
+    distribution: rollStat('distribution', isGk ? 15 : -12),
   };
 }
 
@@ -526,17 +541,22 @@ export function calculateOvr(attrs: Attributes, role: PlayerRole): number {
 
 function createRandomAppearance(rng: ReturnType<typeof createRng>, gender: Gender): AppearanceConfig {
   return {
-    skinTone: rng.int(0, 7),
-    hairStyle: rng.int(0, 17),
-    hairColor: rng.int(0, 31),
-    facialHair: gender === 'male' ? rng.int(0, 7) : 0,
-    eyebrowStyle: rng.int(0, 5),
-    eyeShape: rng.int(0, 5),
-    eyeColor: rng.int(0, 9),
-    faceShape: rng.int(0, 4),
-    marking: rng.chance(0.25) ? rng.int(1, 5) : 0,
-    accessory: rng.chance(0.25) ? rng.int(1, 5) : 0,
-    kitStyle: rng.int(0, 4),
+    skinTone: rng.int(0, EXPANDED_APPEARANCE_LIMITS.skinTone - 1),
+    hairStyle: rng.int(0, EXPANDED_APPEARANCE_LIMITS.hairStyle - 1),
+    hairColor: rng.int(0, EXPANDED_APPEARANCE_LIMITS.hairColor - 1),
+    hairHighlight: rng.chance(0.32) ? rng.int(1, EXPANDED_APPEARANCE_LIMITS.hairHighlight - 1) : 0,
+    highlightColor: rng.int(0, EXPANDED_APPEARANCE_LIMITS.highlightColor - 1),
+    facialHair: gender === 'male' ? rng.int(0, EXPANDED_APPEARANCE_LIMITS.facialHair - 1) : 0,
+    eyebrowStyle: rng.int(0, EXPANDED_APPEARANCE_LIMITS.eyebrowStyle - 1),
+    eyeShape: rng.int(0, EXPANDED_APPEARANCE_LIMITS.eyeShape - 1),
+    eyeColor: rng.int(0, EXPANDED_APPEARANCE_LIMITS.eyeColor - 1),
+    faceShape: rng.int(0, EXPANDED_APPEARANCE_LIMITS.faceShape - 1),
+    expression: rng.int(0, EXPANDED_APPEARANCE_LIMITS.expression - 1),
+    marking: rng.chance(0.28) ? rng.int(1, EXPANDED_APPEARANCE_LIMITS.marking - 1) : 0,
+    accessory: rng.chance(0.3) ? rng.int(1, EXPANDED_APPEARANCE_LIMITS.accessory - 1) : 0,
+    wristGear: rng.chance(0.35) ? rng.int(1, EXPANDED_APPEARANCE_LIMITS.wristGear - 1) : 0,
+    kitStyle: rng.int(0, EXPANDED_APPEARANCE_LIMITS.kitStyle - 1),
+    offPitchOutfit: rng.chance(0.45) ? rng.int(1, EXPANDED_APPEARANCE_LIMITS.offPitchOutfit - 1) : 0,
   };
 }
 

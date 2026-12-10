@@ -51,7 +51,23 @@ const DEFAULT_SETTINGS: SettingsState = {
   sfxMuted: false,
   matchSpeed: 1,
   reducedMotion: false,
+  audioMode: 'auto',
+  jukeboxLoop: 'playlist',
+  selectedTrackId: 'bgm_one_in_8b',
 };
+
+function computeAutoFitScale(width: number, height: number): number {
+  let scale = 1;
+  if (width < 400) scale = 0.85;
+  else if (width < 640) scale = 0.92;
+  else if (width < 1024) scale = 0.96;
+  else if (width >= 1600) scale = 1.06;
+
+  if (height < 640) {
+    scale = Math.min(scale, 0.9);
+  }
+  return scale;
+}
 
 function loadInitialSettings(): SettingsState {
   if (typeof window === 'undefined') return DEFAULT_SETTINGS;
@@ -77,9 +93,25 @@ function loadInitialSettings(): SettingsState {
         ? Math.min(1, Math.max(0, parsed.sfxVolume))
         : DEFAULT_SETTINGS.sfxVolume;
     const matchSpeed =
-      parsed.matchSpeed === 1 || parsed.matchSpeed === 2 || parsed.matchSpeed === 4
+      parsed.matchSpeed === 1 ||
+      parsed.matchSpeed === 2 ||
+      parsed.matchSpeed === 3 ||
+      parsed.matchSpeed === 4 ||
+      parsed.matchSpeed === 5
         ? parsed.matchSpeed
         : DEFAULT_SETTINGS.matchSpeed;
+    const audioMode =
+      parsed.audioMode === 'auto' || parsed.audioMode === 'manual'
+        ? parsed.audioMode
+        : DEFAULT_SETTINGS.audioMode;
+    const jukeboxLoop =
+      parsed.jukeboxLoop === 'playlist' || parsed.jukeboxLoop === 'single'
+        ? parsed.jukeboxLoop
+        : DEFAULT_SETTINGS.jukeboxLoop;
+    const selectedTrackId =
+      typeof parsed.selectedTrackId === 'string' && parsed.selectedTrackId.trim().length > 0
+        ? parsed.selectedTrackId
+        : DEFAULT_SETTINGS.selectedTrackId;
     return {
       language: lang,
       thaiFont,
@@ -91,6 +123,9 @@ function loadInitialSettings(): SettingsState {
       sfxMuted: Boolean(parsed.sfxMuted),
       matchSpeed,
       reducedMotion: Boolean(parsed.reducedMotion),
+      audioMode,
+      jukeboxLoop,
+      selectedTrackId,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -108,6 +143,21 @@ export function App() {
   const [managerMode, setManagerMode] = useState<ManagerModeState | null>(null);
   const [matchSession, setMatchSession] = useState<MatchSession | null>(null);
 
+  const [autoFitScale, setAutoFitScale] = useState<number>(() =>
+    typeof window !== 'undefined'
+      ? computeAutoFitScale(window.innerWidth, window.innerHeight)
+      : 1,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => {
+      setAutoFitScale(computeAutoFitScale(window.innerWidth, window.innerHeight));
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
   useEffect(() => {
     pixelAudio.updateSettings(settings);
     if (typeof window !== 'undefined') {
@@ -121,23 +171,22 @@ export function App() {
   }, [settings]);
 
   useEffect(() => {
-    if (screen === 'TITLE' || screen === 'HALL_OF_FAME') {
-      pixelAudio.setTrack('title');
+    if (screen === 'TITLE') {
+      pixelAudio.setMood('title_anthem');
+    } else if (screen === 'HALL_OF_FAME' || screen === 'ENDING') {
+      pixelAudio.setMood('triumph_legacy');
     } else if (screen === 'MATCH') {
-      pixelAudio.setTrack(
+      const isBoss =
+        Boolean(matchSession?.fixture.isDerby) ||
         matchSession?.fixture.competitionType === 'continental_cup' ||
-          matchSession?.fixture.competitionType === 'global_club_cup' ||
-          matchSession?.fixture.competitionType === 'continental_nations_cup' ||
-          matchSession?.fixture.competitionType === 'world_cup'
-          ? 'final'
-          : 'match',
-      );
-    } else if (screen === 'ENDING') {
-      pixelAudio.setTrack('legacy');
+        matchSession?.fixture.competitionType === 'global_club_cup' ||
+        matchSession?.fixture.competitionType === 'continental_nations_cup' ||
+        matchSession?.fixture.competitionType === 'world_cup';
+      pixelAudio.setMood(isBoss ? 'derby_boss' : 'match_hype');
     } else {
-      pixelAudio.setTrack('menu');
+      pixelAudio.setMood('hub_upbeat');
     }
-  }, [screen, matchSession?.fixture.competitionType]);
+  }, [screen, matchSession?.fixture.competitionType, matchSession?.fixture.isDerby]);
 
   const persistActiveState = (
     nextPlayer: PlayerState,
@@ -297,7 +346,7 @@ export function App() {
         ? 'font-thai-ibm'
         : 'font-thai-chakra';
 
-  const scaleFactor = settings.autoFit ? 1 : settings.uiScale / 100;
+  const scaleFactor = settings.autoFit ? autoFitScale : settings.uiScale / 100;
   const reducedMotion = Boolean(settings.reducedMotion);
 
   return (
@@ -315,6 +364,7 @@ export function App() {
         {/* Persistent Pixel Gear Settings Button on EVERY Screen */}
         <GlobalSettingsButton
           settings={settings}
+          autoFitScale={autoFitScale}
           onUpdate={setSettings}
           hasActiveGame={Boolean(player && world && screen !== 'TITLE')}
           onSaveNow={() => {
