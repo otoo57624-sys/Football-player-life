@@ -1,6 +1,13 @@
 import type { ReactNode } from 'react';
 import { EYE_COLORS, HAIR_PALETTES, SKIN_PALETTES } from '../data/worldCatalog';
-import type { AppearanceConfig, Nation, PortraitExpression } from '../engine/types';
+import type {
+  AppearanceConfig,
+  Club,
+  ClubCrestConfig,
+  ClubKitPattern,
+  Nation,
+  PortraitExpression,
+} from '../engine/types';
 
 export const APPEARANCE_LIMITS = {
   faceShape: 5,
@@ -16,11 +23,39 @@ export const APPEARANCE_LIMITS = {
   kitStyle: 6,
 } as const;
 
+export function resolveKitPatternIndex(
+  kitStyle: number | undefined,
+  clubKitPattern?: ClubKitPattern,
+): number {
+  if (kitStyle === 5) return 5;
+  if (clubKitPattern) {
+    switch (clubKitPattern) {
+      case 'stripes':
+        return 1;
+      case 'halved':
+        return 2;
+      case 'hoops':
+        return 3;
+      case 'sash':
+        return 4;
+      case 'band':
+        return 6;
+      case 'sleeves':
+        return 7;
+      case 'solid':
+      default:
+        return 0;
+    }
+  }
+  return (kitStyle ?? 0) % APPEARANCE_LIMITS.kitStyle;
+}
+
 type PixelPortraitProps = {
   appearance: AppearanceConfig;
   kitPrimary?: string;
   kitSecondary?: string;
   kitAccent?: string;
+  kitPattern?: ClubKitPattern;
   injured?: boolean;
   tired?: boolean;
   captain?: boolean;
@@ -41,6 +76,7 @@ export function PixelPortrait({
   kitPrimary = '#2563eb',
   kitSecondary = '#f8fafc',
   kitAccent = '#fbbf24',
+  kitPattern,
   injured = false,
   tired = false,
   captain = false,
@@ -60,7 +96,7 @@ export function PixelPortrait({
   const eyeShape = (appearance.eyeShape ?? 0) % APPEARANCE_LIMITS.eyeShape;
   const marking = (appearance.marking ?? 0) % APPEARANCE_LIMITS.marking;
   const accessory = (appearance.accessory ?? 0) % APPEARANCE_LIMITS.accessory;
-  const kitStyle = (appearance.kitStyle ?? 0) % APPEARANCE_LIMITS.kitStyle;
+  const kitStyle = resolveKitPatternIndex(appearance.kitStyle, kitPattern);
 
   const effectiveMood: PortraitExpression = injured
     ? 'injured'
@@ -140,7 +176,9 @@ export function PixelPortrait({
       els.push(px(50, 52, 4, 12, 'rgba(0,0,0,0.24)', 'kit_sh_r'));
 
       if (kitStyle === 1) {
+        els.push(px(16, 45, 5, 19, kitSecondary, 'ks_v1'));
         els.push(px(27, 45, 10, 19, kitSecondary, 'ks_v'));
+        els.push(px(43, 45, 5, 19, kitSecondary, 'ks_v2'));
       } else if (kitStyle === 2) {
         els.push(px(32, 45, 22, 19, kitSecondary, 'ks_half'));
       } else if (kitStyle === 3) {
@@ -150,6 +188,13 @@ export function PixelPortrait({
         for (let i = 0; i < 16; i++) {
           els.push(px(16 + i * 2, 45 + i, 7, 2, kitSecondary, `ks_sash_${i}`));
         }
+      } else if (kitStyle === 6) {
+        els.push(px(10, 52, 44, 6, kitSecondary, 'ks_band'));
+        els.push(px(10, 51, 44, 1, kitAccent, 'ks_band_t'));
+        els.push(px(10, 58, 44, 1, kitAccent, 'ks_band_b'));
+      } else if (kitStyle === 7) {
+        els.push(px(10, 46, 9, 18, kitSecondary, 'ks_slv_l'));
+        els.push(px(45, 46, 9, 18, kitSecondary, 'ks_slv_r'));
       }
 
       // Stitched V-collar & neckline
@@ -495,3 +540,27 @@ export function PixelNationCrest({ nation, size = 22 }: { nation: Nation; size?:
     </svg>
   );
 }
+
+import { ClubCrestRenderer, resolveHeraldicCrest } from './clubCrestRenderer';
+
+export function resolveClubCrest(
+  club: Pick<Club, 'id' | 'shortCode' | 'crest' | 'kitPattern'> & { name?: string; tier?: number },
+): ClubCrestConfig {
+  return resolveHeraldicCrest(club);
+}
+
+export function PixelClubCrest({
+  club,
+  size = 24,
+  className = '',
+}: {
+  club: Pick<Club, 'id' | 'shortCode' | 'primaryColor' | 'secondaryColor' | 'accentColor' | 'crest' | 'kitPattern'> & {
+    name?: string;
+    tier?: number;
+  };
+  size?: number;
+  className?: string;
+}) {
+  return <ClubCrestRenderer club={club} size={size} className={className} />;
+}
+

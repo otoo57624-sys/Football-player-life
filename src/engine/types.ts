@@ -127,11 +127,74 @@ export type PlaystyleTrait = {
   requirements: Partial<Record<keyof Attributes, number>>;
 };
 
+export type ContinentId =
+  | 'europe'
+  | 'asia'
+  | 'south_america'
+  | 'north_america'
+  | 'africa'
+  | 'oceania';
+
+export type ClubKitPattern =
+  | 'solid'
+  | 'stripes'
+  | 'hoops'
+  | 'halved'
+  | 'sash'
+  | 'band'
+  | 'sleeves';
+
+export type ClubCrestShape =
+  | 'shield'
+  | 'heater'
+  | 'diamond'
+  | 'circle'
+  | 'banner'
+  | 'oval'
+  | 'wreath'
+  | 'crowned';
+
+export type ClubCrestPattern =
+  | 'solid'
+  | 'split'
+  | 'stripes'
+  | 'hoops'
+  | 'sash'
+  | 'chevron'
+  | 'cross'
+  | 'checkers';
+
+export type ClubCrestSymbol =
+  | 'star'
+  | 'crown'
+  | 'lion'
+  | 'eagle'
+  | 'wolf'
+  | 'dragon'
+  | 'ship'
+  | 'anchor'
+  | 'castle'
+  | 'tower'
+  | 'cannon'
+  | 'tree'
+  | 'bolt'
+  | 'flame'
+  | 'ball'
+  | 'cross'
+  | 'none';
+
+export type ClubCrestConfig = {
+  shape: ClubCrestShape;
+  pattern: ClubCrestPattern;
+  symbol: ClubCrestSymbol;
+};
+
 export type Nation = {
   id: string;
   nameEn: string;
   nameTh: string;
   code: string;
+  continent?: ContinentId;
   regionTier: 1 | 2 | 3 | 4;
   climate: 'temperate' | 'tropical' | 'cold' | 'arid';
   footballCulture: number; // 15..98
@@ -147,7 +210,11 @@ export type Nation = {
     | 'east_asian'
     | 'thai'
     | 'african'
-    | 'nordic';
+    | 'nordic'
+    | 'germanic'
+    | 'dutch'
+    | 'turkish'
+    | 'arabic';
 };
 
 export type BirthDestiny = {
@@ -213,13 +280,17 @@ export type AiTeammate = {
 export type Club = {
   id: string;
   name: string;
+  nameTh?: string;
   shortCode: string;
   nationId: string;
+  continent?: ContinentId;
   leagueId: string;
   tier: number; // 0 = grassroots/academy, 1 = top division, 2 = div 2, 3 = div 3
   reputation: number; // 10..99
+  ambition?: number; // 15..99
   budget: number;
   stadiumName: string;
+  stadiumNameTh?: string;
   stadiumCapacity: number;
   tacticalStyle: TacticalStyle;
   managerName: string;
@@ -227,6 +298,8 @@ export type Club = {
   primaryColor: string;
   secondaryColor: string;
   accentColor: string;
+  kitPattern?: ClubKitPattern;
+  crest?: ClubCrestConfig;
   attackRating: number;
   midfieldRating: number;
   defenseRating: number;
@@ -249,7 +322,10 @@ export type League = {
   nameEn: string;
   nameTh: string;
   nationId: string;
+  continent?: ContinentId;
   tier: number; // 0 = grassroots/youth, 1..3 = pro tiers
+  promoteCount?: number;
+  relegateCount?: number;
   clubIds: string[];
   standings: LeagueStandingRow[];
 };
@@ -258,8 +334,11 @@ export type CompetitionType =
   | 'grassroots'
   | 'league'
   | 'domestic_cup'
+  | 'league_cup'
   | 'continental_cup'
+  | 'global_club_cup'
   | 'international_qualifier'
+  | 'continental_nations_cup'
   | 'world_cup';
 
 export type Fixture = {
@@ -274,6 +353,7 @@ export type Fixture = {
   homeGoals: number;
   awayGoals: number;
   isNationalTeam?: boolean;
+  isDerby?: boolean;
 };
 
 export type InjuryState = {
@@ -294,7 +374,8 @@ export type TrainingFocus =
   | 'goalkeeping'
   | 'tactics'
   | 'video_analysis'
-  | 'recovery';
+  | 'recovery'
+  | 'physio_clinic';
 
 export type LifestyleAsset = {
   id: string;
@@ -324,6 +405,57 @@ export type TransferOffer = {
   isLoan: boolean;
   isRivalClub: boolean;
   expiresWeek: number;
+  signingBonus?: number;
+  assistBonus?: number;
+  cleanSheetBonus?: number;
+  clubPrestige?: number;
+  tacticalFit?: number;
+  continentalCompEn?: string;
+  continentalCompTh?: string;
+  negotiationRoundsLeft?: number;
+  negotiationStatus?: 'open' | 'countered' | 'accepted' | 'walked_away';
+  greedMeter?: number;
+  initialWage?: number;
+  triggerReason?: 'window' | 'hot_streak' | 'release_clause';
+};
+
+export type ScoutInterestEntry = {
+  clubId: string;
+  interestScore: number;
+  tacticalFit: number;
+  scoutStatus: 'monitoring' | 'shortlisted' | 'preparing_bid';
+  reasonEn: string;
+  reasonTh: string;
+};
+
+export type LoyaltyCounterOffer = {
+  clubId: string;
+  expiresWeek: number;
+  weeklyWage: number;
+  signingBonus: number;
+  years: number;
+  squadRole: SquadRole;
+  rivalClubId: string;
+  reasonEn: string;
+  reasonTh: string;
+};
+
+export type LifeEventCheckStat =
+  | keyof Attributes
+  | 'discipline'
+  | 'integrity'
+  | 'morale'
+  | 'fame'
+  | 'familyBond'
+  | 'managerTrust';
+
+export type LifeEventOutcomeTier = 'critical' | 'success' | 'backfire';
+
+export type PendingStoryFollowUp = {
+  eventId: string;
+  triggerWeek: number;
+  triggerSeason: number;
+  contextTag?: string;
 };
 
 export type LifeEventChoice = {
@@ -332,6 +464,19 @@ export type LifeEventChoice = {
   labelTh: string;
   resultEn: string;
   resultTh: string;
+  stanceEn?: string;
+  stanceTh?: string;
+  checkStat?: LifeEventCheckStat;
+  difficulty?: number;
+  riskLevel?: 'low' | 'medium' | 'high';
+  criticalEn?: string;
+  criticalTh?: string;
+  backfireEn?: string;
+  backfireTh?: string;
+  setsFlag?: string;
+  clearFlag?: string;
+  triggersFollowUp?: { eventId: string; delayWeeks: number };
+  unlockTraitChance?: number;
   effects: {
     money?: number;
     morale?: number;
@@ -366,7 +511,36 @@ export type LifeEvent = {
   bodyEn: string;
   bodyTh: string;
   icon: PixelIconId;
+  minAge?: number;
+  maxAge?: number;
+  minTier?: number;
+  maxTier?: number;
+  requiredFlag?: string;
+  forbiddenFlag?: string;
+  stageTag?: 'grassroots' | 'rising' | 'prime' | 'veteran' | 'chain';
   choices: LifeEventChoice[];
+};
+
+export type ResolvedLifeEventResult = {
+  tier: LifeEventOutcomeTier;
+  rollScore: number;
+  difficulty: number;
+  statValue: number;
+  narrativeEn: string;
+  narrativeTh: string;
+  unlockedTrait?: PlaystyleTraitId;
+  deltaSummary: {
+    money: number;
+    morale: number;
+    energy: number;
+    discipline: number;
+    fame: number;
+    managerTrust: number;
+    fanApproval: number;
+    integrity: number;
+    familyBond: number;
+  };
+  player: PlayerState;
 };
 
 export type Achievement = {
@@ -454,6 +628,40 @@ export type HighlightScenarioType =
   | 'gk_penalty_faceoff'
   | 'gk_one_on_one';
 
+export type OffBallCommand = 'make_run' | 'drop_deep' | 'high_press' | 'hold_conserve';
+
+export type PreMatchInstruction =
+  | 'attack_channels'
+  | 'control_midfield'
+  | 'compact_block'
+  | 'target_man_link';
+
+export type HalftimeAdjustment =
+  | 'exploit_flanks'
+  | 'high_tempo_press'
+  | 'counter_compact'
+  | 'roam_free';
+
+export type MatchTacticalCue = {
+  id: string;
+  labelEn: string;
+  labelTh: string;
+  hintEn: string;
+  hintTh: string;
+  bonusActions: HighlightActionType[];
+  oddsBonus: number;
+};
+
+export type MatchScoutingReport = {
+  oppStyle: TacticalStyle;
+  oppStrength: number;
+  keyThreatEn: string;
+  keyThreatTh: string;
+  weaknessEn: string;
+  weaknessTh: string;
+  recommendedInstruction: PreMatchInstruction;
+};
+
 export type HighlightMoment = {
   id: string;
   minute: number;
@@ -463,6 +671,7 @@ export type HighlightMoment = {
   promptEn: string;
   promptTh: string;
   defenderPressure: number;
+  tacticalCue?: MatchTacticalCue;
   options: HighlightOption[];
 };
 
@@ -554,6 +763,21 @@ export type MatchOutcomeAnimation = {
   actionKind?: 'power' | 'finesse' | 'chip' | 'pass' | 'tackle' | 'save' | 'foul';
 };
 
+export type HeroicCutInKind = 'player_goal' | 'player_assist' | 'player_save';
+
+export type HeroicCutInEvent = {
+  id: string;
+  kind: HeroicCutInKind;
+  minute: number;
+  bannerEn: string;
+  bannerTh: string;
+  subtitleEn: string;
+  subtitleTh: string;
+  actionLabelEn: string;
+  actionLabelTh: string;
+  isUserHero: true;
+};
+
 export type MatchSession = {
   fixture: Fixture;
   isHomeUser: boolean;
@@ -595,8 +819,27 @@ export type MatchSession = {
   managerFeedbackTh: string;
   activeHighlight: HighlightMoment | null;
   lastAnimation: MatchOutcomeAnimation | null;
+  pendingHeroicCutIn?: HeroicCutInEvent | null;
   commentary: MatchCommentaryLine[];
   highlightsRemaining: number[];
+  offBallCommand?: OffBallCommand;
+  preMatchInstruction?: PreMatchInstruction;
+  halftimeAdjustment?: HalftimeAdjustment;
+  scoutingReport?: MatchScoutingReport;
+  lastTimingGrade?: 'sweet_spot' | 'good' | 'mistimed';
+  lastTimingScore?: number;
+};
+
+export type SquadRivalryState = {
+  rivalTeammateId: string;
+  rivalName: string;
+  rivalRole: PlayerRole;
+  rivalOvr: number;
+  rivalForm: number;
+  playerStartingStatus: 'starting_xi' | 'impact_sub' | 'captain' | 'reserves';
+  competitionGap: number;
+  summaryEn: string;
+  summaryTh: string;
 };
 
 export type CareerEndingId =
@@ -659,6 +902,13 @@ export type PlayerState = {
   contract: Contract;
   injury: InjuryState | null;
   longTermWear: number; // 0..100
+  weeklyActionsRemaining: number; // 0..3 per week
+  weeklyFreeRestUsed: boolean;
+  weeklyPaidPhysioUsed: boolean;
+  attributeXp: Partial<Record<keyof Attributes, number>>;
+  attributeWeeksNeglected: Partial<Record<keyof Attributes, number>>;
+  potentialCeilingBonus: number; // 0..15 earned via breakthroughs
+  bootDurability: number; // 0..100
   nationalTeamCapped: boolean;
   nationalCaps: number;
   nationalGoals: number;
@@ -687,6 +937,10 @@ export type PlayerState = {
   scandalsCount: number;
   retired: boolean;
   ending: CareerEnding | null;
+  storyFlags?: Record<string, boolean | number | string>;
+  pendingFollowUps?: PendingStoryFollowUp[];
+  recentMatchRatings?: number[];
+  squadRivalry?: SquadRivalryState | null;
 };
 
 export type WorldState = {
@@ -699,6 +953,8 @@ export type WorldState = {
   teammates: AiTeammate[];
   fixtures: Fixture[];
   transferOffers: TransferOffer[];
+  scoutWatchlist?: ScoutInterestEntry[];
+  loyaltyCounterOffer?: LoyaltyCounterOffer | null;
   records: {
     mostCareerGoals: { holder: string; value: number; isPlayer: boolean };
     mostCareerAssists: { holder: string; value: number; isPlayer: boolean };
@@ -792,4 +1048,9 @@ export type PixelIconId =
   | 'save'
   | 'folder'
   | 'check'
-  | 'close';
+  | 'close'
+  | 'eye'
+  | 'target'
+  | 'sprint'
+  | 'handshake'
+  | 'radar';

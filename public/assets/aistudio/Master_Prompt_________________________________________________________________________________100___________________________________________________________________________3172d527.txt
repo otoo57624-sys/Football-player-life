@@ -1,0 +1,88 @@
+# MASTER PROMPT: MASSIVE COPYRIGHT-SAFE GLOBAL FOOTBALL LEAGUES, CITY-INSPIRED CLUBS, CUPS & INTERNATIONAL TOURNAMENTS EXPANSION
+
+Act as a Principal Sports Database Architect, Global Football Ecosystem Engineer, Intellectual-Property-Safe Worldbuilder, and Senior TypeScript/React Engineer. Deliver production-grade `TypeScript` + `React` code with zero shortcuts, zero stub logic, zero `any` type hacks, and 100% backward save-file compatibility.
+
+Inspect the entire repository first and read `PROGRESS.md` to understand the current league, club, nationality, and transfer architecture. Preserve all existing gameplay systems, 16-bit pixel-art portrait & match cut-in renderers, birth destiny rerolls, and save compatibility while massively expanding the world's football leagues, clubs, and competitions in a **100% copyright- and trademark-safe manner**.
+
+---
+
+## 1. STRICT INTELLECTUAL-PROPERTY & TRADEMARK SAFETY MANDATE
+
+**Zero Copyright / Trademark Infringement Rule:**
+- **Never** use exact real-world trademarked club names, exact real-world league/federation trademarks, or real-world player/manager names.
+- Instead, follow the beloved classic football simulation convention: pair **real geographic cities/regions**, **authentic historical club color palettes**, **stadium atmosphere tiers**, and **footballing prestige** with **original, evocative, instantly recognizable city-and-color-inspired club titles and original competition names** (for example, naming clubs after their real city + iconic color/moniker rather than official trademarked corporate names, and naming competitions after their nation/continent + tier such as First Division, Championship Tier, Continental Champions Cup, and World Football Championship).
+- Generate **original procedural pixel-art crests** (using distinct geometric shield layouts, stripes, chevrons, stars, crowns, animals, and anchors) so every club has a unique visual identity with zero trademark overlap.
+
+---
+
+## 2. MASSIVE GLOBAL MULTI-TIER FOOTBALL PYRAMIDS (HUNDREDS OF CLUBS)
+
+**Deep Worldwide League Ecosystem Mandate:**
+Build a massive, interconnected global football pyramid spanning major footballing nations and regions worldwide, complete with authentic promotion/relegation rules, seasonal calendars, and regional youth academies:
+
+1. **Major European Football Pyramids (Multi-Division with Promotion & Relegation):**
+   - **England:** English Top Division (Tier 1), English Second Division (Tier 2), English Third Division (Tier 3), plus Regional Youth Academy Circuits.
+   - **Spain:** Spanish Top Division (Tier 1), Spanish Second Division (Tier 2).
+   - **Italy:** Italian Top Division (Tier 1), Italian Second Division (Tier 2).
+   - **Germany:** German Top Division (Tier 1), German Second Division (Tier 2).
+   - **France:** French Top Division (Tier 1), French Second Division (Tier 2).
+   - **Additional European Nations:** Portuguese Top Division, Dutch Top Division, Belgian Top Division, Scottish Top Division, Turkish Top Division, and Swiss/Austrian Top Divisions.
+2. **Asian & Thai Football Pyramids (Rich Local & Continental Depth):**
+   - **Thailand:** Thai Top Division (Tier 1), Thai Second Division (Tier 2), plus Thai Youth & School Championship tiers so players born in Thailand can rise through recognizable Thai city-inspired clubs before earning transfers abroad.
+   - **Japan:** Japanese Top Division (Tier 1), Japanese Second Division (Tier 2).
+   - **South Korea:** Korean Top Division (Tier 1), Korean Second Division (Tier 2).
+   - **Middle East & Oceania:** Arabian Pro Division, Gulf Elite Division, and Australian Top Division.
+3. **South American, North American & African Powerhouses:**
+   - **Brazil:** Brazilian First Division & Second Division.
+   - **Argentina:** Argentine First Division.
+   - **North America:** North American Major League & Mexican First Division.
+   - **Africa:** Egyptian Top Division, Moroccan Top Division, and South African Top Division.
+
+---
+
+## 3. RICH CLUB IDENTITIES, KITS, STADIUMS, BUDGETS & RIVALRIES
+
+**Detailed Non-Generic Club Metadata Mandate:**
+Populate every division across all regions with **hundreds of distinct, evocative city-inspired clubs** (completely replacing generic numbered placeholders), each configured with rich attributes:
+
+1. **Synchronized Kit Colors, Patterns & Original Pixel Crests:**
+   - Assign every club its recognizable **primary, secondary, and trim kit colors**, **kit pattern** (solid, vertical stripes, horizontal hoops, halved, diagonal sash, chest band, or sleeve trim), and **original procedural pixel-art crest** so every match, player portrait, and `GOAL!!!` / `ASSIST!!!` / `SUPER SAVE!!!` pixel cut-in renders crisp, unmistakable club colors.
+2. **Prestige, Stadiums, Financial Power & Tactical DNA:**
+   - Configure every club with:
+     - **Bilingual Names (English & Thai)** crafted naturally with strict Thai bilateral spacing around numbers and Latin characters.
+     - **Evocative Stadium Name & Capacity Tier** (scaling match-day stadium size, crowd density, and home-field intensity).
+     - **Club Prestige (`1`–`100`), Wage Budget & Transfer Ambition** (from grassroots/lower-tier clubs developing local youth to wealthy European giants competing for the World Best Player award).
+     - **Tactical Philosophy** (possession mastery, relentless high-press, rapid counter-attack, disciplined low-block, or attacking wing play).
+     - **City & Historic Rivalries** (triggering high-intensity Derby Match modifiers, special media headlines, and dramatic fan reactions when transferring between rival clubs).
+
+---
+
+## 4. DOMESTIC CUPS, CONTINENTAL CLUB CHAMPIONSHIPS & INTERNATIONAL TOURNAMENTS
+
+1. **Parallel Domestic & Continental Club Competitions:**
+   - Run **National Knockout Cups** and **League Cups** alongside regular league seasons in every country.
+   - Run prestigious **Continental Club Competitions** (European Champions Cup, European Silver Cup, Asian Champions Cup, South American Liberators Cup, North American Champions Cup, African Champions Cup, and the Global Club Championship).
+2. **National Team Federation & International Tournaments:**
+   - Connect every birth nation and club nation to its national team setup so players earn youth and senior international call-ups for World Championship Qualifiers, Continental Nations Cups, and the quadrennial **World Football Championship**.
+
+---
+
+## 5. STRICT PRESERVATION OF CORE PROJECT STANDARDS
+
+1. **Core Rules Locked:**
+   - Keep `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) cleanly styled on the Title screen.
+   - Keep the persistent **Pixel Gear Settings Button** accessible on **every single screen and modal**.
+   - Keep non-selectable fate-determined birth origins with unlimited free rerolls and the prominent gold-bordered motto plaque (`"ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!"` / `"You don't need to be born with everything—building your legacy from nothing is far more thrilling!"`).
+   - Maintain **100% bespoke pixel-art icons and cut-in illustrations** (`image-rendering: pixelated`, `shape-rendering="crispEdges"`) with **zero Unicode emojis anywhere**.
+   - Preserve 100% English/Thai bilingual parity, selectable Thai fonts, and **strict bilateral spaces around all numbers and English/Latin words inside Thai strings**.
+   - Maintain full backward compatibility with existing save files.
+
+---
+
+## 6. VERIFICATION & HANDOVER
+
+1. Update and run automated tests verifying:
+   - Hundreds of copyright-safe city-and-color-inspired clubs load across multi-tier global leagues with valid kit colors, original pixel crests, stadium tiers, and zero trademarked real-world corporate names or generic numbered placeholders.
+   - Domestic cups, continental club competitions, promotion/relegation, and transfer market offers operate smoothly across seasons.
+   - Zero Unicode emojis and 100% Thai bilateral spacing compliance across all newly added club, stadium, league, and cup names.
+2. Verify `npm run build` compiles cleanly with zero TypeScript or bundling errors, and document the copyright-safe global leagues & clubs expansion in `PROGRESS.md` in both English and Thai.

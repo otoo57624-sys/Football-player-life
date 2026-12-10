@@ -39,11 +39,11 @@ type CreatePlayerPageProps = {
 };
 
 const POSITIONS: { id: PositionGroup; en: string; th: string }[] = [
-  { id: 'FWD', en: 'Forward (ST/W)', th: 'กองหน้า (FWD)' },
-  { id: 'AM', en: 'Attacking Mid (CAM)', th: 'ตัวรุก (AM)' },
+  { id: 'FWD', en: 'Forward (ST / LW / RW)', th: 'กองหน้า (ST / LW / RW)' },
+  { id: 'AM', en: 'Attacking Mid (CAM)', th: 'กองกลางตัวรุก (CAM)' },
   { id: 'CM', en: 'Central Mid (CM)', th: 'กองกลาง (CM)' },
-  { id: 'DM', en: 'Defensive Mid (CDM)', th: 'กลางรับ (DM)' },
-  { id: 'DEF', en: 'Defender (CB/FB)', th: 'กองหลัง (DEF)' },
+  { id: 'DM', en: 'Defensive Mid (CDM)', th: 'กองกลางตัวรับ (CDM)' },
+  { id: 'DEF', en: 'Defender (CB / LB / RB)', th: 'กองหลัง (CB / LB / RB)' },
   { id: 'GK', en: 'Goalkeeper (GK)', th: 'ผู้รักษาประตู (GK)' },
 ];
 
@@ -207,7 +207,7 @@ export function CreatePlayerPage({
   return (
     <div className="min-h-screen py-6 px-3 sm:px-6 max-w-6xl mx-auto space-y-5">
       {/* Header */}
-      <div className="pixel-panel px-4 py-3 pr-24 sm:pr-32 flex items-center justify-between gap-3 overflow-hidden">
+      <div className="pixel-panel px-4 py-3 pr-14 sm:pr-32 flex flex-wrap items-center justify-between gap-2 sm:gap-3 overflow-hidden">
         <button
           type="button"
           onClick={() => {
@@ -240,7 +240,7 @@ export function CreatePlayerPage({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Full Player Identity & Etheria 16-Bit Pixel Studio */}
         <section className="lg:col-span-7 pixel-panel p-4 sm:p-5 space-y-5 overflow-hidden">
-          <div className="pixel-header-gradient -mx-4 sm:-mx-5 -mt-4 sm:-mt-5 px-4 sm:px-5 py-3 flex items-center justify-between gap-2 border-b border-sky-400/25">
+          <div className="pixel-header-gradient -mx-4 sm:-mx-5 -mt-4 sm:-mt-5 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-sky-400/25">
             <div className="flex items-center gap-2">
               <PixelIcon id="user" size={18} />
               <h2 className="text-sm sm:text-base font-bold text-white">
@@ -466,7 +466,7 @@ export function CreatePlayerPage({
                 {tr(language, I18N.footballTier.en, I18N.footballTier.th)}
               </span>
               <span className="font-bold text-cyan-300">
-                Tier {birth.regionTier}
+                {tr(language, 'Tier {n}', 'ระดับ Tier {n}', { n: birth.regionTier })}
               </span>
             </div>
 
@@ -494,7 +494,7 @@ export function CreatePlayerPage({
                 {tr(language, I18N.heightBuild.en, I18N.heightBuild.th)}
               </span>
               <span className="font-bold text-white tabular-nums">
-                <AnimatedNumber value={birth.heightCm} /> cm · {buildLabel}
+                <AnimatedNumber value={birth.heightCm} /> {tr(language, 'cm', 'ซม.')} · {buildLabel}
               </span>
             </div>
 
@@ -510,7 +510,7 @@ export function CreatePlayerPage({
                 {tr(language, I18N.hiddenPotentialHint.en, I18N.hiddenPotentialHint.th)}
               </span>
               <span className="font-bold text-amber-300">
-                {tr(language, 'Concealed by Fate (???)', 'ซ่อนเร้นตามโชคชะตา (???)')}
+                {tr(language, 'Concealed by Fate (Scouted Later)', 'ซ่อนเร้นตามโชคชะตา (รอแมวมองประเมิน)')}
               </span>
             </div>
 

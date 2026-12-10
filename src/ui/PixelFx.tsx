@@ -101,6 +101,24 @@ export function PixelFxProvider({
   const [popups, setPopups] = useState<FloatingPopup[]>([]);
   const [impact, setImpact] = useState<{ kind: ImpactKind; seq: number } | null>(null);
   const seqRef = useRef(1);
+  const timeoutsRef = useRef<Set<number>>(new Set());
+
+  const scheduleTimeout = useCallback((fn: () => void, delayMs: number) => {
+    if (typeof window === 'undefined') return;
+    const id = window.setTimeout(() => {
+      timeoutsRef.current.delete(id);
+      fn();
+    }, delayMs);
+    timeoutsRef.current.add(id);
+  }, []);
+
+  useEffect(() => {
+    const timers = timeoutsRef.current;
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+      timers.clear();
+    };
+  }, []);
 
   const emitSparks = useCallback(
     (x: number, y: number, tone: FxTone = 'gold', count = 6) => {
@@ -122,12 +140,12 @@ export function PixelFxProvider({
         });
       }
       setSparks((prev) => [...prev.slice(-28), ...created]);
-      window.setTimeout(() => {
+      scheduleTimeout(() => {
         const ids = new Set(created.map((p) => p.id));
         setSparks((prev) => prev.filter((p) => !ids.has(p.id)));
       }, 360);
     },
-    [reducedMotion],
+    [reducedMotion, scheduleTimeout],
   );
 
   const emitConfetti = useCallback(
@@ -151,12 +169,12 @@ export function PixelFxProvider({
         });
       }
       setConfetti((prev) => [...prev.slice(-48), ...created]);
-      window.setTimeout(() => {
+      scheduleTimeout(() => {
         const ids = new Set(created.map((p) => p.id));
         setConfetti((prev) => prev.filter((p) => !ids.has(p.id)));
       }, 980);
     },
-    [reducedMotion],
+    [reducedMotion, scheduleTimeout],
   );
 
   const emitFloatingText = useCallback(
@@ -166,11 +184,11 @@ export function PixelFxProvider({
       const clampedX = Math.max(70, Math.min(window.innerWidth - 70, x));
       const clampedY = Math.max(48, Math.min(window.innerHeight - 40, y));
       setPopups((prev) => [...prev.slice(-8), { id, x: clampedX, y: clampedY, text, tone }]);
-      window.setTimeout(() => {
+      scheduleTimeout(() => {
         setPopups((prev) => prev.filter((p) => p.id !== id));
       }, reducedMotion ? 600 : 900);
     },
-    [reducedMotion],
+    [reducedMotion, scheduleTimeout],
   );
 
   const triggerImpact = useCallback(
@@ -178,11 +196,11 @@ export function PixelFxProvider({
       if (reducedMotion || typeof window === 'undefined') return;
       const seq = seqRef.current++;
       setImpact({ kind, seq });
-      window.setTimeout(() => {
+      scheduleTimeout(() => {
         setImpact((curr) => (curr && curr.seq === seq ? null : curr));
       }, 480);
     },
-    [reducedMotion],
+    [reducedMotion, scheduleTimeout],
   );
 
   // Subtle concentric pixel ripple on every .pixel-btn press (never cluttered or noisy)
@@ -205,13 +223,13 @@ export function PixelFxProvider({
             : '#fde047';
       const rippleId = seqRef.current++;
       setRipples((prev) => [...prev.slice(-8), { id: rippleId, x: px, y: py, color }]);
-      window.setTimeout(() => {
+      scheduleTimeout(() => {
         setRipples((prev) => prev.filter((r) => r.id !== rippleId));
       }, 280);
     };
     window.addEventListener('pointerdown', handlePointerDown, { passive: true });
     return () => window.removeEventListener('pointerdown', handlePointerDown);
-  }, [reducedMotion]);
+  }, [reducedMotion, scheduleTimeout]);
 
   const value = useMemo<PixelFxContextValue>(
     () => ({
@@ -421,18 +439,19 @@ export function AnimatedNumber({
   decimals?: number;
 }) {
   const { reducedMotion } = usePixelFx();
-  const [display, setDisplay] = useState(value);
-  const currentRef = useRef(value);
+  const safeValue = Number.isFinite(value) ? value : 0;
+  const [display, setDisplay] = useState(safeValue);
+  const currentRef = useRef(safeValue);
 
   useEffect(() => {
-    if (reducedMotion || currentRef.current === value || typeof window === 'undefined') {
-      currentRef.current = value;
-      setDisplay(value);
+    if (reducedMotion || currentRef.current === safeValue || typeof window === 'undefined') {
+      currentRef.current = safeValue;
+      setDisplay(safeValue);
       return;
     }
 
     const startVal = currentRef.current;
-    const diff = value - startVal;
+    const diff = safeValue - startVal;
     const duration = 260;
     const startTime = performance.now();
     let rafId = 0;
@@ -448,14 +467,14 @@ export function AnimatedNumber({
       if (elapsed < 1) {
         rafId = window.requestAnimationFrame(tick);
       } else {
-        currentRef.current = value;
-        setDisplay(value);
+        currentRef.current = safeValue;
+        setDisplay(safeValue);
       }
     };
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [value, decimals, reducedMotion]);
+  }, [safeValue, decimals, reducedMotion]);
 
   return <span className="tabular-nums">{formatter(display)}</span>;
 }
@@ -471,7 +490,9 @@ export function PixelStatBar({
   color?: 'emerald' | 'sky' | 'amber' | 'rose' | 'cyan' | 'violet';
   heightClass?: string;
 }) {
-  const pct = Math.max(0, Math.min(100, (value / max) * 100));
+  const safeValue = Number.isFinite(value) ? value : 0;
+  const safeMax = Number.isFinite(max) && max > 0 ? max : 100;
+  const pct = Math.max(0, Math.min(100, (safeValue / safeMax) * 100));
   const fillClass =
     color === 'emerald'
       ? 'bg-gradient-to-r from-emerald-500 to-green-400 shadow-[0_0_8px_rgba(16,185,129,0.55)]'

@@ -1,0 +1,73 @@
+# MASTER PROMPT: CAREER PROGRESSION & DIFFICULTY BALANCE OVERHAUL (ACTION BUDGETS, REST LIMITS, REALISTIC STAT CURVES & 100% THAI LOCALIZATION)
+
+Act as a Principal Game Economy & Progression Balance Architect, Sports Simulation Systems Engineer, Localization Specialist, and Senior TypeScript/React Engineer. Deliver production-grade `TypeScript` + `React` code with zero shortcuts, zero stub logic, zero `any` type hacks, and 100% backward save-file compatibility.
+
+Inspect the entire repository first and read `PROGRESS.md` to understand the current weekly schedule, training drills, energy recovery, attribute growth formulas, and localization dictionaries. Preserve all existing visual upgrades, 16-bit pixel-art portrait & match cut-in renderers, birth destiny rerolls, and save compatibility while implementing a deep, rewarding gameplay balance overhaul.
+
+---
+
+## 1. WEEKLY ACTION BUDGET & STRICT ENERGY RECOVERY LIMITS (NO INFINITE SPAM)
+
+**Anti-Exploit & Meaningful Weekly Choices Mandate:**
+Eliminate the ability to infinitely alternate between free energy recovery and training drills within the same week. Make every weekly training and recovery choice strategic:
+
+1. **Weekly Action Point Budget (`3` Actions Per Week):**
+   - Grant the player a fixed budget of **`3` Weekly Action Points** per week (displayed clearly in the Weekly Schedule header with remaining slots/pips).
+   - Every training drill, tactical session, or recovery action consumes **`1` Weekly Action Point**. Once all `3` weekly action points are spent, training and recovery buttons lock cleanly with a clear status message until the player advances the week or completes the weekly match.
+2. **Strict Limits & Diminishing Returns on Energy Recovery:**
+   - Limit the free **"Rest & Muscle Recovery"** action to **at most `1` use per week**.
+   - Any additional recovery within the same week requires paying personal funds for specialized sports physiotherapy or recovery clinic sessions, costs an action point, and yields diminishing energy restoration (`+20` first rest, `+10` paid physio, locked thereafter).
+3. **Overtraining Fatigue & Injury Risk:**
+   - Training when energy is below `30%` triggers an explicit warning badge and carries a escalating probability of muscular strains or ligament injuries that sideline the player for multiple weeks and reduce match sharpness.
+
+---
+
+## 2. REALISTIC ATTRIBUTE GROWTH CURVES, POTENTIAL CEILINGS & AGE DECAY
+
+**Long-Term Multi-Season Progression Mandate:**
+Prevent players from maxing out attributes in their first season so an entire `15`–`20` year football career stays challenging, rewarding, and authentic:
+
+1. **Non-Linear Scaling Attribute Difficulty (XP / Progress Points per Attribute):**
+   - Replace instant flat `+1` attribute jumps on every click with a **granular attribute progress bar / XP threshold** that scales steeply with current rating:
+     - **Ratings `40`–`64` (Grassroots & Youth):** Fast, encouraging early growth (`1`–`2` focused sessions per point).
+     - **Ratings `65`–`74` (Lower Division Pro):** Moderate progression requiring `3`–`5` targeted drills plus match minutes.
+     - **Ratings `75`–`84` (Top-Flight Starter):** Demanding progression requiring `6`–`10` sessions, high club training facility quality, and strong match ratings.
+     - **Ratings `85`–`99` (World-Class Elite):** Steep mastery curve requiring sustained top-division performances, elite coaching, and breakthrough milestones.
+2. **Dynamic Potential Ceiling & Breakthrough Moments:**
+   - Respect each player's rolled hidden potential ceiling (which slows natural training growth once approached), while allowing rare **Breakthrough Seasons**, legendary mentor relationships, or major tournament heroics to raise that ceiling through hard-earned grit.
+3. **Skill Rust & Age-Related Physical Decline:**
+   - Neglected attributes slowly lose sharpness over many weeks without practice or match play.
+   - Once a player passes age `30`–`32`, physical attributes (pace, acceleration, stamina) gradually decline each season while mental attributes (vision, composure, positioning) remain strong, encouraging tactical adaptation before retirement.
+
+---
+
+## 3. DEEPER LONG-TERM CAREER CHALLENGES & SQUAD HIERARCHY
+
+1. **Earned Starting Lineup & Squad Hierarchy:**
+   - When joining a new or higher-prestige club, players start as a **Youth Prospect**, **Bench Substitute**, or **Rotation Option** rather than an automatic undisputed starter.
+   - Players must impress the manager through weekly training ratings, substitute cameo performances, and high morale to earn a regular starting XI spot and eventually the **Club Captaincy**.
+2. **Authentic Living Expenses, Equipment & Career Upkeep:**
+   - Balance player finances with realistic weekly living costs, agent commission fees, taxes, family support remittances, and durable performance gear (such as pro football boots that provide modest training/match bonuses while gradually wearing down over matches).
+
+---
+
+## 4. COMPLETE 100% THAI LOCALIZATION (ZERO RAW ENGLISH VARIABLE POPUPS)
+
+**Total Thai Translation & Bilateral Spacing Mandate:**
+1. **Eliminate All Raw English Property Names in Thai Mode:**
+   - Audit every floating popup, training drill summary, stat tooltip, match report, transfer screen, and achievement description so **zero raw English camelCase keys or untranslated stat names** (such as `+longShots, composure`) ever appear when Thai (`th`) is active.
+   - Map every single attribute, playstyle trait, position role, injury type, squad status, and training drill to crisp, natural Thai terminology.
+2. **Strict Thai Bilateral Typographic Spacing:**
+   - Enforce clean spaces **both before and after every number and English/Latin word** embedded inside Thai sentences across 100% of static dictionary entries and dynamically interpolated runtime popups.
+3. **Preserve All Core Standards:**
+   - Keep `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) on the Title screen, the persistent **Pixel Gear Settings Button** on every screen, non-selectable fate-determined birth origins with unlimited free rerolls and the prominent gold-bordered motto plaque, `100%` bespoke pixel-art icons and cut-in illustrations (`zero` Unicode emojis), and backward save compatibility.
+
+---
+
+## 5. VERIFICATION & HANDOVER
+
+1. Update and run automated tests verifying:
+   - Weekly action points cap training/recovery actions per week (`3` actions/week) and free rest is limited to `1` use per week.
+   - Attribute growth requires progressively more training/match XP at higher ratings (`75+` and `85+`), preventing first-season stat maxing.
+   - Zero raw English camelCase stat identifiers appear in Thai UI strings or floating popups, zero Unicode emojis exist anywhere, and Thai bilateral spacing passes `100%`.
+2. Verify `npm run build` compiles cleanly with zero TypeScript or bundling errors, and document the progression balance and localization fixes in `PROGRESS.md` in both English and Thai.

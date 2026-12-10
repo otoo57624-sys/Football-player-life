@@ -1,0 +1,52 @@
+# MASTER PROMPT: COMPREHENSIVE BUG AUDIT, RUNTIME ERROR ELIMINATION, UI OVERFLOW & STATE FIXES
+
+Act as a Principal QA & Debugging Architect, Defensive TypeScript/React Engineer, and Sports Simulation Reliability Engineer. Conduct a thorough, end-to-end audit and repair of the entire repository to eliminate every bug, runtime exception, state desynchronization, layout overflow, and localization defect while preserving 100% of existing gameplay features and save compatibility.
+
+Inspect the entire codebase first and read `PROGRESS.md` to map all modules, state reducers, match simulation loops, cut-in triggers, save migrations, and localization dictionaries.
+
+---
+
+## 1. RUNTIME ERROR, STATE DESYNC & CRASH ELIMINATION
+
+**Zero Unhandled Exceptions & Bulletproof State Integrity Mandate:**
+Audit every simulation step, user action, and edge case to eliminate crashes, freezes, and invalid states:
+
+1. **Match Simulation & Highlight State Stability:**
+   - Fix any `requestAnimationFrame` race conditions, stale React closures, divide-by-zero velocity calculations, `NaN` coordinates, or stuck match states where the match freezes during kickoffs, set pieces, highlight slow-motion transitions, or post-match completion.
+   - Ensure the `GOAL!!!`, `ASSIST!!!`, and `SUPER SAVE!!!` pixel cut-in overlays always clean up their timers properly, never block subsequent match progression, and trigger strictly for the user's player without misfiring or locking input.
+2. **Weekly Progression, Action Budget & Season Transition Safety:**
+   - Guard all weekly training, rest, injury recovery, contract negotiation, transfer, cup draw, promotion/relegation, and retirement transitions against `undefined` club/league lookups, negative energy/money underflows, or out-of-bounds array indexing.
+   - Ensure save-file loading and migration gracefully sanitize and repair any missing or legacy fields from older save slots without throwing runtime errors.
+3. **Audio & Storage Resilience:**
+   - Wrap Web Audio API initialization/playback and `localStorage` read/write calls in defensive guards so browser autoplay restrictions, muted states, or storage quota limits never crash the UI.
+
+---
+
+## 2. UI LAYOUT OVERFLOW, CLIPPING & INTERACTION FIXES (MOBILE, IPAD & DESKTOP)
+
+**Zero Clipped Buttons & Responsive Viewport Integrity Mandate:**
+Audit every screen and modal across portrait/landscape mobile, iPad tablet, and desktop viewports (`50%`–`150%` UI scale + auto-fit):
+
+1. **Highlight Decisions & Modals Always Visible Within Viewport:**
+   - Fix any off-screen overflow or clipped buttons in the Live Match Highlight overlay, Weekly Schedule cards, Character Creation customization controls, Transfer/Contract modals, and Settings drawer so all interactive buttons remain 100% visible and tappable without awkward scrolling or overlapping.
+2. **Match Clock, Half Badges & Stat Display Accuracy:**
+   - Fix any remaining match clock/half mismatches (ensuring `1'`–`45+'` strictly displays First Half and `46'`–`90+'` strictly displays Second Half), corrupted status banners, `NaN` ratings, or broken progress bar widths.
+
+---
+
+## 3. COMPLETE THAI & ENGLISH LOCALIZATION & TYPOGRAPHY AUDIT
+
+1. **Zero Raw Keys, `???` Placeholders, or Untranslated English Identifiers:**
+   - Scan all static dictionaries, dynamic event templates, floating stat popups, position labels, trait descriptions, injury names, and club/cup names to eliminate every raw translation key, `"???"` fallback, garbled Thai text, or untranslated camelCase variable name when Thai (`th`) is selected.
+2. **Strict Thai Bilateral Spacing & Zero Unicode Emojis:**
+   - Enforce clean spaces **both before and after every number and English/Latin word** inside every Thai string (static and runtime interpolated).
+   - Verify **zero Unicode emojis** exist anywhere in source files, UI components, or localization dictionaries.
+3. **Preserve All Core Standards:**
+   - Keep `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) cleanly displayed on the Title screen, the persistent **Pixel Gear Settings Button** accessible on every screen, non-selectable fate-determined birth origins with unlimited free rerolls and the prominent gold-bordered motto plaque, and full backward save compatibility.
+
+---
+
+## 4. FULL AUTOMATED VERIFICATION & CLEAN BUILD
+
+1. Run `npm run typecheck` (`tsc --noEmit`), the full automated test suite, and `npm run build` (`vite build`), fixing every single TypeScript error, test failure, and console warning until all checks pass with zero errors.
+2. Append a clear summary of all resolved bugs and stability fixes in both English and Thai to `PROGRESS.md`.

@@ -1,16 +1,27 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { I18N, enforceThaiBilateralSpacing, tr } from '../../data/i18n';
 import { pixelAudio } from '../../engine/audio';
-import { resolveHighlightChoice, stepMatchMinute } from '../../engine/matchEngine';
+import {
+  getClubDisplayName,
+  getStadiumDisplayName,
+} from '../../engine/careerEngine';
+import {
+  getMatchHalfBadge,
+  resolveHighlightChoice,
+  stepMatchMinute,
+} from '../../engine/matchEngine';
 import type {
+  HeroicCutInEvent,
   HighlightActionType,
   Language,
   MatchMentality,
   MatchSession,
   PlayerState,
 } from '../../engine/types';
+import { HeroicCutInOverlay } from '../HeroicCutInOverlay';
 import { AnimatedNumber, PixelStatBar, usePixelFx } from '../PixelFx';
 import { PixelIcon } from '../PixelIcon';
+import { PixelClubCrest } from '../PixelPortrait';
 import { PitchCanvas } from '../PitchCanvas';
 
 type MatchPageProps = {
@@ -36,20 +47,51 @@ export function MatchPage({
 }: MatchPageProps) {
   const { triggerImpact, emitConfetti, emitFloatingText } = usePixelFx();
   const [paused, setPaused] = useState(false);
+  const [cameraMode, setCameraMode] = useState<'broadcast' | 'full'>('broadcast');
   const [hoveredAction, setHoveredAction] = useState<HighlightActionType | null>(null);
   const [execHold, setExecHold] = useState(false);
+  const [playOutActive, setPlayOutActive] = useState(false);
+  const [playOutElapsedMs, setPlayOutElapsedMs] = useState(0);
+  const [activeCutIn, setActiveCutIn] = useState<HeroicCutInEvent | null>(null);
+
   const execTimerRef = useRef<number | null>(null);
+  const impactTimerRef = useRef<number | null>(null);
+  const playOutIntervalRef = useRef<number | null>(null);
+
+  const clearPlayOutTimers = () => {
+    if (execTimerRef.current !== null) {
+      window.clearTimeout(execTimerRef.current);
+      execTimerRef.current = null;
+    }
+    if (impactTimerRef.current !== null) {
+      window.clearTimeout(impactTimerRef.current);
+      impactTimerRef.current = null;
+    }
+    if (playOutIntervalRef.current !== null) {
+      window.clearInterval(playOutIntervalRef.current);
+      playOutIntervalRef.current = null;
+    }
+  };
 
   useEffect(() => {
     return () => {
-      if (execTimerRef.current !== null) {
-        window.clearTimeout(execTimerRef.current);
-      }
+      clearPlayOutTimers();
     };
   }, []);
 
   useEffect(() => {
-    if (session.phase !== 'playing' || paused || execHold) return;
+    if (session.phase === 'fulltime') {
+      clearPlayOutTimers();
+      setExecHold(false);
+      setPlayOutActive(false);
+      setActiveCutIn(null);
+      setHoveredAction(null);
+      setPaused(false);
+    }
+  }, [session.phase]);
+
+  useEffect(() => {
+    if (session.phase !== 'playing' || paused || execHold || activeCutIn !== null) return;
     const intervalMs = matchSpeed === 4 ? 120 : matchSpeed === 2 ? 250 : 480;
     const id = window.setInterval(() => {
       const next = stepMatchMinute(session, player);
@@ -71,51 +113,100 @@ export function MatchPage({
       onUpdateSession(next);
     }, intervalMs);
     return () => window.clearInterval(id);
-  }, [session, player, matchSpeed, paused, execHold, onUpdateSession, triggerImpact, emitConfetti]);
+  }, [
+    session,
+    player,
+    matchSpeed,
+    paused,
+    execHold,
+    activeCutIn,
+    onUpdateSession,
+    triggerImpact,
+    emitConfetti,
+  ]);
 
   const handleChoice = (action: HighlightActionType, e: React.MouseEvent<HTMLButtonElement>) => {
+    clearPlayOutTimers();
     pixelAudio.playSfx('kick');
     const rect = e.currentTarget.getBoundingClientRect();
-    const { nextSession, outcome } = resolveHighlightChoice(session, action, seed);
-    if (outcome === 'goal') {
-      pixelAudio.playSfx('goal');
-      triggerImpact('goal');
-      emitConfetti(rect.left + rect.width / 2, rect.top);
-      emitFloatingText(rect.left + rect.width / 2, rect.top, 'GOAL!', 'gold');
-    } else if (outcome === 'saved') {
-      pixelAudio.playSfx('post');
-      triggerImpact('post');
-    } else if (outcome === 'foul_card') {
-      pixelAudio.playSfx('whistle');
-      triggerImpact('foul');
-    } else if (outcome === 'miss') {
-      pixelAudio.playSfx('groan');
-    } else {
-      pixelAudio.playSfx('roar');
-      emitFloatingText(rect.left + rect.width / 2, rect.top, '+Rating', 'emerald');
-    }
+    const { nextSession, outcome, heroicCutIn } = resolveHighlightChoice(session, action, seed);
+
     setHoveredAction(null);
     setPaused(false);
     setExecHold(true);
-    if (execTimerRef.current !== null) {
-      window.clearTimeout(execTimerRef.current);
-    }
-    execTimerRef.current = window.setTimeout(() => {
-      setExecHold(false);
-      execTimerRef.current = null;
-    }, 1150);
+    setPlayOutActive(true);
+    setPlayOutElapsedMs(0);
     onUpdateSession(nextSession);
+
+    const startTime = Date.now();
+    playOutIntervalRef.current = window.setInterval(() => {
+      setPlayOutElapsedMs(Date.now() - startTime);
+    }, 45);
+
+    const impactDelayMs = outcome === 'goal' || outcome === 'saved' ? 420 : 280;
+    impactTimerRef.current = window.setTimeout(() => {
+      if (outcome === 'goal') {
+        pixelAudio.playSfx('goal');
+        triggerImpact('goal');
+        emitConfetti(rect.left + rect.width / 2, Math.max(120, rect.top - 120));
+        emitFloatingText(
+          rect.left + rect.width / 2,
+          Math.max(120, rect.top - 80),
+          tr(language, 'GOAL!', 'เข้าประตู!'),
+          'gold',
+        );
+      } else if (outcome === 'saved') {
+        pixelAudio.playSfx(heroicCutIn ? 'roar' : 'post');
+        triggerImpact('post');
+      } else if (outcome === 'foul_card') {
+        pixelAudio.playSfx('whistle');
+        triggerImpact('foul');
+      } else if (outcome === 'miss') {
+        pixelAudio.playSfx('groan');
+      } else {
+        pixelAudio.playSfx('roar');
+        emitFloatingText(
+          rect.left + rect.width / 2,
+          Math.max(120, rect.top - 80),
+          tr(language, '+Rating', '+ เรตติ้ง'),
+          'emerald',
+        );
+      }
+      impactTimerRef.current = null;
+    }, impactDelayMs);
+
+    // Allow full ball flight, keeper dive, net ripple, and teammate convergence before cut-in or kickoff reset
+    const playOutDurationMs =
+      outcome === 'goal' ? 1480 : heroicCutIn ? 1320 : 980;
+    execTimerRef.current = window.setTimeout(() => {
+      if (playOutIntervalRef.current !== null) {
+        window.clearInterval(playOutIntervalRef.current);
+        playOutIntervalRef.current = null;
+      }
+      setPlayOutActive(false);
+      execTimerRef.current = null;
+
+      if (heroicCutIn) {
+        setActiveCutIn(heroicCutIn);
+      } else {
+        setExecHold(false);
+      }
+    }, playOutDurationMs);
+  };
+
+  const handleCutInComplete = () => {
+    setActiveCutIn(null);
+    setExecHold(false);
   };
 
   const handleSkipToEnd = () => {
     pixelAudio.playSfx('click');
+    clearPlayOutTimers();
     setPaused(false);
     setHoveredAction(null);
+    setPlayOutActive(false);
+    setActiveCutIn(null);
     setExecHold(false);
-    if (execTimerRef.current !== null) {
-      window.clearTimeout(execTimerRef.current);
-      execTimerRef.current = null;
-    }
 
     let cur = session;
     let guard = 0;
@@ -126,8 +217,12 @@ export function MatchPage({
       } else if (cur.phase === 'highlight' && cur.activeHighlight) {
         const bestOpt = [...cur.activeHighlight.options].sort(
           (a, b) => b.successOdds - a.successOdds,
-        )[0]!;
-        cur = resolveHighlightChoice(cur, bestOpt.action, seed).nextSession;
+        )[0];
+        if (!bestOpt) {
+          cur = { ...cur, phase: 'playing', activeHighlight: null };
+        } else {
+          cur = resolveHighlightChoice(cur, bestOpt.action, seed).nextSession;
+        }
       } else {
         cur = stepMatchMinute(cur, player);
       }
@@ -139,7 +234,7 @@ export function MatchPage({
       pixelAudio.playSfx('celebrate');
       emitConfetti();
     }
-    onUpdateSession(cur);
+    onUpdateSession({ ...cur, pendingHeroicCutIn: null });
   };
 
   const weatherIcon =
@@ -153,55 +248,82 @@ export function MatchPage({
             ? 'wind'
             : 'sun';
 
+  const halfBadge = getMatchHalfBadge(session.minute, session.phase);
+  const displayMinute = session.minute > 90 ? 90 : session.minute;
+  const addedMinutes = session.minute > 90 ? session.minute - 90 : 0;
+  const userClub = session.isHomeUser ? session.homeClub : session.awayClub;
+
   return (
-    <div className="min-h-screen py-4 px-3 sm:px-6 max-w-6xl mx-auto space-y-4">
+    <div
+      className={`min-h-screen py-3 sm:py-4 px-3 sm:px-6 max-w-6xl mx-auto space-y-3 sm:space-y-4 ${
+        session.phase === 'highlight' ? 'pb-[310px] sm:pb-64' : ''
+      }`}
+    >
       {/* Broadcast Live Scoreboard HUD */}
       <header className="pixel-panel overflow-hidden">
-        <div className="pixel-header-gradient p-3 sm:p-4 pr-16 sm:pr-32 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs text-sky-200">
-            <PixelIcon id={weatherIcon} size={18} />
-            <span className="font-bold">
-              {tr(language, session.fixture.competitionNameEn, session.fixture.competitionNameTh)}
-            </span>
+        <div className="pixel-header-gradient p-2.5 sm:p-4 pr-14 sm:pr-32 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex flex-col gap-0.5 min-w-0">
+            <div className="flex items-center gap-2 text-xs text-sky-200 flex-wrap">
+              <PixelIcon id={weatherIcon} size={18} />
+              <span className="font-bold truncate max-w-[180px] sm:max-w-none">
+                {tr(language, session.fixture.competitionNameEn, session.fixture.competitionNameTh)}
+              </span>
+              {session.fixture.isDerby && (
+                <span className="bg-rose-700 text-rose-100 border border-rose-400/70 px-1.5 py-0.5 text-[10px] font-bold">
+                  {tr(language, I18N.derbyMatch.en, I18N.derbyMatch.th)}
+                </span>
+              )}
+              {session.fixture.isNationalTeam && (
+                <span className="bg-amber-400 text-slate-950 px-1.5 py-0.5 text-[10px] font-bold">
+                  {tr(language, I18N.nationalTeamFixture.en, I18N.nationalTeamFixture.th)}
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-slate-300 truncate hidden sm:block">
+              {getStadiumDisplayName(session.homeClub, language)} ({session.homeClub.stadiumCapacity.toLocaleString()})
+            </p>
           </div>
 
-          <div className="flex items-center gap-3 sm:gap-5 mx-auto">
-            <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 sm:gap-4 mx-auto">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <PixelClubCrest club={session.homeClub} size={24} className="shrink-0" />
               <span
-                className="w-4 h-4 border-2 border-white inline-block shadow-sm"
-                style={{ backgroundColor: session.homeClub.primaryColor }}
-              />
-              <span className="text-xs sm:text-base font-bold text-white tracking-wide">
+                className="text-xs sm:text-base font-bold text-white tracking-wide"
+                title={getClubDisplayName(session.homeClub, language)}
+              >
                 {session.homeClub.shortCode}
               </span>
             </div>
 
-            <div className="pixel-panel-gold px-3.5 sm:px-5 py-1.5 font-pixel text-base sm:text-xl text-amber-200 tabular-nums">
+            <div className="pixel-panel-gold px-3 sm:px-5 py-1 sm:py-1.5 font-pixel text-sm sm:text-xl text-amber-200 tabular-nums">
               <AnimatedNumber value={session.homeGoals} /> - <AnimatedNumber value={session.awayGoals} />
             </div>
 
-            <div className="flex items-center gap-2">
-              <span className="text-xs sm:text-base font-bold text-white tracking-wide">
+            <div className="flex items-center gap-1.5 sm:gap-2">
+              <span
+                className="text-xs sm:text-base font-bold text-white tracking-wide"
+                title={getClubDisplayName(session.awayClub, language)}
+              >
                 {session.awayClub.shortCode}
               </span>
-              <span
-                className="w-4 h-4 border-2 border-white inline-block shadow-sm"
-                style={{ backgroundColor: session.awayClub.primaryColor }}
-              />
+              <PixelClubCrest club={session.awayClub} size={24} className="shrink-0" />
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 font-pixel text-xs text-emerald-300 tabular-nums">
+          <div className="flex items-center gap-2 font-pixel text-xs text-emerald-300 tabular-nums">
+            <span className="pixel-panel-emerald px-2 py-1 text-[10px] font-sans font-bold text-emerald-200 whitespace-nowrap">
+              {halfBadge.code} · {tr(language, halfBadge.en, halfBadge.th)}
+            </span>
             {paused && session.phase === 'playing' && (
               <span className="pixel-panel-gold px-2 py-1 text-[10px] text-amber-200">
                 {tr(language, I18N.pausedStatus.en, I18N.pausedStatus.th)}
               </span>
             )}
             <span className="pixel-panel-dark px-2.5 py-1">
-              <AnimatedNumber value={session.minute} />&apos;
+              <AnimatedNumber value={displayMinute} />&apos;
             </span>
-            {session.minute >= 90 && (
-              <span className="text-amber-300">+{session.stoppageTime}</span>
+            {addedMinutes > 0 && (
+              <span className="text-amber-300">+{addedMinutes}</span>
             )}
           </div>
         </div>
@@ -225,7 +347,7 @@ export function MatchPage({
         </div>
       </header>
 
-      {/* Live 2D Pixel Pitch, Inline Tactical Slow-Motion Highlight & HUD */}
+      {/* Live 2D Pixel Pitch, Broadcast Controls & HUD */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <div className="lg:col-span-8 space-y-3">
           <PitchCanvas
@@ -234,136 +356,10 @@ export function MatchPage({
             language={language}
             paused={paused}
             hoveredAction={hoveredAction}
+            cameraMode={cameraMode}
+            playOutActive={playOutActive}
+            playOutElapsedMs={playOutElapsedMs}
           />
-
-          {/* Seamless Inline Key Highlight Decision Bar (Pitch Stays 100% Visible Above) */}
-          {session.phase === 'highlight' && session.activeHighlight && (
-            <section
-              aria-live="polite"
-              className="pixel-panel-gold animate-modal-in p-3.5 sm:p-4 space-y-3"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-amber-500/45 pb-2.5">
-                <div className="flex items-center gap-2">
-                  <PixelIcon id="lightning" size={20} />
-                  <h2 className="text-sm sm:text-base font-bold text-amber-200">
-                    {tr(language, I18N.keyMomentTitle.en, I18N.keyMomentTitle.th)} ·{' '}
-                    {session.activeHighlight.minute}&apos;
-                  </h2>
-                  <span className="pixel-panel-dark px-2 py-0.5 text-[10px] font-bold text-sky-300 whitespace-nowrap">
-                    {tr(language, I18N.tacticalSlowMo.en, I18N.tacticalSlowMo.th)}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2 min-w-[150px]">
-                  <span className="text-xs font-bold text-rose-200 whitespace-nowrap">
-                    {tr(
-                      language,
-                      `Pressure: ${session.activeHighlight.defenderPressure}%`,
-                      enforceThaiBilateralSpacing(
-                        `ความกดดัน: ${session.activeHighlight.defenderPressure}%`,
-                      ),
-                    )}
-                  </span>
-                  <PixelStatBar
-                    value={session.activeHighlight.defenderPressure}
-                    color="rose"
-                    heightClass="h-2.5"
-                  />
-                </div>
-              </div>
-
-              <div className="pixel-panel-dark p-3 space-y-1">
-                <h3 className="text-sm sm:text-base font-bold text-white">
-                  {tr(
-                    language,
-                    session.activeHighlight.titleEn,
-                    session.activeHighlight.titleTh,
-                  )}
-                </h3>
-                <p className="text-xs text-sky-100 leading-relaxed">
-                  {tr(
-                    language,
-                    session.activeHighlight.promptEn,
-                    session.activeHighlight.promptTh,
-                  )}
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {session.activeHighlight.options.map((opt, idx) => {
-                  const barColor =
-                    opt.successOdds >= 65
-                      ? 'emerald'
-                      : opt.successOdds >= 45
-                        ? 'amber'
-                        : 'rose';
-                  const riskText =
-                    opt.riskLevel === 'low'
-                      ? tr(language, 'High Control', 'ความชัวร์สูง')
-                      : opt.riskLevel === 'medium'
-                        ? tr(language, 'Balanced Play', 'สมดุล')
-                        : tr(language, 'High Reward', 'เสี่ยงสูงผลตอบแทนคุ้ม');
-                  const isHovered = hoveredAction === opt.action;
-                  return (
-                    <button
-                      key={opt.action}
-                      type="button"
-                      style={{ '--stagger': idx } as CSSProperties}
-                      onMouseEnter={() => setHoveredAction(opt.action)}
-                      onMouseLeave={() => setHoveredAction(null)}
-                      onFocus={() => setHoveredAction(opt.action)}
-                      onBlur={() => setHoveredAction(null)}
-                      onTouchStart={() => setHoveredAction(opt.action)}
-                      onClick={(e) => handleChoice(opt.action, e)}
-                      className={`pixel-btn animate-stagger-in text-left p-3 space-y-1.5 transition-colors ${
-                        isHovered
-                          ? 'pixel-btn-gold text-slate-950'
-                          : 'pixel-btn-slate border-sky-400/45'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`text-xs sm:text-sm font-bold ${
-                            isHovered ? 'text-slate-950' : 'text-amber-200'
-                          }`}
-                        >
-                          {tr(language, opt.labelEn, opt.labelTh)}
-                        </span>
-                        <span
-                          className={`text-xs font-pixel px-1.5 py-0.5 shrink-0 ${
-                            opt.successOdds >= 65
-                              ? 'bg-emerald-700 text-emerald-100'
-                              : opt.successOdds >= 45
-                                ? 'bg-amber-600 text-slate-950'
-                                : 'bg-rose-700 text-rose-100'
-                          }`}
-                        >
-                          {opt.successOdds}%
-                        </span>
-                      </div>
-
-                      <PixelStatBar value={opt.successOdds} color={barColor} heightClass="h-2" />
-
-                      <div
-                        className={`flex items-center justify-between gap-2 text-[11px] ${
-                          isHovered ? 'text-slate-900' : 'text-slate-300'
-                        }`}
-                      >
-                        <span>{tr(language, opt.descEn, opt.descTh)}</span>
-                      </div>
-                      <p
-                        className={`text-[10px] font-bold ${
-                          isHovered ? 'text-slate-950' : 'text-sky-300'
-                        }`}
-                      >
-                        {riskText}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          )}
 
           {/* Active Replay / Broadcast Action Flash Strip */}
           {session.lastAnimation && (
@@ -403,7 +399,7 @@ export function MatchPage({
             </div>
           )}
 
-          {/* Match Controls Bar: Kickoff / Pause-Resume / Speed / Skip-to-End / Mentalities */}
+          {/* Match Controls Bar: Kickoff / Pause-Resume / Speed / Camera / Skip-to-End / Mentalities */}
           <div className="pixel-panel p-3 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2 flex-wrap">
               {session.phase === 'pre_match' && (
@@ -475,6 +471,25 @@ export function MatchPage({
                   </div>
                 </>
               )}
+
+              {/* Toggle Dynamic Broadcast Cam / Full Pitch View */}
+              <button
+                type="button"
+                onClick={() => {
+                  pixelAudio.playSfx('click');
+                  setCameraMode((prev) => (prev === 'broadcast' ? 'full' : 'broadcast'));
+                }}
+                className={`pixel-btn px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                  cameraMode === 'broadcast' ? 'pixel-btn-teal' : 'pixel-btn-slate'
+                }`}
+              >
+                <PixelIcon id="tactics" size={14} />
+                <span>
+                  {cameraMode === 'broadcast'
+                    ? tr(language, I18N.broadcastCam.en, I18N.broadcastCam.th)
+                    : tr(language, I18N.fullPitchCam.en, I18N.fullPitchCam.th)}
+                </span>
+              </button>
 
               {session.phase !== 'fulltime' && (
                 <button
@@ -609,6 +624,148 @@ export function MatchPage({
         </aside>
       </div>
 
+      {/* Zero-Scroll Responsive Docked Key Highlight Decision Overlay (Never Blocks Pitch) */}
+      {session.phase === 'highlight' && session.activeHighlight && (
+        <section
+          aria-live="polite"
+          className="fixed bottom-2 left-1/2 -translate-x-1/2 z-30 w-[calc(100%-1rem)] max-w-3xl max-h-[62vh] overflow-y-auto pixel-panel-gold animate-modal-in p-2.5 sm:p-3.5 space-y-2 shadow-[0_-10px_36px_rgba(2,6,23,0.9)]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-amber-500/45 pb-1.5">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <PixelIcon id="lightning" size={16} className="shrink-0" />
+              <h2 className="text-xs sm:text-sm font-bold text-amber-200 truncate">
+                {tr(language, I18N.keyMomentTitle.en, I18N.keyMomentTitle.th)} ·{' '}
+                {session.activeHighlight.minute}&apos;
+              </h2>
+              <span className="pixel-panel-dark px-1.5 py-0.5 text-[10px] font-bold text-sky-300 whitespace-nowrap hidden sm:inline-block">
+                {tr(language, I18N.tacticalSlowMo.en, I18N.tacticalSlowMo.th)}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto sm:min-w-[160px]">
+              <span className="text-[11px] font-bold text-rose-200 whitespace-nowrap">
+                {tr(
+                  language,
+                  `Pressure: ${session.activeHighlight.defenderPressure}%`,
+                  enforceThaiBilateralSpacing(
+                    `ความกดดัน: ${session.activeHighlight.defenderPressure}%`,
+                  ),
+                )}
+              </span>
+              <PixelStatBar
+                value={session.activeHighlight.defenderPressure}
+                color="rose"
+                heightClass="h-2"
+              />
+            </div>
+          </div>
+
+          <div className="pixel-panel-dark px-2.5 py-1.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+            <h3 className="text-xs sm:text-sm font-bold text-white leading-snug">
+              {tr(
+                language,
+                session.activeHighlight.titleEn,
+                session.activeHighlight.titleTh,
+              )}
+            </h3>
+            <p className="text-[11px] text-sky-100 leading-snug">
+              {tr(
+                language,
+                session.activeHighlight.promptEn,
+                session.activeHighlight.promptTh,
+              )}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {session.activeHighlight.options.map((opt, idx) => {
+              const barColor =
+                opt.successOdds >= 65
+                  ? 'emerald'
+                  : opt.successOdds >= 45
+                    ? 'amber'
+                    : 'rose';
+              const riskText =
+                opt.riskLevel === 'low'
+                  ? tr(language, 'High Control', 'ความชัวร์สูง')
+                  : opt.riskLevel === 'medium'
+                    ? tr(language, 'Balanced Play', 'สมดุล')
+                    : tr(language, 'High Reward', 'เสี่ยงสูงผลตอบแทนคุ้ม');
+              const isHovered = hoveredAction === opt.action;
+              return (
+                <button
+                  key={opt.action}
+                  type="button"
+                  style={{ '--stagger': idx } as CSSProperties}
+                  onMouseEnter={() => setHoveredAction(opt.action)}
+                  onMouseLeave={() => setHoveredAction(null)}
+                  onFocus={() => setHoveredAction(opt.action)}
+                  onBlur={() => setHoveredAction(null)}
+                  onTouchStart={() => setHoveredAction(opt.action)}
+                  onClick={(e) => handleChoice(opt.action, e)}
+                  className={`pixel-btn animate-stagger-in text-left p-2 sm:p-2.5 space-y-1 transition-colors min-w-0 ${
+                    isHovered
+                      ? 'pixel-btn-gold text-slate-950'
+                      : 'pixel-btn-slate border-sky-400/45'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-1.5">
+                    <span
+                      className={`text-[11px] sm:text-xs font-bold leading-snug line-clamp-2 ${
+                        isHovered ? 'text-slate-950' : 'text-amber-200'
+                      }`}
+                    >
+                      {tr(language, opt.labelEn, opt.labelTh)}
+                    </span>
+                    <span
+                      className={`text-[10px] sm:text-xs font-pixel px-1.5 py-0.5 shrink-0 ${
+                        opt.successOdds >= 65
+                          ? 'bg-emerald-700 text-emerald-100'
+                          : opt.successOdds >= 45
+                            ? 'bg-amber-600 text-slate-950'
+                            : 'bg-rose-700 text-rose-100'
+                      }`}
+                    >
+                      {opt.successOdds}%
+                    </span>
+                  </div>
+
+                  <PixelStatBar value={opt.successOdds} color={barColor} heightClass="h-1.5" />
+
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span
+                      className={`text-[10px] sm:text-[11px] leading-snug line-clamp-2 ${
+                        isHovered ? 'text-slate-900' : 'text-slate-300'
+                      }`}
+                    >
+                      {tr(language, opt.descEn, opt.descTh)}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold shrink-0 hidden sm:inline ${
+                        isHovered ? 'text-slate-950' : 'text-sky-300'
+                      }`}
+                    >
+                      {riskText}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Heroic Player-Only 16-Bit Pixel Cut-In Illustration Overlay */}
+      {activeCutIn && (
+        <HeroicCutInOverlay
+          event={activeCutIn}
+          player={player}
+          club={userClub}
+          language={language}
+          onComplete={handleCutInComplete}
+        />
+      )}
+
       {/* Post-Match Breakdown & Manager Evaluation Modal */}
       {session.phase === 'fulltime' && (
         <div
@@ -616,17 +773,21 @@ export function MatchPage({
           role="dialog"
           aria-modal="true"
         >
-          <div className="pixel-panel animate-modal-in w-full max-w-xl p-5 space-y-4">
-            <div className="flex items-center justify-between border-b-2 border-sky-500/40 pb-3">
+          <div className="pixel-panel animate-modal-in w-full max-w-xl max-h-[92vh] overflow-y-auto p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-sky-500/40 pb-3">
               <div className="flex items-center gap-2">
                 <PixelIcon id="whistle" size={20} />
                 <h2 className="text-base sm:text-xl font-bold text-amber-300">
                   {tr(language, 'Full-Time Analytics', 'สรุปผลการแข่งขัน')}
                 </h2>
               </div>
-              <span className="pixel-panel-gold px-3 py-1 font-pixel text-sm text-amber-200">
-                {session.homeClub.shortCode} <AnimatedNumber value={session.homeGoals} /> -{' '}
-                <AnimatedNumber value={session.awayGoals} /> {session.awayClub.shortCode}
+              <span className="pixel-panel-gold px-3 py-1 font-pixel text-sm text-amber-200 flex items-center gap-2">
+                <PixelClubCrest club={session.homeClub} size={18} />
+                <span>
+                  {session.homeClub.shortCode} <AnimatedNumber value={session.homeGoals} /> -{' '}
+                  <AnimatedNumber value={session.awayGoals} /> {session.awayClub.shortCode}
+                </span>
+                <PixelClubCrest club={session.awayClub} size={18} />
               </span>
             </div>
 
@@ -669,7 +830,8 @@ export function MatchPage({
               </p>
               <p className="text-slate-200 tabular-nums">
                 {tr(language, 'Distance Covered', 'ระยะทางวิ่งรวม')}:{' '}
-                {session.distanceKm.toFixed(2)} km
+                {(Number.isFinite(session.distanceKm) ? session.distanceKm : 0).toFixed(2)}{' '}
+                {tr(language, 'km', 'กม.')}
               </p>
               <p className="text-emerald-300 pt-1">
                 {tr(language, 'Manager Feedback', 'ความเห็นผู้จัดการทีม')}:{' '}

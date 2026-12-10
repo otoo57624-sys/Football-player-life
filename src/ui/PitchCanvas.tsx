@@ -5,6 +5,7 @@ import type {
   HighlightActionType,
   Language,
   MatchSession,
+  PitchPlayerActionState,
   PlayerState,
 } from '../engine/types';
 import { usePixelFx } from './PixelFx';
@@ -15,6 +16,9 @@ type PitchCanvasProps = {
   language: Language;
   paused?: boolean;
   hoveredAction?: HighlightActionType | null;
+  cameraMode?: 'broadcast' | 'full';
+  playOutActive?: boolean;
+  playOutElapsedMs?: number;
 };
 
 type LerpedPos = {
@@ -57,6 +61,12 @@ type PhysBallRuntime = {
   trail: { x: number; y: number; z: number }[];
 };
 
+type CameraRuntime = {
+  cx: number;
+  cy: number;
+  zoom: number;
+};
+
 const GRAVITY = 56;
 
 export function PitchCanvas({
@@ -65,6 +75,9 @@ export function PitchCanvas({
   language,
   paused = false,
   hoveredAction = null,
+  cameraMode = 'broadcast',
+  playOutActive = false,
+  playOutElapsedMs = 0,
 }: PitchCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const { reducedMotion } = usePixelFx();
@@ -76,6 +89,9 @@ export function PitchCanvas({
     reducedMotion,
     paused,
     hoveredAction,
+    cameraMode,
+    playOutActive,
+    playOutElapsedMs,
   });
   latestRef.current = {
     session,
@@ -84,12 +100,16 @@ export function PitchCanvas({
     reducedMotion,
     paused,
     hoveredAction,
+    cameraMode,
+    playOutActive,
+    playOutElapsedMs,
   };
 
   const lastMsRef = useRef<number>(0);
   const posMapRef = useRef<Map<string, LerpedPos>>(new Map());
   const refPosRef = useRef<{ x: number; y: number }>({ x: 50, y: 40 });
   const particlesRef = useRef<TurfParticle[]>([]);
+  const camRef = useRef<CameraRuntime>({ cx: 320, cy: 192, zoom: 1.55 });
   const physBallRef = useRef<PhysBallRuntime>({
     x: session.ballPhysics?.x ?? session.ballX,
     y: session.ballPhysics?.y ?? session.ballY,
@@ -149,8 +169,8 @@ export function PitchCanvas({
           size: i % 3 === 0 ? 3 : 2,
         });
       }
-      if (list.length > 90) {
-        list.splice(0, list.length - 90);
+      if (list.length > 96) {
+        list.splice(0, list.length - 96);
       }
     };
 
@@ -162,6 +182,9 @@ export function PitchCanvas({
         reducedMotion: rm,
         paused: isPaused,
         hoveredAction: hovAction,
+        cameraMode: camMode,
+        playOutActive: isPlayOut,
+        playOutElapsedMs: playOutMs,
       } = latestRef.current;
       ctx.imageSmoothingEnabled = false;
 
@@ -177,21 +200,32 @@ export function PitchCanvas({
       const dt = rawDt * timeScale;
       const t = rm ? 0 : nowMs * 0.001;
       const tier = sess.homeClub.tier;
-      const isGoalCelebration = sess.lastAnimation?.type === 'goal';
+      const isPlayOutGoalCelebrate =
+        isPlayOut && sess.lastAnimation?.type === 'goal' && playOutMs >= 680;
+      const isGoalCelebration =
+        sess.lastAnimation?.type === 'goal' && (!isPlayOut || isPlayOutGoalCelebrate);
 
       // 0. Real-Time Continuous 3D Ball Physics Integration (Zero Teleportation)
       const pb = physBallRef.current;
       const netPhys = sess.ballPhysics;
 
       if (netPhys && netPhys.seq !== pb.seq) {
+        const safeFromX = Number.isFinite(netPhys.fromX) ? netPhys.fromX : pb.x;
+        const safeFromY = Number.isFinite(netPhys.fromY) ? netPhys.fromY : pb.y;
+        const safeTargetX = Number.isFinite(netPhys.targetX) ? netPhys.targetX : 50;
+        const safeTargetY = Number.isFinite(netPhys.targetY) ? netPhys.targetY : 50;
+        const safeVz = Number.isFinite(netPhys.vz) ? netPhys.vz : 0;
+        const safeSpin = Number.isFinite(netPhys.spin) ? netPhys.spin : 0;
+        const rawNetDur = Number.isFinite(netPhys.durationSec) ? netPhys.durationSec : 0.35;
+
         pb.seq = netPhys.seq;
         pb.activeKind = netPhys.kind;
-        pb.targetX = netPhys.targetX;
-        pb.targetY = netPhys.targetY;
+        pb.targetX = safeTargetX;
+        pb.targetY = safeTargetY;
 
         if (rm) {
-          pb.x = netPhys.targetX;
-          pb.y = netPhys.targetY;
+          pb.x = safeTargetX;
+          pb.y = safeTargetY;
           pb.z = 0;
           pb.vx = 0;
           pb.vy = 0;
@@ -199,42 +233,42 @@ export function PitchCanvas({
           pb.spin = 0;
           pb.trail = [];
         } else if (netPhys.kind === 'kickoff') {
-          pb.x = netPhys.fromX;
-          pb.y = netPhys.fromY;
+          pb.x = safeFromX;
+          pb.y = safeFromY;
           pb.z = 0;
-          const dur = Math.max(0.2, netPhys.durationSec);
-          pb.vx = (netPhys.targetX - netPhys.fromX) / dur;
-          pb.vy = (netPhys.targetY - netPhys.fromY) / dur;
+          const dur = Math.max(0.2, rawNetDur);
+          pb.vx = (safeTargetX - safeFromX) / dur;
+          pb.vy = (safeTargetY - safeFromY) / dur;
           pb.vz = 0;
           pb.spin = 0;
           pb.trail = [];
         } else {
-          const dur = Math.max(0.18, netPhys.durationSec);
+          const dur = Math.max(0.18, rawNetDur);
           const isSetPiece =
             netPhys.kind === 'throw_in' ||
             netPhys.kind === 'corner' ||
             netPhys.kind === 'goal_kick' ||
             netPhys.kind === 'free_kick';
-          if (isSetPiece && Math.hypot(pb.x - netPhys.fromX, pb.y - netPhys.fromY) < 16) {
-            pb.x = netPhys.fromX;
-            pb.y = netPhys.fromY;
+          if (isSetPiece && Math.hypot(pb.x - safeFromX, pb.y - safeFromY) < 16) {
+            pb.x = safeFromX;
+            pb.y = safeFromY;
           }
-          pb.vx = (netPhys.targetX - pb.x) / dur;
-          pb.vy = (netPhys.targetY - pb.y) / dur;
-          pb.vz = netPhys.vz;
-          pb.spin = netPhys.spin;
+          pb.vx = (safeTargetX - pb.x) / dur;
+          pb.vy = (safeTargetY - pb.y) / dur;
+          pb.vz = safeVz;
+          pb.spin = safeSpin;
 
           if (netPhys.kind !== 'dribble') {
             pb.kickFlash = 0.28;
             pb.kickX = pb.x;
             pb.kickY = pb.y;
-            spawnParticles(pb.x, pb.y, 5, ['#4ade80', '#16a34a', '#e2e8f0'], 16);
+            spawnParticles(pb.x, pb.y, 6, ['#4ade80', '#16a34a', '#e2e8f0'], 16);
           }
           if (netPhys.kind === 'post_rebound') {
             pb.shakePower = 3.5;
             spawnParticles(
-              netPhys.targetX > 50 ? 94 : 6,
-              netPhys.targetY < 50 ? 39.5 : 60.5,
+              safeTargetX > 50 ? 94 : 6,
+              safeTargetY < 50 ? 39.5 : 60.5,
               12,
               ['#fde047', '#ffffff', '#fb923c'],
               32,
@@ -242,25 +276,26 @@ export function PitchCanvas({
           } else if (netPhys.kind === 'goal_net') {
             pb.shakePower = 4.2;
           } else if (netPhys.kind === 'interception') {
-            spawnParticles(netPhys.targetX, netPhys.targetY, 10, ['#4ade80', '#86efac', '#e2e8f0'], 24);
+            spawnParticles(safeTargetX, safeTargetY, 10, ['#4ade80', '#86efac', '#e2e8f0'], 24);
           }
         }
       } else if (!netPhys) {
-        pb.targetX = sess.ballX;
-        pb.targetY = sess.ballY;
+        const safeBallX = Number.isFinite(sess.ballX) ? sess.ballX : 50;
+        const safeBallY = Number.isFinite(sess.ballY) ? sess.ballY : 50;
+        pb.targetX = safeBallX;
+        pb.targetY = safeBallY;
         if (rm) {
-          pb.x = sess.ballX;
-          pb.y = sess.ballY;
+          pb.x = safeBallX;
+          pb.y = safeBallY;
           pb.vx = 0;
           pb.vy = 0;
         } else {
-          pb.vx = (sess.ballX - pb.x) * 4.2;
-          pb.vy = (sess.ballY - pb.y) * 4.2;
+          pb.vx = (safeBallX - pb.x) * 4.2;
+          pb.vy = (safeBallY - pb.y) * 4.2;
         }
       }
 
       if (!rm && !isPaused) {
-        // Magnus lateral spin curve
         if (Math.abs(pb.spin) > 0.02) {
           const ax = -pb.vy * pb.spin * 0.55;
           const ay = pb.vx * pb.spin * 0.55;
@@ -272,7 +307,6 @@ export function PitchCanvas({
         pb.x += pb.vx * dt;
         pb.y += pb.vy * dt;
 
-        // Vertical gravity & turf bounce
         pb.vz -= GRAVITY * dt;
         pb.z += pb.vz * dt;
         if (pb.z <= 0) {
@@ -294,7 +328,6 @@ export function PitchCanvas({
           pb.vy *= Math.pow(0.38, dt);
         }
 
-        // Goal net mesh collision & goalpost ricochet
         if (pb.x >= 93.8 && pb.y >= 39.5 && pb.y <= 60.5) {
           pb.netFlexRight = Math.max(pb.netFlexRight, Math.min(8, Math.hypot(pb.vx, pb.vy) * 0.11 + 3));
           pb.vx *= Math.pow(0.02, dt);
@@ -331,20 +364,33 @@ export function PitchCanvas({
         }
       }
 
-      // Smooth frame-rate-independent interpolation for all 22 entities + referee
+      // Smooth frame-rate-independent interpolation for all 22 entities + play-out convergence
       const pMap = posMapRef.current;
       const entityAlpha = rm
         ? 1
         : isPaused
           ? 0
           : 1 - Math.exp(-8.5 * rawDt * (sess.phase === 'highlight' ? 0.18 : 1));
+      const userEnt = sess.entities.find((e) => e.isUser);
+      const userCur = userEnt ? pMap.get(userEnt.id) : null;
+
       for (const ent of sess.entities) {
+        let destX = ent.x;
+        let destY = ent.y;
+        // During goal play-out celebration window, teammates run toward the user/scorer to celebrate
+        if (isPlayOutGoalCelebrate && userEnt && userCur && ent.team === userEnt.team && ent.role !== 'GK' && !ent.isUser) {
+          const distToHero = Math.hypot(ent.x - userCur.x, ent.y - userCur.y);
+          if (distToHero < 28) {
+            destX = userCur.x + (ent.shirtNumber % 2 === 0 ? -4 : 4);
+            destY = userCur.y + ((ent.shirtNumber % 3) - 1) * 4;
+          }
+        }
         const cur = pMap.get(ent.id);
         if (!cur) {
-          pMap.set(ent.id, { x: ent.x, y: ent.y, vx: 0, vy: 0 });
+          pMap.set(ent.id, { x: destX, y: destY, vx: 0, vy: 0 });
         } else if (entityAlpha > 0) {
-          const nx = cur.x + (ent.x - cur.x) * entityAlpha;
-          const ny = cur.y + (ent.y - cur.y) * entityAlpha;
+          const nx = cur.x + (destX - cur.x) * entityAlpha;
+          const ny = cur.y + (destY - cur.y) * entityAlpha;
           cur.vx = (nx - cur.x) / Math.max(0.004, rawDt);
           cur.vy = (ny - cur.y) / Math.max(0.004, rawDt);
           cur.x = nx;
@@ -352,8 +398,20 @@ export function PitchCanvas({
         }
       }
 
+      // Emit subtle turf dust particles beneath fast-sprinting / sliding players
+      if (!rm && !isPaused && sess.phase === 'playing') {
+        for (const ent of sess.entities) {
+          const cur = pMap.get(ent.id);
+          if (!cur) continue;
+          const spd = Math.hypot(cur.vx, cur.vy);
+          if ((ent.actionState === 'slide' || spd > 18) && Math.random() < 0.04) {
+            spawnParticles(cur.x, cur.y, 2, ['#4ade80', '#bbf7d0', '#854d0e'], 7);
+          }
+        }
+      }
+
       // Tether ball gently ahead of carrier's footsteps during active dribbling
-      if (!rm && !isPaused && pb.activeKind === 'dribble' && sess.phase === 'playing') {
+      if (!rm && !isPaused && pb.activeKind === 'dribble' && sess.phase === 'playing' && !isPlayOut) {
         const carrier = sess.entities.find((e) => e.id === sess.carrierId);
         const cp = carrier ? pMap.get(carrier.id) : null;
         if (carrier && cp && Math.hypot(pb.x - cp.x, pb.y - cp.y) < 10) {
@@ -389,13 +447,73 @@ export function PitchCanvas({
       rp.x += (targetRefX - rp.x) * refAlpha;
       rp.y += (targetRefY - rp.y) * refAlpha;
 
-      // Apply subtle camera shake on goal impact or post hit
-      ctx.save();
-      if (!rm && pb.shakePower > 0.1 && !isPaused) {
-        const sx = Math.round((Math.random() - 0.5) * pb.shakePower * 2);
-        const sy = Math.round((Math.random() - 0.5) * pb.shakePower * 2);
-        ctx.translate(sx, sy);
+      // Dynamic Broadcast Camera Tracking & Tactical Final-Third Zoom
+      const cam = camRef.current;
+      let targetZoom = 1;
+      let targetCx = W / 2;
+      let targetCy = H / 2;
+
+      if (camMode === 'broadcast') {
+        let focusPitchX = pb.x;
+        let focusPitchY = pb.y;
+        if (sess.phase === 'highlight' && userEnt) {
+          const up = pMap.get(userEnt.id) ?? { x: userEnt.x, y: userEnt.y, vx: 0, vy: 0 };
+          const goalLookX = sess.isHomeUser ? 92 : 8;
+          focusPitchX = up.x * 0.65 + goalLookX * 0.35;
+          focusPitchY = up.y * 0.72 + 50 * 0.28;
+          targetZoom = 1.92;
+        } else if (isPlayOutGoalCelebrate && userEnt) {
+          const up = pMap.get(userEnt.id) ?? { x: userEnt.x, y: userEnt.y, vx: 0, vy: 0 };
+          focusPitchX = up.x * 0.65 + pb.x * 0.35;
+          focusPitchY = up.y * 0.65 + pb.y * 0.35;
+          targetZoom = 1.98;
+        } else if (isPlayOut) {
+          focusPitchX = pb.x;
+          focusPitchY = pb.y;
+          targetZoom = 1.88;
+        } else {
+          const inBoxZone = pb.x > 74 || pb.x < 26;
+          const inFinalThird = pb.x > 63 || pb.x < 37;
+          targetZoom = inBoxZone ? 1.86 : inFinalThird ? 1.72 : 1.56;
+          if (userEnt && sess.phase === 'playing') {
+            const up = pMap.get(userEnt.id);
+            if (up) {
+              focusPitchX = pb.x * 0.78 + up.x * 0.22;
+              focusPitchY = pb.y * 0.78 + up.y * 0.22;
+            }
+          }
+        }
+
+        const rawCamX = px + (focusPitchX / 100) * pw;
+        const rawCamY = py + (focusPitchY / 100) * ph;
+        const halfViewW = W / (2 * targetZoom);
+        const halfViewH = H / (2 * targetZoom);
+        targetCx = Math.max(halfViewW, Math.min(W - halfViewW, rawCamX));
+        targetCy = Math.max(halfViewH, Math.min(H - halfViewH, rawCamY));
       }
+
+      const camAlpha = rm ? 1 : isPaused ? 0 : 1 - Math.exp(-5.2 * rawDt);
+      cam.zoom += (targetZoom - cam.zoom) * (camAlpha || 1);
+      cam.cx += (targetCx - cam.cx) * (camAlpha || 1);
+      cam.cy += (targetCy - cam.cy) * (camAlpha || 1);
+
+      // Apply camera transform + subtle impact shake
+      ctx.save();
+      ctx.fillStyle = tier === 0 ? '#241b12' : '#0b1834';
+      ctx.fillRect(0, 0, W, H);
+
+      const shakeX =
+        !rm && pb.shakePower > 0.1 && !isPaused
+          ? Math.round((Math.random() - 0.5) * pb.shakePower * 2)
+          : 0;
+      const shakeY =
+        !rm && pb.shakePower > 0.1 && !isPaused
+          ? Math.round((Math.random() - 0.5) * pb.shakePower * 2)
+          : 0;
+
+      ctx.translate(W / 2 + shakeX, H / 2 + shakeY);
+      ctx.scale(cam.zoom, cam.zoom);
+      ctx.translate(-cam.cx, -cam.cy);
 
       // 1. Vibrant Stadium Stands & Animated Cheering Crowds
       ctx.fillStyle = tier === 0 ? '#241b12' : '#0b1834';
@@ -426,16 +544,19 @@ export function PitchCanvas({
           }
         }
       } else {
-        ctx.fillStyle = '#122244';
+        const cap = sess.homeClub.stadiumCapacity ?? (tier === 1 ? 35000 : 12000);
+        const isDerby = Boolean(sess.fixture.isDerby);
+        const rows = cap >= 45000 ? 4 : cap >= 18000 ? 3 : 2;
+        ctx.fillStyle = cap >= 45000 ? '#172554' : '#122244';
         ctx.fillRect(0, 0, W, 27);
         ctx.fillRect(0, H - 27, W, 27);
-        const rows = tier === 1 ? 3 : 2;
         for (let r = 0; r < rows; r++) {
-          for (let sx = 6; sx < W - 6; sx += 8) {
-            const cheerBoost = isGoalCelebration ? 11 : 4;
+          const rowStep = cap >= 45000 ? 7 : 8;
+          for (let sx = 6; sx < W - 6; sx += rowStep) {
+            const cheerBoost = isGoalCelebration || isDerby ? 11 : 4;
             const bounce = rm
               ? 0
-              : Math.round(Math.sin(t * cheerBoost + sx * 0.35 + r * 1.4) * (isGoalCelebration ? 2.4 : 0.9));
+              : Math.round(Math.sin(t * cheerBoost + sx * 0.35 + r * 1.4) * (isGoalCelebration ? 2.4 : isDerby ? 1.3 : 0.9));
             const topShirt =
               sx % 16 === 0
                 ? sess.homeClub.primaryColor
@@ -449,13 +570,13 @@ export function PitchCanvas({
                   ? sess.awayClub.accentColor
                   : '#94a3b8';
             ctx.fillStyle = topShirt;
-            ctx.fillRect(sx, 4 + r * 7 + bounce, 6, 5);
+            ctx.fillRect(sx, 2 + r * 6 + bounce, 5, 5);
             ctx.fillStyle = botShirt;
-            ctx.fillRect(sx, H - 10 - r * 7 + bounce, 6, 5);
+            ctx.fillRect(sx, H - 7 - r * 6 + bounce, 5, 5);
 
-            if (!rm && (isGoalCelebration || sx % 48 === 0)) {
-              const flagY = 2 + r * 7 + bounce - (Math.floor(t * 7 + sx) % 2);
-              ctx.fillStyle = sx % 2 === 0 ? sess.homeClub.accentColor : '#fef08a';
+            if (!rm && (isGoalCelebration || isDerby || sx % 48 === 0)) {
+              const flagY = 1 + r * 6 + bounce - (Math.floor(t * 7 + sx) % 2);
+              ctx.fillStyle = isDerby && sx % 32 === 0 ? '#fb7185' : sx % 2 === 0 ? sess.homeClub.accentColor : '#fef08a';
               ctx.fillRect(sx + 1, flagY, 3, 2);
             }
           }
@@ -534,7 +655,6 @@ export function PitchCanvas({
       ctx.strokeRect(px, sixY, sixW, sixH);
       ctx.strokeRect(px + pw - sixW, sixY, sixW, sixH);
 
-      // Penalty spots
       ctx.fillRect(px + 44, py + ph / 2 - 1, 3, 3);
       ctx.fillRect(px + pw - 47, py + ph / 2 - 1, 3, 3);
 
@@ -551,14 +671,12 @@ export function PitchCanvas({
         const bulge = Math.round(waveAmp * (0.7 + 0.3 * Math.sin(t * 28)));
         const drawX = isLeft ? gx - bulge : gx;
         const drawW = gw + bulge;
-        // 3D roof slant perspective
         const slant = 4;
 
         ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
         ctx.fillRect(drawX, gy - slant, drawW, gh + slant);
 
-        // Net mesh with dynamic wave offset
-        ctx.fillStyle = 'rgba(248, 250, 252, 0.32)';
+        ctx.fillStyle = 'rgba(248, 250, 252, 0.34)';
         for (let nx = drawX + 2; nx < drawX + drawW; nx += 4) {
           const localWave = rm ? 0 : Math.round(Math.sin(t * 24 + nx * 0.5) * waveAmp * 0.3);
           ctx.fillRect(nx, gy - slant + localWave, 1, gh + slant);
@@ -568,7 +686,6 @@ export function PitchCanvas({
           ctx.fillRect(drawX + (isLeft ? -localWave : 0), ny, drawW + Math.abs(localWave), 1);
         }
 
-        // 3D angled stanchions & bright goal frame
         ctx.strokeStyle = '#cbd5e1';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -588,7 +705,6 @@ export function PitchCanvas({
         ctx.strokeStyle = '#ffffff';
         ctx.lineWidth = 2.5;
         ctx.strokeRect(drawX, gy - slant, drawW, gh);
-        // Goalposts circular/pixel caps
         ctx.fillStyle = '#ffffff';
         const postX = isLeft ? gx + gw - 2 : gx - 1;
         ctx.fillRect(postX, gy - 2, 4, 4);
@@ -636,13 +752,11 @@ export function PitchCanvas({
       }
 
       // 4. Tactical Slow-Motion Highlight Spotlight & Directional Preview Lanes
-      const userEnt = sess.entities.find((e) => e.isUser);
       if (sess.phase === 'highlight' && sess.activeHighlight && userEnt) {
         const up = pMap.get(userEnt.id) ?? { x: userEnt.x, y: userEnt.y, vx: 0, vy: 0 };
         const ux = Math.round(px + (up.x / 100) * pw);
         const uy = Math.round(py + (up.y / 100) * ph);
 
-        // Soft focus spotlight vignette emphasizing active zone
         const grad = ctx.createRadialGradient(ux, uy, 36, ux, uy, 240);
         grad.addColorStop(0, 'rgba(253, 224, 71, 0.08)');
         grad.addColorStop(0.45, 'rgba(2, 6, 23, 0.16)');
@@ -666,7 +780,7 @@ export function PitchCanvas({
           dashed: boolean,
         ) => {
           ctx.save();
-          ctx.strokeStyle = isHot ? '#fde047' : 'rgba(125, 211, 252, 0.5)';
+          ctx.strokeStyle = isHot ? '#fde047' : 'rgba(125, 211, 252, 0.52)';
           ctx.lineWidth = isHot ? 3 : 1.5;
           if (dashed) ctx.setLineDash([5, 4]);
           ctx.beginPath();
@@ -679,7 +793,6 @@ export function PitchCanvas({
           ctx.stroke();
           ctx.setLineDash([]);
 
-          // Directional arrowhead / target ring
           ctx.fillStyle = isHot ? '#fde047' : 'rgba(125, 211, 252, 0.72)';
           ctx.fillRect(x2 - 3, y2 - 3, 6, 6);
           if (isHot) {
@@ -730,7 +843,6 @@ export function PitchCanvas({
                 : defendGoalX + (sess.isHomeUser ? 8 : -8);
             drawCueLane(ux, uy, dx, dy, 0, isHot, false);
           } else {
-            // Defensive options
             const clrX = Math.round(
               px + ((Math.min(88, Math.max(12, up.x + (sess.isHomeUser ? 14 : -14)))) / 100) * pw,
             );
@@ -739,7 +851,6 @@ export function PitchCanvas({
           }
         }
       } else if (userEnt) {
-        // Subtle open-play teammate option & sprint line
         const up = pMap.get(userEnt.id) ?? { x: userEnt.x, y: userEnt.y, vx: 0, vy: 0 };
         const ux = Math.round(px + (up.x / 100) * pw);
         const uy = Math.round(py + (up.y / 100) * ph);
@@ -828,10 +939,24 @@ export function PitchCanvas({
         const ey = Math.round(py + (cur.y / 100) * ph);
         const isHome = ent.team === 'home';
         const speed = Math.hypot(cur.vx, cur.vy);
-        const hx = ent.headingX ?? ent.facing ?? (isHome ? 1 : -1);
-        const hy = ent.headingY ?? 0;
+
+        // Compute live 8-direction heading vector from velocity or assigned heading
+        let hx = ent.headingX ?? ent.facing ?? (isHome ? 1 : -1);
+        let hy = ent.headingY ?? 0;
+        if (speed > 2.2) {
+          hx = cur.vx / speed;
+          hy = cur.vy / speed;
+        }
         const facing = hx >= 0 ? 1 : -1;
-        const actionState = ent.actionState ?? (speed > 2 ? 'run' : 'idle');
+        // 8-direction classification: N (up pitch), S (down pitch), side/diagonal
+        const isFacingBack = hy < -0.45;
+        const isFacingFront = hy > 0.45;
+        const isSideView = Math.abs(hx) > 0.65 && Math.abs(hy) <= 0.45;
+
+        let actionState: PitchPlayerActionState = ent.actionState ?? (speed > 2 ? 'run' : 'idle');
+        if (isPlayOutGoalCelebrate && userEnt && ent.team === userEnt.team && ent.role !== 'GK') {
+          actionState = 'celebrate';
+        }
 
         const shirtColor =
           ent.role === 'GK'
@@ -847,24 +972,24 @@ export function PitchCanvas({
 
         // Pulsing Controlled Player Tactical Ring, Stamina Arc, Spotlight & Role Label
         if (ent.isUser) {
-          const pulse = rm ? 12 : 11 + Math.sin(t * 7) * 1.6;
+          const pulse = rm ? 11 : 10 + Math.sin(t * 7) * 1.4;
           ctx.strokeStyle =
             sess.phase === 'highlight' ? '#fde047' : 'rgba(253, 224, 71, 0.92)';
-          ctx.lineWidth = sess.phase === 'highlight' ? 2.5 : 2;
+          ctx.lineWidth = sess.phase === 'highlight' ? 2.2 : 1.8;
           ctx.beginPath();
-          ctx.ellipse(ex, ey + 7, pulse, pulse * 0.5, 0, 0, Math.PI * 2);
+          ctx.ellipse(ex, ey + 8, pulse, pulse * 0.48, 0, 0, Math.PI * 2);
           ctx.stroke();
 
           const stamFrac = Math.max(0.05, Math.min(1, sess.playerStamina / 100));
           ctx.strokeStyle =
             sess.playerStamina > 50 ? '#34d399' : sess.playerStamina > 25 ? '#fbbf24' : '#fb7185';
-          ctx.lineWidth = 2.5;
+          ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.ellipse(
             ex,
-            ey + 7,
-            pulse + 3.5,
-            (pulse + 3.5) * 0.5,
+            ey + 8,
+            pulse + 3,
+            (pulse + 3) * 0.48,
             0,
             -Math.PI / 2,
             -Math.PI / 2 + Math.PI * 2 * stamFrac,
@@ -873,51 +998,50 @@ export function PitchCanvas({
 
           const chevBob = rm ? 0 : Math.round(Math.sin(t * 8) * 1.5);
           ctx.fillStyle = '#090e1c';
-          ctx.fillRect(ex - 4, ey - 22 + chevBob, 8, 5);
+          ctx.fillRect(ex - 4, ey - 24 + chevBob, 8, 5);
           ctx.fillStyle = '#fde047';
-          ctx.fillRect(ex - 3, ey - 21 + chevBob, 6, 2);
-          ctx.fillRect(ex - 1, ey - 19 + chevBob, 2, 2);
+          ctx.fillRect(ex - 3, ey - 23 + chevBob, 6, 2);
+          ctx.fillRect(ex - 1, ey - 21 + chevBob, 2, 2);
 
-          // Crisp Role Pill Under User Feet
           ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
-          ctx.fillRect(ex - 12, ey + 13, 24, 9);
+          ctx.fillRect(ex - 11, ey + 13, 22, 8);
           ctx.fillStyle = '#fde047';
-          ctx.font = 'bold 7px "Press Start 2P", monospace';
+          ctx.font = 'bold 6px "Press Start 2P", monospace';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
-          ctx.fillText(pl.primaryRole, ex, ey + 18);
+          ctx.fillText(pl.primaryRole, ex, ey + 17);
         }
 
-        // Ground shadow (always pinned to turf)
+        // Ground shadow (pinned to turf)
         ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-        ctx.fillRect(ex - 6, ey + 5, 12, 3);
+        ctx.fillRect(ex - 6, ey + 6, 12, 3);
 
         if (actionState === 'slide') {
           ctx.fillStyle = '#090e1c';
-          ctx.fillRect(ex - 8, ey - 1, 16, 7);
+          ctx.fillRect(ex - 9, ey - 1, 18, 7);
           ctx.fillStyle = shirtColor;
-          ctx.fillRect(ex - 6, ey, 9, 5);
+          ctx.fillRect(ex - 7, ey, 10, 5);
           ctx.fillStyle = ent.isUser ? userSkin : '#f9cba1';
           ctx.fillRect(ex - facing * 6, ey - 5, 6, 5);
           ctx.fillStyle = '#0f172a';
-          ctx.fillRect(ex + facing * 3, ey + 2, 5, 3);
+          ctx.fillRect(ex + facing * 3, ey + 2, 6, 3);
           continue;
         }
 
         if (actionState === 'dive') {
           const diveDir = pb.y < 50 ? -1 : 1;
           ctx.fillStyle = '#090e1c';
-          ctx.fillRect(ex - 9, ey - 3 + diveDir * 2, 18, 8);
+          ctx.fillRect(ex - 10, ey - 3 + diveDir * 2, 20, 8);
           ctx.fillStyle = shirtColor;
-          ctx.fillRect(ex - 7, ey - 2 + diveDir * 2, 13, 6);
+          ctx.fillRect(ex - 8, ey - 2 + diveDir * 2, 14, 6);
           ctx.fillStyle = ent.isUser ? userSkin : '#f9cba1';
           ctx.fillRect(ex - 3, ey - 6 + diveDir * 2, 6, 5);
           ctx.fillStyle = '#ffffff';
-          ctx.fillRect(ex + (isHome ? 6 : -11), ey - 3 + diveDir * 2, 5, 4);
+          ctx.fillRect(ex + (isHome ? 6 : -12), ey - 3 + diveDir * 2, 6, 4);
           continue;
         }
 
-        // Expressive multi-frame stride, kick wind-up, crouch, catch, and header leap
+        // 24x32-Proportioned Multi-Frame Directional Pixel Sprite
         const strideFreq = speed > 14 ? 14 : speed > 4 ? 10 : 6;
         const strideFrame = rm ? 0 : Math.floor(t * strideFreq + ent.shirtNumber) % 4;
         const isMoving = speed > 2 || actionState === 'run' || actionState === 'dribble';
@@ -938,82 +1062,118 @@ export function PitchCanvas({
                 ? 2
                 : 0;
         const pySprite = ey + jumpOffset;
-        const leanX = Math.round(hx * 1);
+        const leanX = Math.round(hx * 1.4);
+        const bodyW = isSideView ? 8 : 10;
+        const halfW = Math.floor(bodyW / 2);
 
         // 1px Dark Outline around torso & head
         ctx.fillStyle = '#090e1c';
-        ctx.fillRect(ex - 6 + leanX, pySprite - 6, 12, 11);
-        ctx.fillRect(ex - 5 + leanX, pySprite - 13, 10, 8);
+        ctx.fillRect(ex - halfW - 1 + leanX, pySprite - 7, bodyW + 2, 12);
+        ctx.fillRect(ex - 5 + leanX, pySprite - 15, 10, 9);
 
-        // Animated Arms (celebrate / catch / crouch / kick / stride swing)
+        // Animated Arms
         ctx.fillStyle = ent.role === 'GK' ? '#ffffff' : ent.isUser ? userSkin : '#f9cba1';
         if (actionState === 'celebrate' || actionState === 'header') {
-          ctx.fillRect(ex - 7, pySprite - 10, 2, 5);
-          ctx.fillRect(ex + 5, pySprite - 10, 2, 5);
+          ctx.fillRect(ex - halfW - 2 + leanX, pySprite - 12, 2, 6);
+          ctx.fillRect(ex + halfW + leanX, pySprite - 12, 2, 6);
         } else if (actionState === 'catch') {
-          ctx.fillRect(ex + facing * 4, pySprite - 6, 3, 4);
-          ctx.fillRect(ex + facing * 4, pySprite - 2, 3, 3);
+          ctx.fillRect(ex + facing * 4 + leanX, pySprite - 7, 3, 4);
+          ctx.fillRect(ex + facing * 4 + leanX, pySprite - 3, 3, 3);
         } else if (actionState === 'crouch') {
-          ctx.fillRect(ex - 7, pySprite - 4, 3, 4);
-          ctx.fillRect(ex + 4, pySprite - 4, 3, 4);
+          ctx.fillRect(ex - halfW - 2 + leanX, pySprite - 5, 3, 4);
+          ctx.fillRect(ex + halfW - 1 + leanX, pySprite - 5, 3, 4);
         } else if (actionState === 'kick' || actionState === 'shoot' || actionState === 'pass') {
-          ctx.fillRect(ex - facing * 7, pySprite - 7, 2, 5);
-          ctx.fillRect(ex + facing * 5, pySprite - 4, 2, 4);
+          ctx.fillRect(ex - facing * (halfW + 2) + leanX, pySprite - 8, 2, 5);
+          ctx.fillRect(ex + facing * halfW + leanX, pySprite - 4, 2, 4);
+        } else if (isSideView) {
+          ctx.fillRect(ex + leanX + (legOffset > 0 ? 1 : -1), pySprite - 5, 2, 5);
         } else {
-          ctx.fillRect(ex - 7, pySprite - 4 + (legOffset > 0 ? 1 : 0), 2, 4);
-          ctx.fillRect(ex + 5, pySprite - 4 + (legOffset < 0 ? 1 : 0), 2, 4);
+          ctx.fillRect(ex - halfW - 2 + leanX, pySprite - 5 + (legOffset > 0 ? 1 : 0), 2, 5);
+          ctx.fillRect(ex + halfW + leanX, pySprite - 5 + (legOffset < 0 ? 1 : 0), 2, 5);
         }
 
-        // Pixel Jersey + Kit Pattern + Shorts
+        // Pixel Jersey + Club Kit Pattern + Back Number (when facing away) + Shorts
+        const activeClub = isHome ? sess.homeClub : sess.awayClub;
+        const kitPat = activeClub.kitPattern;
         ctx.fillStyle = shirtColor;
-        ctx.fillRect(ex - 5 + leanX, pySprite - 5, 10, 6);
+        ctx.fillRect(ex - halfW + leanX, pySprite - 6, bodyW, 7);
         ctx.fillStyle = trimColor;
-        if (ent.isUser && userKitStyle === 1) {
-          ctx.fillRect(ex - 1 + leanX, pySprite - 5, 2, 6);
-        } else if (ent.isUser && userKitStyle === 2) {
-          ctx.fillRect(ex + leanX, pySprite - 5, 5, 6);
+        if (isFacingBack) {
+          // Subtle back collar + number bar
+          ctx.fillRect(ex - 2 + leanX, pySprite - 6, 4, 1);
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(ex - 1 + leanX, pySprite - 4, 3, 3);
+        } else if (ent.role !== 'GK' && (kitPat === 'stripes' || (ent.isUser && userKitStyle === 1))) {
+          ctx.fillRect(ex - halfW + 1 + leanX, pySprite - 6, 2, 7);
+          ctx.fillRect(ex - 1 + leanX, pySprite - 6, 2, 7);
+          ctx.fillRect(ex + halfW - 3 + leanX, pySprite - 6, 2, 7);
+        } else if (ent.role !== 'GK' && (kitPat === 'halved' || (ent.isUser && userKitStyle === 2))) {
+          ctx.fillRect(ex + leanX, pySprite - 6, halfW, 7);
+        } else if (ent.role !== 'GK' && (kitPat === 'hoops' || (ent.isUser && userKitStyle === 3))) {
+          ctx.fillRect(ex - halfW + leanX, pySprite - 4, bodyW, 2);
+          ctx.fillRect(ex - halfW + leanX, pySprite - 1, bodyW, 1);
+        } else if (ent.role !== 'GK' && (kitPat === 'sash' || (ent.isUser && userKitStyle === 4))) {
+          ctx.fillRect(ex - halfW + 1 + leanX, pySprite - 6, 3, 2);
+          ctx.fillRect(ex - 1 + leanX, pySprite - 4, 3, 2);
+          ctx.fillRect(ex + 1 + leanX, pySprite - 2, 3, 2);
+        } else if (ent.role !== 'GK' && kitPat === 'band') {
+          ctx.fillRect(ex - halfW + leanX, pySprite - 4, bodyW, 3);
+        } else if (ent.role !== 'GK' && kitPat === 'sleeves') {
+          ctx.fillRect(ex - halfW + leanX, pySprite - 6, 2, 5);
+          ctx.fillRect(ex + halfW - 2 + leanX, pySprite - 6, 2, 5);
         } else {
-          ctx.fillRect(ex - 3 + leanX, pySprite - 5, 6, 2);
+          ctx.fillRect(ex - halfW + 1 + leanX, pySprite - 6, bodyW - 2, 2);
         }
+
         // Shorts
         ctx.fillStyle = isHome ? '#f8fafc' : '#1e293b';
-        ctx.fillRect(ex - 4 + leanX, pySprite + 1, 8, 3);
+        ctx.fillRect(ex - halfW + 1 + leanX, pySprite + 1, bodyW - 2, 3);
 
         if (ent.isUser && (pl.contract.squadRole === 'captain' || pl.appearance.accessory === 2)) {
           ctx.fillStyle = '#facc15';
-          ctx.fillRect(ex - 5 + leanX, pySprite - 3, 2, 2);
+          ctx.fillRect(ex - halfW + leanX, pySprite - 4, 2, 2);
         }
 
-        // Head & 8-Direction Hair / Eyes
-        ctx.fillStyle = ent.isUser ? userSkin : '#f9cba1';
-        ctx.fillRect(ex - 4 + leanX, pySprite - 11, 8, 6);
-        ctx.fillStyle = ent.isUser ? userHair : '#1e293b';
-        ctx.fillRect(ex - 4 + leanX, pySprite - 12, 8, 2);
-        // Back of head hair shift depending on vertical/horizontal heading
-        if (hy < -0.5) {
-          ctx.fillRect(ex - 4 + leanX, pySprite - 10, 8, 4);
-        } else {
-          ctx.fillRect(facing > 0 ? ex - 4 + leanX : ex + 2 + leanX, pySprite - 10, 2, 3);
+        // 8-Direction Head, Hair & Facial Orientation
+        const skinCol = ent.isUser ? userSkin : '#f9cba1';
+        const hairCol = ent.isUser ? userHair : '#1e293b';
+        ctx.fillStyle = skinCol;
+        ctx.fillRect(ex - 4 + leanX, pySprite - 13, 8, 7);
+        ctx.fillStyle = hairCol;
+        ctx.fillRect(ex - 4 + leanX, pySprite - 14, 8, 3);
+
+        if (isFacingBack) {
+          // Facing North/Away: full back-of-head hair silhouette, no eyes
+          ctx.fillRect(ex - 4 + leanX, pySprite - 12, 8, 5);
+        } else if (isFacingFront) {
+          // Facing South/Camera: symmetrical eyes shifted slightly toward hx
+          const eyeShift = Math.round(hx * 1);
           ctx.fillStyle = '#0f172a';
-          ctx.fillRect(facing > 0 ? ex + 1 + leanX : ex - 2 + leanX, pySprite - 9, 1, 1);
+          ctx.fillRect(ex - 2 + leanX + eyeShift, pySprite - 10, 1, 2);
+          ctx.fillRect(ex + 1 + leanX + eyeShift, pySprite - 10, 1, 2);
+        } else {
+          // East / West side profile: back-of-head hair + single leading eye
+          ctx.fillRect(facing > 0 ? ex - 4 + leanX : ex + 2 + leanX, pySprite - 12, 2, 4);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(facing > 0 ? ex + 2 + leanX : ex - 3 + leanX, pySprite - 10, 1, 2);
         }
 
         if (ent.isUser && pl.appearance.accessory === 1) {
           ctx.fillStyle = sess.homeClub.accentColor;
-          ctx.fillRect(ex - 4 + leanX, pySprite - 10, 8, 1);
+          ctx.fillRect(ex - 4 + leanX, pySprite - 12, 8, 1);
         }
 
-        // Animated Pixel Boots (Kick Follow-Through / Stride / Control)
+        // Animated Pixel Boots (Kick Follow-Through / Stride / Crouch)
         ctx.fillStyle = '#0f172a';
         if (actionState === 'kick' || actionState === 'shoot' || actionState === 'pass') {
-          ctx.fillRect(ex - 3, pySprite + 4, 3, 3);
-          ctx.fillRect(ex + facing * 3, pySprite + 2, 4, 3);
+          ctx.fillRect(ex - 3 + leanX, pySprite + 4, 3, 3);
+          ctx.fillRect(ex + facing * 3 + leanX, pySprite + 2, 4, 3);
         } else if (actionState === 'crouch') {
-          ctx.fillRect(ex - 5, pySprite + 3, 3, 3);
-          ctx.fillRect(ex + 2, pySprite + 3, 3, 3);
+          ctx.fillRect(ex - 5 + leanX, pySprite + 3, 3, 3);
+          ctx.fillRect(ex + 2 + leanX, pySprite + 3, 3, 3);
         } else {
-          ctx.fillRect(ex - 4 + legOffset, pySprite + 4, 3, 3);
-          ctx.fillRect(ex + 1 - legOffset, pySprite + 4, 3, 3);
+          ctx.fillRect(ex - 3 + legOffset + leanX, pySprite + 4, 3, 3);
+          ctx.fillRect(ex + 1 - legOffset + leanX, pySprite + 4, 3, 3);
         }
       }
 
@@ -1039,13 +1199,11 @@ export function PitchCanvas({
         }
       }
 
-      // Ground shadow shrinks smoothly with altitude pb.z
       const shadowScale = Math.max(0.4, 1 - ballPixelLift / 40);
       const sw = Math.round(9 * shadowScale);
       ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
       ctx.fillRect(bx - Math.floor(sw / 2), by + 3, sw, 3);
 
-      // Football sprite elevated by ballPixelLift with rotating pentagon pattern
       const ballDrawY = Math.round(by - ballPixelLift);
       ctx.fillStyle = '#090e1c';
       ctx.fillRect(bx - 4, ballDrawY - 4, 9, 9);
@@ -1114,9 +1272,79 @@ export function PitchCanvas({
         }
       }
 
-      // 8. Dramatic Broadcast Goal Banner, Referee Card Popup & Pause Indicator
+      // End Camera Transform -> Draw Crisp Screen-Space Broadcast HUD & Tactical Mini-Radar
+      ctx.restore();
+
+      // 8. Tactical Mini-Radar Overlay (Visible in Broadcast Zoom Mode for Full Spatial Awareness)
+      if (camMode === 'broadcast') {
+        const mw = 114;
+        const mh = 66;
+        const mx = W - mw - 10;
+        const my = H - mh - 8;
+
+        ctx.fillStyle = 'rgba(7, 15, 34, 0.84)';
+        ctx.fillRect(mx, my, mw, mh);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(mx, my, mw, mh);
+
+        const padX = 5;
+        const padY = 5;
+        const rW = mw - padX * 2;
+        const rH = mh - padY * 2;
+        const rx0 = mx + padX;
+        const ry0 = my + padY;
+
+        ctx.fillStyle = 'rgba(20, 135, 74, 0.36)';
+        ctx.fillRect(rx0, ry0, rW, rH);
+        ctx.strokeStyle = 'rgba(248, 250, 252, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(rx0, ry0, rW, rH);
+        ctx.beginPath();
+        ctx.moveTo(rx0 + rW / 2, ry0);
+        ctx.lineTo(rx0 + rW / 2, ry0 + rH);
+        ctx.stroke();
+
+        // Camera Viewport Indicator Frame on Mini-Radar
+        const safeZoom = Number.isFinite(cam.zoom) && cam.zoom > 0.1 ? cam.zoom : 1;
+        const viewW = W / safeZoom;
+        const viewH = H / safeZoom;
+        const vpLeftPitch = Math.max(0, ((cam.cx - viewW / 2 - px) / pw) * 100);
+        const vpTopPitch = Math.max(0, ((cam.cy - viewH / 2 - py) / ph) * 100);
+        const vpRightPitch = Math.min(100, ((cam.cx + viewW / 2 - px) / pw) * 100);
+        const vpBotPitch = Math.min(100, ((cam.cy + viewH / 2 - py) / ph) * 100);
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.55)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(
+          rx0 + (vpLeftPitch / 100) * rW,
+          ry0 + (vpTopPitch / 100) * rH,
+          Math.max(8, ((vpRightPitch - vpLeftPitch) / 100) * rW),
+          Math.max(8, ((vpBotPitch - vpTopPitch) / 100) * rH),
+        );
+
+        // Plot all 22 players + Ball on Mini-Radar
+        for (const ent of sess.entities) {
+          const cur = pMap.get(ent.id) ?? { x: ent.x, y: ent.y };
+          const dotX = Math.round(rx0 + (cur.x / 100) * rW);
+          const dotY = Math.round(ry0 + (cur.y / 100) * rH);
+          ctx.fillStyle = ent.isUser
+            ? '#fde047'
+            : ent.team === 'home'
+              ? sess.homeClub.primaryColor
+              : sess.awayClub.primaryColor;
+          const sz = ent.isUser ? 4 : 3;
+          ctx.fillRect(dotX - Math.floor(sz / 2), dotY - Math.floor(sz / 2), sz, sz);
+        }
+
+        const rBallX = Math.round(rx0 + (pb.x / 100) * rW);
+        const rBallY = Math.round(ry0 + (pb.y / 100) * rH);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(rBallX - 2, rBallY - 2, 4, 4);
+      }
+
+      // 9. Dramatic Broadcast Goal Banner, Referee Card Popup & Pause Indicator
       if (isPaused) {
-        ctx.fillStyle = 'rgba(2, 6, 23, 0.72)';
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
         ctx.fillRect(W / 2 - 96, H / 2 - 20, 192, 40);
         ctx.strokeStyle = '#fde047';
         ctx.lineWidth = 2;
@@ -1137,28 +1365,27 @@ export function PitchCanvas({
           : isCard
             ? 'rgba(127, 29, 29, 0.94)'
             : 'rgba(15, 23, 42, 0.92)';
-        ctx.fillRect(W / 2 - 144, 38, 288, 34);
+        ctx.fillRect(W / 2 - 144, 14, 288, 34);
         ctx.strokeStyle = isGoal ? '#fde047' : isCard ? '#fb7185' : '#38bdf8';
         ctx.lineWidth = 2;
-        ctx.strokeRect(W / 2 - 144, 38, 288, 34);
+        ctx.strokeRect(W / 2 - 144, 14, 288, 34);
 
         if (isCard) {
           const isRed = sess.redCarded;
           ctx.fillStyle = isRed ? '#ef4444' : '#facc15';
-          ctx.fillRect(W / 2 - 132, 46, 12, 18);
+          ctx.fillRect(W / 2 - 132, 22, 12, 18);
           ctx.strokeStyle = '#ffffff';
           ctx.lineWidth = 1;
-          ctx.strokeRect(W / 2 - 132, 46, 12, 18);
+          ctx.strokeRect(W / 2 - 132, 22, 12, 18);
         }
 
         ctx.fillStyle = isGoal ? '#fef08a' : '#ffffff';
         ctx.font = 'bold 15px "Chakra Petch", sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(label, W / 2 + (isCard ? 6 : 0), 55);
+        ctx.fillText(label, W / 2 + (isCard ? 6 : 0), 31);
       }
 
-      ctx.restore();
       rafId = window.requestAnimationFrame(renderFrame);
     };
 

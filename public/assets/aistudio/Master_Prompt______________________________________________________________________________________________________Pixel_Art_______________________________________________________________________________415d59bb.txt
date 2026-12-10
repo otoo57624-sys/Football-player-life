@@ -1,0 +1,63 @@
+# MASTER PROMPT: CINEMATIC 2D MATCH ENGINE OVERHAUL, RESPONSIVE HIGHLIGHT UI & DYNAMIC PLAYER-CUSTOMIZED 16-BIT PIXEL CUT-IN ILLUSTRATIONS
+
+Act as a Principal 2D Sports Match Physics & Animation Architect, 16-Bit Pixel-Art Cut-In Illustration Engineer, Web-Audio Chiptune & Stadium Sound Designer, and Senior TypeScript/React Engineer. Deliver production-grade `TypeScript` + `React` code with zero shortcuts, zero stub logic, zero `any` type hacks, and 100% backward save-file compatibility.
+
+Inspect the entire repository first and read `PROGRESS.md` to understand the current match simulation, character customization data model, and localization files. Preserve all existing career progression systems, birth destiny rerolls, and save data while executing this targeted upgrade.
+
+---
+
+## 1. FIX ALL FIVE MATCH-ENGINE & TEXT/LAYOUT BUGS
+
+1. **Dynamic Camera Pan & Tactical Zoom (No Static Far-Out Foosball View):**
+   - Replace the static full-pitch zoom-out camera with a **smooth, dynamic broadcast camera** that pans smoothly to follow the ball and zooms in slightly when play enters the attacking final third or penalty box, making the `24x32` pixel players, ball arc, and net physics large, crisp, and dramatic.
+   - Maintain a clean tactical mini-radar bar or toggleable full-pitch view option so the player always has spatial awareness while enjoying close-up pitch action.
+2. **True Autonomous Football AI & Directional Multi-Frame Player Sprites:**
+   - Eliminate rigid foosball-grid formations where all 22 players slide together like chess pieces. Implement genuine football movement: ball carriers dribble into space, teammates make overlapping and diagonal runs, midfielders form passing triangles, defenders close down angles, and goalkeepers shuffle across their line.
+   - Give every player sprite **8-directional facing** (turning toward their movement/pass direction—never staring statically at the camera), multi-frame running leg/arm cycles, kick wind-up/follow-through poses, sliding tackles with grass particles, and full-stretch goalkeeper dives.
+3. **Full Play-Out Execution Before Resetting Kickoff:**
+   - Never snap players back to center-circle kickoff the instant a highlight option is clicked. After the player selects an action in a Key Highlight Moment, immediately animate the full real-time sequence on the pitch (kick wind-up, ball flight trajectory, goalkeeper dive, net ripple, and teammates converging to celebrate) before any cut-in or kickoff reset occurs.
+4. **Zero-Scroll Responsive Highlight Decision Overlay (Never Clipped on iPad/Mobile):**
+   - Position the **Key Highlight Moment** decision panel as a sleek, compact floating overlay docked cleanly within the visible viewport (adapting automatically to portrait and landscape iPad/mobile/desktop screens) so **all 4 tactical choices are 100% visible and tappable immediately without scrolling**.
+5. **Fix Match Half Labels, Localization Typos, Position Codes & Club Names:**
+   - Fix match-half status badges so minutes `1'`–`45+'` strictly display First Half (`"ครึ่งแรก"`) and minutes `46'`–`90+'` display Second Half (`"ครึ่งหลัง"`).
+   - Fix all garbled Thai strings (including replacing corrupted goal banners and ensuring clean, natural Thai phrasing with **strict bilateral spaces around all numbers and English/Latin words**).
+   - Fix raw `"???"` position placeholders on the character creation screen so every position renders its localized name and tactical abbreviation cleanly, and replace raw numbered placeholders like `"BK Youth 1"` / `"Valur Youth 8"` with authentic regional club and academy names.
+
+---
+
+## 2. HEROIC PLAYER-CUSTOMIZED 16-BIT PIXEL-ART CUT-IN ILLUSTRATIONS (PLAYER-ONLY TRIGGERS)
+
+**Cinematic Player-Only Cut-In Celebration & Heroic Moment Mandate:**
+Whenever **the user's own player** personally achieves a decisive match highlight—and **strictly ONLY when the user's player is the hero** (never when AI teammates or AI opponents score, assist, or save)—trigger an exciting, high-impact **16-Bit Pixel-Art Cut-In Illustration Overlay** before resuming play:
+
+1. **Three Exclusive Heroic Trigger Events (User's Player Only):**
+   - **Player Goal Scored (`GOAL!!!`):** Triggered when the user's player scores a goal. Displays an energetic, multi-layered `16-bit` pixel-art illustration of the player leaping into the air with a triumphant fist-pump / knee-slide celebration alongside cheering teammates in matching club kits, stadium floodlights blazing behind them, golden confetti/spark particles bursting across the frame, a bold animated **`GOAL!!!`** emblem, and a synthesized 16-bit crowd roar + stadium horn fanfare.
+   - **Player Decisive Assist (`ASSIST!!!` / `KEY PASS!!!`):** Triggered when the user's player threads a decisive assist that directly leads to a teammate's goal. Displays a dynamic `16-bit` pixel-art cut-in of the player pointing and celebrating with the goalscorer as teammates rush in to embrace, accompanied by an electric cyan/gold **`ASSIST!!!`** banner, speed-line pixel effects, and crowd cheer audio.
+   - **Player Goalkeeper Heroic Save (`WHAT A SAVE!!!`):** Triggered when the user's player (playing as Goalkeeper, or making a goal-line clearance) pulls off a crucial penalty save or reflex fingertip stop. Displays a dramatic `16-bit` pixel-art illustration of the keeper rising up clutching the ball or pumping their fist in front of the goal net as defenders celebrate around them, accompanied by an emerald/gold **`SUPER SAVE!!!`** banner, shockwave flash effects, and stadium roar audio.
+2. **100% Live Synchronization with the Player's Customized Appearance & Kits:**
+   - Dynamically render the hero character inside every cut-in illustration using the **exact customized visual attributes of the user's player**:
+     - Exact skin tone, face shape, hairstyle, hair color, eye shape, eye color, facial hair, scars/markings, and accessories.
+     - Exact active club or national team kit colors, shirt pattern (stripes, hoops, sash, solid, trim), and club crest, alongside teammates wearing the same team kit.
+3. **Snappy Pacing & Tap-to-Continue / Auto-Advance:**
+   - Make each cut-in feel electric, crisp, and rewarding (lasting roughly `2.2`–`2.8` seconds with dramatic entrance zoom, screen flash, floating pixel particles, and Web Audio stadium roar/whistle/fanfare, plus an instant tap-anywhere to skip/continue option).
+
+---
+
+## 3. STRICT PRESERVATION OF CORE PROJECT STANDARDS
+
+1. **Core Rules Locked:**
+   - Keep `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) cleanly styled on the Title screen.
+   - Keep the persistent **Pixel Gear Settings Button** accessible on **every single screen and modal**.
+   - Keep non-selectable fate-determined birth origins with unlimited free rerolls and the prominent gold-bordered motto plaque (`"ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!"` / `"You don't need to be born with everything—building your legacy from nothing is far more thrilling!"`).
+   - Maintain **100% bespoke pixel-art icons and cut-in illustrations** (`image-rendering: pixelated`, `shape-rendering="crispEdges"`) with **zero Unicode emojis anywhere**.
+   - Preserve 100% English/Thai bilingual parity, selectable Thai fonts, and **strict bilateral spaces around all numbers and English/Latin words inside Thai strings**.
+
+---
+
+## 4. VERIFICATION & HANDOVER
+
+1. Update and run automated tests verifying:
+   - Heroic pixel cut-in illustrations trigger **exclusively** for the user's player on goals, assists, and heroic saves (and **never** for AI teammates or opponents).
+   - Cut-in artwork reads the user's active customized appearance and team kit colors.
+   - Match half labels (`1'`–`45+'` vs `46'`–`90+'`), club names, position labels, zero Unicode emojis, and strict Thai bilateral spacing pass 100%.
+2. Verify `npm run build` compiles cleanly with zero TypeScript or bundling errors, and document all upgrades in `PROGRESS.md` in both English and Thai.

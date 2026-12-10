@@ -1,8 +1,19 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog.ts';
 import { ACHIEVEMENTS, LIFE_EVENTS } from '../data/eventsAndAchievements.ts';
-import { I18N, enforceThaiBilateralSpacing, tr } from '../data/i18n.ts';
+import {
+  ATTRIBUTE_LABELS,
+  I18N,
+  SQUAD_ROLE_LABELS,
+  TACTICAL_STYLE_LABELS,
+  enforceThaiBilateralSpacing,
+  getAttributeLabel,
+  getSquadRoleLabel,
+  getTacticalStyleLabel,
+  tr,
+} from '../data/i18n.ts';
 import {
   AGENTS,
   EYE_COLORS,
@@ -14,32 +25,58 @@ import {
   TACTICAL_ROLE_ARCHETYPES,
 } from '../data/worldCatalog.ts';
 import {
+  MAX_WEEKLY_ACTIONS,
   acceptTransferOffer,
   advanceWeek,
   applyMatchResult,
   applyTraining,
   createManagerModeFromCareer,
   generateTransferOffers,
+  getAttributeXpThreshold,
+  getBootRepairCost,
+  getEffectivePotentialCeiling,
+  getPhysioClinicCost,
+  getWeeklyTaxRate,
   normalizeLoadedSlot,
   purchaseLifestyleAsset,
+  repairMatchBoots,
+  resolveFixtureClub,
   resolveLifeEventChoice,
   retirePlayerAndCreateEnding,
   simulateManagerMatchWeek,
 } from '../engine/careerEngine.ts';
-import { createMatchSession, resolveHighlightChoice, stepMatchMinute } from '../engine/matchEngine.ts';
+import {
+  createMatchSession,
+  getMatchHalfBadge,
+  resolveHighlightChoice,
+  stepMatchMinute,
+} from '../engine/matchEngine.ts';
 import {
   createInitialPlayerState,
   generateWorldUniverse,
   rollBirthDestiny,
   rollRandomAppearance,
 } from '../engine/worldGen.ts';
-import type { AppearanceConfig, PlayerRole, SaveSlot, SettingsState } from '../engine/types.ts';
+import type {
+  Attributes,
+  AppearanceConfig,
+  Club,
+  ContinentId,
+  MatchSession,
+  PlayerRole,
+  SaveSlot,
+  SettingsState,
+  SquadRole,
+  TacticalStyle,
+} from '../engine/types.ts';
+import { HeroicCutInOverlay } from '../ui/HeroicCutInOverlay.tsx';
 import {
   AnimatedNumber,
   PixelFxProvider,
   PixelStatBar,
   StadiumAtmosphere,
 } from '../ui/PixelFx.tsx';
+import { PixelClubCrest } from '../ui/PixelPortrait.tsx';
 
 function testZeroUnicodeEmojis(): void {
   const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
@@ -382,9 +419,742 @@ function testUiFxAndMotionModules(): void {
   assert.equal(settingsSample.reducedMotion, true);
 }
 
+function testHeroicCutInAndMatchBugfixes(): void {
+  assert.equal(typeof HeroicCutInOverlay, 'function');
+
+  // 1. Match Half Status Badges (1'-45+' = First Half, 46'-90+' = Second Half)
+  assert.equal(getMatchHalfBadge(0, 'pre_match').code, 'PRE');
+  assert.equal(getMatchHalfBadge(1, 'playing').code, '1H');
+  assert.equal(getMatchHalfBadge(1, 'playing').th, 'ครึ่งแรก');
+  assert.equal(getMatchHalfBadge(45, 'playing').code, '1H');
+  assert.equal(getMatchHalfBadge(45, 'playing').th, 'ครึ่งแรก');
+  assert.equal(getMatchHalfBadge(45, 'halftime').code, 'HT');
+  assert.equal(getMatchHalfBadge(45, 'halftime').th, 'พักครึ่ง');
+  assert.equal(getMatchHalfBadge(46, 'playing').code, '2H');
+  assert.equal(getMatchHalfBadge(46, 'playing').th, 'ครึ่งหลัง');
+  assert.equal(getMatchHalfBadge(93, 'playing').code, '2H');
+  assert.equal(getMatchHalfBadge(93, 'playing').th, 'ครึ่งหลัง');
+  assert.equal(getMatchHalfBadge(93, 'fulltime').code, 'FT');
+
+  // 2. Authentic Regional Club Names (Zero numbered placeholders like Youth 1 / United 8)
+  for (let i = 0; i < 12; i++) {
+    const birth = rollBirthDestiny(`CLUB-NAMING-${i}`);
+    const world = generateWorldUniverse(birth.seed, 'male', birth);
+    for (const club of Object.values(world.clubs)) {
+      assert.equal(
+        /\s\d+$/.test(club.name),
+        false,
+        `Club "${club.name}" must not end with a raw numbered placeholder`,
+      );
+      assert.equal(club.name.includes('Youth 1'), false);
+      assert.equal(club.name.includes('Youth 8'), false);
+    }
+  }
+
+  // 3. CreatePlayerPage has zero ??? placeholders & MatchEngine banners cleaned up
+  const createSrc = fs.readFileSync('src/ui/pages/CreatePlayerPage.tsx', 'utf8');
+  assert.equal(createSrc.includes('???'), false, 'CreatePlayerPage must not contain raw ??? placeholders');
+
+  const cutInSrc = fs.readFileSync('src/ui/HeroicCutInOverlay.tsx', 'utf8');
+  assert.ok(cutInSrc.includes('player.appearance'), 'HeroicCutInOverlay must sync with player.appearance');
+  assert.ok(cutInSrc.includes('club.primaryColor') && cutInSrc.includes('club.secondaryColor'), 'HeroicCutInOverlay must sync with active club kit colors');
+  assert.ok(cutInSrc.includes('SKIN_PALETTES') && cutInSrc.includes('HAIR_PALETTES') && cutInSrc.includes('EYE_COLORS'));
+  assert.ok(cutInSrc.includes('shapeRendering="crispEdges"'));
+
+  const pitchSrc = fs.readFileSync('src/ui/PitchCanvas.tsx', 'utf8');
+  assert.ok(pitchSrc.includes('camRef') && pitchSrc.includes('cameraMode'), 'PitchCanvas must implement dynamic broadcast camera zoom/pan');
+  assert.ok(pitchSrc.includes('isFacingBack') && pitchSrc.includes('isSideView'), 'PitchCanvas must render 8-directional player orientation');
+
+  // 4. Player-Only Heroic Cut-In Triggers (goals, assists, GK saves ONLY—never AI teammates/opponents)
+  const birth = rollBirthDestiny('HERO-CUTIN-SEED-9');
+  const world = generateWorldUniverse(birth.seed, 'male', birth);
+  const attacker = createInitialPlayerState({
+    name: 'Hero Striker',
+    gender: 'male',
+    preferredPosition: 'FWD',
+    appearance: rollRandomAppearance('HERO-LOOK', 'male'),
+    birth,
+    world,
+  });
+  const boostedAttacker = {
+    ...attacker,
+    attributes: {
+      ...attacker.attributes,
+      finishing: 99,
+      composure: 99,
+      shotPower: 99,
+      shortPassing: 99,
+      vision: 99,
+    },
+  };
+  const club = world.clubs[boostedAttacker.contract.clubId]!;
+  const fix = world.fixtures.find((f) => f.homeClubId === club.id || f.awayClubId === club.id)!;
+  const baseSess = createMatchSession({
+    fixture: fix,
+    homeClub: world.clubs[fix.homeClubId]!,
+    awayClub: world.clubs[fix.awayClubId]!,
+    player: boostedAttacker,
+    seed: world.seed,
+  });
+
+  // Verify background AI steps never emit heroicCutIn even if AI scores
+  let bgTick: MatchSession = { ...baseSess, phase: 'playing' };
+  for (let m = 1; m <= 40; m++) {
+    bgTick = stepMatchMinute({ ...bgTick, highlightsRemaining: [] }, boostedAttacker);
+    assert.equal(bgTick.pendingHeroicCutIn ?? null, null, 'Background AI ticks must never trigger Heroic Cut-In');
+    if (bgTick.phase === 'halftime') bgTick = { ...bgTick, phase: 'playing' };
+  }
+
+  // Trigger guaranteed player goal and verify player_goal cut-in
+  const goalHighlightSession = {
+    ...baseSess,
+    phase: 'highlight' as const,
+    activeHighlight: {
+      id: 'hl_test_goal',
+      minute: 22,
+      scenario: 'one_on_one' as const,
+      titleEn: 'Breakaway',
+      titleTh: 'หลุดเดี่ยว',
+      promptEn: '1v1',
+      promptTh: 'ดวลเดี่ยว',
+      defenderPressure: 10,
+      options: [
+        {
+          action: 'finesse_shot' as const,
+          labelEn: 'Finesse',
+          labelTh: 'ปั่นโค้ง',
+          descEn: 'Aim corner',
+          descTh: 'เสียบมุม',
+          successOdds: 100,
+          riskLevel: 'low' as const,
+        },
+        {
+          action: 'power_shot' as const,
+          labelEn: 'Power',
+          labelTh: 'ยิงเต็มข้อ',
+          descEn: 'Blast it',
+          descTh: 'ซัดเต็มแรง',
+          successOdds: 0,
+          riskLevel: 'high' as const,
+        },
+      ],
+    },
+  };
+
+  const goalRes = resolveHighlightChoice(goalHighlightSession, 'finesse_shot', 'HERO-G');
+  assert.equal(goalRes.outcome, 'goal');
+  assert.equal(goalRes.heroicCutIn?.kind, 'player_goal');
+  assert.equal(goalRes.heroicCutIn?.isUserHero, true);
+  assert.equal(goalRes.nextSession.pendingHeroicCutIn?.kind, 'player_goal');
+
+  // Missed shot must NOT trigger Heroic Cut-In
+  const missRes = resolveHighlightChoice(goalHighlightSession, 'power_shot', 'HERO-M');
+  assert.notEqual(missRes.outcome, 'goal');
+  assert.equal(missRes.heroicCutIn, null);
+  assert.equal(missRes.nextSession.pendingHeroicCutIn, null);
+
+  // Check assist cut-in trigger
+  let foundAssist = false;
+  for (let s = 0; s < 25 && !foundAssist; s++) {
+    const astSess = {
+      ...goalHighlightSession,
+      activeHighlight: {
+        ...goalHighlightSession.activeHighlight,
+        id: `hl_ast_${s}`,
+        options: [
+          {
+            action: 'layoff_pass' as const,
+            labelEn: 'Square Pass',
+            labelTh: 'จ่ายถวายพาน',
+            descEn: 'Tap across',
+            descTh: 'จ่ายให้เพื่อนยิง',
+            successOdds: 100,
+            riskLevel: 'low' as const,
+          },
+        ],
+      },
+    };
+    const astRes = resolveHighlightChoice(astSess, 'layoff_pass', `AST-${s}`);
+    if (astRes.outcome === 'goal') {
+      assert.equal(astRes.heroicCutIn?.kind, 'player_assist');
+      assert.equal(astRes.heroicCutIn?.isUserHero, true);
+      foundAssist = true;
+    } else {
+      assert.equal(astRes.heroicCutIn, null);
+    }
+  }
+  assert.ok(foundAssist, 'Successful decisive assist leading to goal must trigger player_assist cut-in');
+
+  // Check GK heroic save cut-in vs conceded shot
+  const gkSaveSess = {
+    ...goalHighlightSession,
+    activeHighlight: {
+      ...goalHighlightSession.activeHighlight,
+      id: 'hl_gk_save',
+      scenario: 'gk_penalty_faceoff' as const,
+      options: [
+        {
+          action: 'gk_reflex_parry' as const,
+          labelEn: 'Reflex Parry',
+          labelTh: 'ปัดบอลด้วยปฏิกิริยา',
+          descEn: 'Save',
+          descTh: 'เซฟลูกยิง',
+          successOdds: 100,
+          riskLevel: 'low' as const,
+        },
+        {
+          action: 'gk_dive_left' as const,
+          labelEn: 'Dive Left',
+          labelTh: 'พุ่งปัดซ้าย',
+          descEn: 'Dive',
+          descTh: 'พุ่งซ้าย',
+          successOdds: 0,
+          riskLevel: 'medium' as const,
+        },
+      ],
+    },
+  };
+  const saveRes = resolveHighlightChoice(gkSaveSess, 'gk_reflex_parry', 'GK-S');
+  assert.equal(saveRes.outcome, 'saved');
+  assert.equal(saveRes.heroicCutIn?.kind, 'player_save');
+  assert.equal(saveRes.heroicCutIn?.isUserHero, true);
+
+  const concedeRes = resolveHighlightChoice(gkSaveSess, 'gk_dive_left', 'GK-F');
+  assert.equal(concedeRes.outcome, 'miss');
+  assert.equal(concedeRes.heroicCutIn, null);
+
+  const collisionRegex = /([\u0E00-\u0E7F][A-Za-z0-9])|([A-Za-z0-9][\u0E00-\u0E7F])/;
+  for (const evt of [goalRes.heroicCutIn, saveRes.heroicCutIn]) {
+    assert.ok(evt);
+    assert.equal(collisionRegex.test(evt.bannerTh), false);
+    assert.equal(collisionRegex.test(evt.subtitleTh), false);
+  }
+}
+
+function testGlobalCatalogAndLeaguesExpansion(): void {
+  assert.equal(typeof PixelClubCrest, 'function');
+  assert.ok(NATIONS.length >= 32, `Expected >= 32 nations, got ${NATIONS.length}`);
+
+  const continents = new Set<ContinentId>(
+    NATIONS.map((n) => n.continent).filter((c): c is ContinentId => Boolean(c)),
+  );
+  for (const cont of [
+    'europe',
+    'south_america',
+    'asia',
+    'north_america',
+    'africa',
+    'oceania',
+  ] as ContinentId[]) {
+    assert.ok(continents.has(cont), `Missing continent ${cont}`);
+  }
+
+  assert.ok(
+    GLOBAL_LEAGUE_CATALOG.length >= 38,
+    `Expected >= 38 curated leagues, got ${GLOBAL_LEAGUE_CATALOG.length}`,
+  );
+
+  const curatedClubsTotal = GLOBAL_LEAGUE_CATALOG.reduce((sum, lg) => sum + lg.clubs.length, 0);
+  assert.ok(
+    curatedClubsTotal >= 400,
+    `Expected >= 400 curated clubs, got ${curatedClubsTotal}`,
+  );
+
+  // Strict 100% copyright/trademark safety scan across all leagues, clubs, and stadiums
+  const bannedTrademarkRegex =
+    /\b(Manchester United|Manchester City|Real Madrid|FC Barcelona|Liverpool FC|Arsenal FC|Chelsea FC|Tottenham Hotspur|Bayern Munich|Borussia Dortmund|Paris Saint-Germain|Juventus|AC Milan|Inter Milan|FIFA|UEFA|CONMEBOL|CONCACAF|AFC Champions|Premier League|La Liga|Bundesliga|Serie A|Ligue 1|Old Trafford|Anfield|Camp Nou|Santiago Bernabeu|Allianz Arena|San Siro|Wembley|Maracana|Thai League|Muangthong|Buriram United|BG Pathum|Port FC|Chonburi FC)\b/i;
+
+  const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
+  const collisionRegex = /([\u0E00-\u0E7F][A-Za-z0-9])|([A-Za-z0-9][\u0E00-\u0E7F])/;
+
+  for (const n of NATIONS) {
+    assert.equal(emojiRegex.test(n.nameTh), false);
+    assert.equal(
+      collisionRegex.test(enforceThaiBilateralSpacing(n.nameTh)),
+      false,
+      `Thai spacing collision in Nation ${n.id}: ${n.nameTh}`,
+    );
+  }
+
+  const codesByNation = new Map<string, Set<string>>();
+  for (const lg of GLOBAL_LEAGUE_CATALOG) {
+    const set = codesByNation.get(lg.nationId) ?? new Set<string>();
+    for (const cl of lg.clubs) {
+      assert.equal(
+        set.has(cl.code),
+        false,
+        `Duplicate club code ${cl.code} in nation ${lg.nationId}`,
+      );
+      set.add(cl.code);
+    }
+    codesByNation.set(lg.nationId, set);
+  }
+
+  for (const lg of GLOBAL_LEAGUE_CATALOG) {
+    assert.equal(bannedTrademarkRegex.test(lg.nameEn), false, `Trademark in league: ${lg.nameEn}`);
+    assert.equal(emojiRegex.test(lg.nameTh), false);
+    assert.equal(
+      collisionRegex.test(enforceThaiBilateralSpacing(lg.nameTh)),
+      false,
+      `Thai spacing collision in league ${lg.id}: ${lg.nameTh}`,
+    );
+
+    const nationCodes = codesByNation.get(lg.nationId)!;
+    for (const cl of lg.clubs) {
+      assert.equal(bannedTrademarkRegex.test(cl.nameEn), false, `Trademark in club: ${cl.nameEn}`);
+      assert.equal(
+        bannedTrademarkRegex.test(cl.stadiumEn),
+        false,
+        `Trademark in stadium: ${cl.stadiumEn}`,
+      );
+      assert.ok(cl.capacity >= 300, `Invalid stadium capacity for ${cl.nameEn}`);
+      assert.ok(cl.kitPattern.length > 0 && cl.crest.shape.length > 0);
+      if (cl.rivalCode) {
+        assert.ok(
+          nationCodes.has(cl.rivalCode),
+          `Dangling rivalCode ${cl.rivalCode} for ${cl.code} in ${lg.nationId}`,
+        );
+      }
+      assert.equal(emojiRegex.test(cl.nameTh), false);
+      assert.equal(emojiRegex.test(cl.stadiumTh), false);
+      assert.equal(
+        collisionRegex.test(enforceThaiBilateralSpacing(cl.nameTh)),
+        false,
+        `Thai spacing collision in club ${cl.code}: ${cl.nameTh}`,
+      );
+      assert.equal(
+        collisionRegex.test(enforceThaiBilateralSpacing(cl.stadiumTh)),
+        false,
+        `Thai spacing collision in stadium ${cl.code}: ${cl.stadiumTh}`,
+      );
+    }
+  }
+
+  // World generation instantiates all 38+ leagues and 400+ clubs cleanly
+  const birth = rollBirthDestiny('GLOBAL-EXPANSION-SEED-42');
+  let world = generateWorldUniverse(birth.seed, 'male', birth);
+  assert.ok(world.leagues.length >= 38, `World leagues count ${world.leagues.length} < 38`);
+  assert.ok(Object.keys(world.clubs).length >= 400, `World clubs count < 400`);
+
+  let player = createInitialPlayerState({
+    name: 'Global Wonderkid',
+    gender: 'male',
+    preferredPosition: 'CM',
+    appearance: rollRandomAppearance('GLOBAL-LOOK-42', 'male'),
+    birth,
+    world,
+  });
+
+  // National team club resolver works dynamically for any nation
+  const natHome = resolveFixtureClub(`nat_${birth.nationId}`, world);
+  const natAway = resolveFixtureClub('nat_bra', world);
+  assert.ok(natHome.name.includes('National XI'));
+  assert.ok(natHome.stadiumCapacity >= 40000);
+  assert.equal(natAway.nationId, 'bra');
+
+  // Verify international tournament fixtures are generated in season calendar
+  const intlFixtures = world.fixtures.filter((f) => f.isNationalTeam);
+  assert.ok(intlFixtures.length >= 2, 'Expected national team fixtures in season calendar');
+
+  const sampleNatSess = createMatchSession({
+    fixture: intlFixtures[0]!,
+    homeClub: resolveFixtureClub(intlFixtures[0]!.homeClubId, world),
+    awayClub: resolveFixtureClub(intlFixtures[0]!.awayClubId, world),
+    player: { ...player, nationalTeamCapped: true },
+    seed: world.seed,
+  });
+  assert.equal(sampleNatSess.fixture.isNationalTeam, true);
+  assert.ok(sampleNatSess.homeClub.stadiumCapacity >= 40000);
+
+  // Parallel global standings simulation updates non-user leagues as weeks advance
+  const step5 = advanceWeek(player, world);
+  player = step5.player;
+  world = step5.world;
+  const engT1AfterWeek1 = world.leagues.find((l) => l.id === 'lg_eng_t1');
+  assert.ok(engT1AfterWeek1 && engT1AfterWeek1.standings.some((r) => r.played > 0));
+
+  // Verify Multi-Division Promotion & Relegation on season transition
+  const t1ClubIdsBefore = [...(world.leagues.find((l) => l.id === 'lg_eng_t1')!.clubIds)];
+  const t2ClubIdsBefore = [...(world.leagues.find((l) => l.id === 'lg_eng_t2')!.clubIds)];
+  let sWorld = world;
+  let sPlayer = player;
+  for (let w = sWorld.week; w <= 40; w++) {
+    const res = advanceWeek(sPlayer, sWorld);
+    sPlayer = res.player;
+    sWorld = res.world;
+  }
+  assert.equal(sWorld.season, world.season + 1);
+  const t1ClubIdsAfter = new Set(sWorld.leagues.find((l) => l.id === 'lg_eng_t1')!.clubIds);
+  const t2ClubIdsAfter = new Set(sWorld.leagues.find((l) => l.id === 'lg_eng_t2')!.clubIds);
+  const movedUp = t2ClubIdsBefore.filter((id) => t1ClubIdsAfter.has(id));
+  const movedDown = t1ClubIdsBefore.filter((id) => t2ClubIdsAfter.has(id));
+  assert.equal(movedUp.length, 2, 'Exactly 2 clubs should promote from England T2 to T1');
+  assert.equal(movedDown.length, 2, 'Exactly 2 clubs should relegate from England T1 to T2');
+
+  // Legacy save backward-compatibility migration check (clubs stripped of new fields)
+  const sampleClub = Object.values(world.clubs)[0]!;
+  const legacyClub = { ...sampleClub } as Partial<Club>;
+  delete legacyClub.crest;
+  delete legacyClub.kitPattern;
+  delete legacyClub.continent;
+  delete legacyClub.nameTh;
+  delete legacyClub.stadiumNameTh;
+  delete legacyClub.ambition;
+
+  const legacySlot: SaveSlot = {
+    slotId: 'legacy_backfill_test',
+    updatedAt: new Date().toISOString(),
+    player,
+    world: {
+      ...world,
+      clubs: { ...world.clubs, [sampleClub.id]: legacyClub as Club },
+    },
+    managerMode: null,
+  };
+  const migrated = normalizeLoadedSlot(legacySlot);
+  const migratedClub = migrated.world.clubs[sampleClub.id]!;
+  assert.ok(migratedClub.crest && migratedClub.crest.shape);
+  assert.ok(migratedClub.kitPattern);
+  assert.ok(migratedClub.continent);
+  assert.ok(migratedClub.nameTh && migratedClub.stadiumNameTh);
+  assert.ok(typeof migratedClub.ambition === 'number');
+}
+
+function testAuditHardeningAndLocalization(): void {
+  const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
+  const collisionRegex = /([\u0E00-\u0E7F][A-Za-z0-9])|([A-Za-z0-9][\u0E00-\u0E7F])/;
+
+  // 1. All 22 attributes + energy, 5 tactical styles, and 5 squad roles are localized cleanly
+  const expectedAttrs: (keyof Attributes | 'energy')[] = [
+    'acceleration',
+    'sprintSpeed',
+    'finishing',
+    'shotPower',
+    'longShots',
+    'shortPassing',
+    'vision',
+    'crossing',
+    'dribbling',
+    'ballControl',
+    'tackling',
+    'marking',
+    'heading',
+    'stamina',
+    'strength',
+    'agility',
+    'composure',
+    'workRate',
+    'positioning',
+    'reflexes',
+    'handling',
+    'distribution',
+    'energy',
+  ];
+  for (const attr of expectedAttrs) {
+    const pair = ATTRIBUTE_LABELS[attr];
+    assert.ok(pair && pair.en.length > 0 && pair.th.length > 0, `Missing attribute label for ${attr}`);
+    const enLabel = getAttributeLabel(attr, 'en');
+    const thLabel = getAttributeLabel(attr, 'th');
+    assert.notEqual(enLabel, attr);
+    assert.notEqual(thLabel, attr);
+    assert.equal(emojiRegex.test(thLabel), false);
+    assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(thLabel)), false);
+  }
+
+  for (const style of ['gegenpress', 'counter', 'tiki_taka', 'low_block', 'wing_play'] as TacticalStyle[]) {
+    const pair = TACTICAL_STYLE_LABELS[style];
+    assert.ok(pair && pair.en.length > 0 && pair.th.length > 0);
+    const thLabel = getTacticalStyleLabel(style, 'th');
+    assert.equal(emojiRegex.test(thLabel), false);
+    assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(thLabel)), false);
+  }
+
+  for (const role of ['prospect', 'rotation', 'starter', 'key_star', 'captain'] as SquadRole[]) {
+    const pair = SQUAD_ROLE_LABELS[role];
+    assert.ok(pair && pair.en.length > 0 && pair.th.length > 0);
+    const thLabel = getSquadRoleLabel(role, 'th');
+    assert.equal(emojiRegex.test(thLabel), false);
+    assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(thLabel)), false);
+  }
+
+  // 2. normalizeLoadedSlot repairs NaN values, negative appearance indices, and malformed arrays
+  const birth = rollBirthDestiny('AUDIT-HARDENING-SEED-1');
+  const world = generateWorldUniverse(birth.seed, 'male', birth);
+  const player = createInitialPlayerState({
+    name: 'Hardening Tester',
+    gender: 'male',
+    preferredPosition: 'CM',
+    appearance: {
+      skinTone: -5,
+      hairStyle: 99,
+      hairColor: Number.NaN,
+      facialHair: -2,
+      eyebrowStyle: 12,
+      eyeShape: -1,
+      eyeColor: 40,
+      faceShape: -3,
+      marking: 99,
+      accessory: -7,
+      kitStyle: 88,
+    },
+    birth,
+    world,
+  });
+
+  const corruptedSlot = {
+    slotId: 'corrupted_audit_slot',
+    updatedAt: '',
+    player: {
+      ...player,
+      age: Number.NaN,
+      ovr: Number.POSITIVE_INFINITY,
+      energy: -50,
+      morale: 999,
+      sharpness: Number.NaN,
+      money: Number.NaN,
+      careerAppearances: -3,
+      trophiesWon: 'broken' as unknown as string[],
+      ownedAssetIds: null as unknown as string[],
+      attributes: {
+        ...player.attributes,
+        finishing: Number.NaN,
+        stamina: 250,
+      },
+    },
+    world,
+    managerMode: null,
+  } as unknown as SaveSlot;
+
+  const repaired = normalizeLoadedSlot(corruptedSlot);
+  assert.ok(Number.isFinite(repaired.player.age) && repaired.player.age >= 15);
+  assert.ok(Number.isFinite(repaired.player.ovr) && repaired.player.ovr >= 30 && repaired.player.ovr <= 99);
+  assert.ok(repaired.player.energy >= 0 && repaired.player.energy <= 100);
+  assert.ok(repaired.player.morale >= 0 && repaired.player.morale <= 100);
+  assert.ok(Number.isFinite(repaired.player.sharpness));
+  assert.ok(Number.isFinite(repaired.player.money));
+  assert.ok(repaired.player.careerAppearances >= 0);
+  assert.ok(Array.isArray(repaired.player.trophiesWon));
+  assert.ok(Array.isArray(repaired.player.ownedAssetIds));
+  assert.ok(Number.isFinite(repaired.player.attributes.finishing));
+  assert.ok(repaired.player.attributes.stamina <= 99);
+  assert.ok(repaired.player.appearance.skinTone >= 0 && repaired.player.appearance.skinTone < 8);
+  assert.ok(repaired.player.appearance.hairStyle >= 0 && repaired.player.appearance.hairStyle < 18);
+  assert.ok(repaired.player.appearance.hairColor >= 0 && repaired.player.appearance.hairColor < 32);
+
+  // 3. applyMatchResult sanitizes NaN match stats and resolves missing clubs safely
+  const club = resolveFixtureClub(repaired.player.contract.clubId, repaired.world);
+  const firstFix = repaired.world.fixtures.find(
+    (f) => f.homeClubId === club.id || f.awayClubId === club.id,
+  )!;
+  const sess = createMatchSession({
+    fixture: firstFix,
+    homeClub: resolveFixtureClub(firstFix.homeClubId, repaired.world),
+    awayClub: resolveFixtureClub(firstFix.awayClubId, repaired.world),
+    player: repaired.player,
+    seed: repaired.world.seed,
+  });
+  const nanSession: MatchSession = {
+    ...sess,
+    phase: 'fulltime',
+    homeGoals: Number.NaN,
+    awayGoals: 1,
+    playerGoals: Number.NaN,
+    playerAssists: 1,
+    playerSaves: Number.NaN,
+    playerRating: Number.NaN,
+    playerStamina: Number.NaN,
+    distanceKm: Number.NaN,
+  };
+  const applied = applyMatchResult(repaired.player, repaired.world, nanSession);
+  assert.ok(Number.isFinite(applied.player.careerGoals));
+  assert.ok(Number.isFinite(applied.player.energy));
+  assert.ok(Number.isFinite(applied.player.money));
+
+  const missingClubFallback = resolveFixtureClub('non_existent_club_id_999', repaired.world);
+  assert.ok(missingClubFallback.id.length > 0 && missingClubFallback.name.length > 0);
+  const emptyClubsFallback = resolveFixtureClub('non_existent_club_id_999', {
+    ...repaired.world,
+    clubs: {},
+  });
+  assert.equal(emptyClubsFallback.id, 'non_existent_club_id_999');
+  assert.equal(emptyClubsFallback.name, 'Independent FC');
+
+  // 4. Empty opponent pool & missing club guard in manager simulation / retirement / transfer
+  const singleClubId = club.id;
+  const sparseWorld = {
+    ...repaired.world,
+    clubs: { [singleClubId]: club },
+  };
+  const mgrFromSparse = createManagerModeFromCareer(repaired.player, sparseWorld);
+  const simSparse = simulateManagerMatchWeek(mgrFromSparse, sparseWorld);
+  assert.equal(simSparse.manager.wins + simSparse.manager.draws + simSparse.manager.losses, 1);
+  assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(simSparse.summaryTh)), false);
+
+  const retiredSparse = retirePlayerAndCreateEnding(repaired.player, sparseWorld);
+  assert.ok(retiredSparse.player.retired && retiredSparse.player.ending !== null);
+
+  // 5. UI source regression checks for raw template leaks
+  const careerHubSrc = fs.readFileSync('src/ui/pages/CareerHubPage.tsx', 'utf8');
+  assert.equal(careerHubSrc.includes('({statKey})'), false, 'Raw statKey interpolation must not exist');
+  assert.ok(careerHubSrc.includes('ชื่อเสียง ${ag.minReputation}'), 'Agent fame requirement must be localized in Thai');
+  assert.ok(careerHubSrc.includes('getAttributeLabel('), 'CareerHubPage must use getAttributeLabel');
+  assert.ok(careerHubSrc.includes('getSquadRoleLabel('), 'CareerHubPage must use getSquadRoleLabel');
+  assert.equal(careerHubSrc.includes('Role: {offer.squadRole}'), false, 'Raw squadRole label must use getSquadRoleLabel');
+  assert.equal(careerHubSrc.includes('styleLabels'), false, 'CareerHubPage must use shared getTacticalStyleLabel');
+
+  const hallSrc = fs.readFileSync('src/ui/pages/HallOfFamePage.tsx', 'utf8');
+  assert.ok(hallSrc.includes('นัด ·') && hallSrc.includes('ถ้วยแชมป์'), 'HallOfFamePage must localize Apps/G/Trophies labels in Thai');
+}
+
+function testProgressionBalanceOverhaul(): void {
+  assert.equal(MAX_WEEKLY_ACTIONS, 3);
+  assert.equal(getAttributeXpThreshold(60), 100);
+  assert.equal(getAttributeXpThreshold(70), 240);
+  assert.equal(getAttributeXpThreshold(80), 520);
+  assert.equal(getAttributeXpThreshold(90), 950);
+
+  assert.equal(getWeeklyTaxRate(500), 0.06);
+  assert.equal(getWeeklyTaxRate(3000), 0.12);
+  assert.equal(getWeeklyTaxRate(10000), 0.18);
+  assert.equal(getWeeklyTaxRate(30000), 0.24);
+
+  const birth = rollBirthDestiny('BALANCE-OVERHAUL-SEED-7');
+  let world = generateWorldUniverse(birth.seed, 'male', birth);
+  let player = createInitialPlayerState({
+    name: 'Balanced Prospect',
+    gender: 'male',
+    preferredPosition: 'FWD',
+    appearance: rollRandomAppearance('BAL-LOOK', 'male'),
+    birth,
+    world,
+  });
+  const club = world.clubs[player.contract.clubId]!;
+  assert.equal(player.weeklyActionsRemaining, 3);
+  assert.equal(player.weeklyFreeRestUsed, false);
+  assert.equal(player.weeklyPaidPhysioUsed, false);
+  assert.equal(player.bootDurability, 100);
+
+  // 1. Free rest cap (1/week, +20 energy, costs 1 AP) + Paid Physio Clinic cap (1/week, +10 energy, costs funds)
+  const tiredPlayer = { ...player, energy: 45, money: 5000 };
+  const rest1 = applyTraining(tiredPlayer, 'recovery', club);
+  assert.equal(rest1.blockedReason, undefined);
+  assert.equal(rest1.player.energy, 65);
+  assert.equal(rest1.player.weeklyActionsRemaining, 2);
+  assert.equal(rest1.player.weeklyFreeRestUsed, true);
+
+  const rest2 = applyTraining(rest1.player, 'recovery', club);
+  assert.equal(rest2.blockedReason, 'rest_limit', 'Second free rest in the same week must be blocked');
+
+  const physioCost = getPhysioClinicCost(rest1.player);
+  const physio1 = applyTraining(rest1.player, 'physio_clinic', club);
+  assert.equal(physio1.blockedReason, undefined);
+  assert.equal(physio1.player.energy, 75);
+  assert.equal(physio1.player.money, 5000 - physioCost);
+  assert.equal(physio1.player.weeklyActionsRemaining, 1);
+  assert.equal(physio1.player.weeklyPaidPhysioUsed, true);
+
+  const physio2 = applyTraining(physio1.player, 'physio_clinic', club);
+  assert.equal(physio2.blockedReason, 'physio_limit', 'Second paid physio clinic in the same week must be blocked');
+
+  // 3rd action succeeds, 4th action blocked by no_actions until advanceWeek resets to 3
+  const thirdAction = applyTraining(physio1.player, 'shooting', club);
+  assert.equal(thirdAction.blockedReason, undefined);
+  assert.equal(thirdAction.player.weeklyActionsRemaining, 0);
+
+  const fourthAction = applyTraining(thirdAction.player, 'passing', club);
+  assert.equal(fourthAction.blockedReason, 'no_actions');
+
+  const nextWeekRes = advanceWeek(thirdAction.player, world);
+  assert.equal(nextWeekRes.player.weeklyActionsRemaining, 3);
+  assert.equal(nextWeekRes.player.weeklyFreeRestUsed, false);
+  assert.equal(nextWeekRes.player.weeklyPaidPhysioUsed, false);
+
+  // 2. Non-linear high-OVR XP curve prevents single-drill stat jumping at 85+
+  const elitePlayer = {
+    ...player,
+    energy: 95,
+    attributes: {
+      ...player.attributes,
+      finishing: 88,
+      shotPower: 87,
+      longShots: 86,
+      composure: 88,
+    },
+    attributeXp: { finishing: 0, shotPower: 0, longShots: 0, composure: 0 },
+  };
+  const eliteDrill = applyTraining(elitePlayer, 'shooting', club);
+  assert.equal(eliteDrill.blockedReason, undefined);
+  assert.equal(eliteDrill.xpGainedStats.length, 4);
+  assert.equal(eliteDrill.gainedStats.length, 0, '85+ rating requires 950 XP so 1 drill adds XP without instant +1');
+  assert.ok((eliteDrill.player.attributeXp.finishing ?? 0) > 0);
+  assert.ok(getEffectivePotentialCeiling(elitePlayer) >= elitePlayer.birth.hiddenPotentialCeiling);
+
+  // 3. Overtraining risk below 30% energy triggers muscular strain across vulnerable seeds
+  let triggeredOvertrain = false;
+  for (let i = 0; i < 40 && !triggeredOvertrain; i++) {
+    const fatigued = {
+      ...player,
+      age: 18 + (i % 5),
+      energy: 18,
+      weeklyActionsRemaining: 3,
+      birth: { ...player.birth, injuryProneness: 90 },
+    };
+    const res = applyTraining(fatigued, 'physical', club);
+    if (res.overtrainingInjury) triggeredOvertrain = true;
+  }
+  assert.ok(triggeredOvertrain, 'Training repeatedly below 30% energy must trigger overtraining injury risk');
+
+  // 4. Squad hierarchy earned promotion & boot wear/repair
+  const firstFix = world.fixtures.find((f) => f.homeClubId === club.id || f.awayClubId === club.id)!;
+  const mockSess = createMatchSession({
+    fixture: firstFix,
+    homeClub: resolveFixtureClub(firstFix.homeClubId, world),
+    awayClub: resolveFixtureClub(firstFix.awayClubId, world),
+    player,
+    seed: world.seed,
+  });
+  const highRatingSess: MatchSession = {
+    ...mockSess,
+    phase: 'fulltime',
+    homeGoals: 3,
+    awayGoals: 0,
+    playerGoals: 2,
+    playerRating: 9.2,
+    playerStamina: 75,
+  };
+  const prospectReady = {
+    ...player,
+    managerTrust: 80,
+    seasonAppearances: 6,
+    bootDurability: 90,
+    contract: { ...player.contract, squadRole: 'prospect' as SquadRole },
+  };
+  const matchPost = applyMatchResult(prospectReady, world, highRatingSess);
+  assert.equal(matchPost.player.contract.squadRole, 'rotation', 'Strong performance & trust should promote prospect -> rotation');
+  assert.ok((matchPost.player.bootDurability ?? 100) < 90, 'Match should wear down boot durability');
+
+  const repairCost = getBootRepairCost(matchPost.player);
+  const repairedBoots = repairMatchBoots({ ...matchPost.player, money: 5000 });
+  assert.equal(repairedBoots.bootDurability, 100);
+  assert.equal(repairedBoots.money, 5000 - repairCost);
+
+  // 5. UI Thai localization regression checks for CareerHubPage progression & league headers
+  const careerHubSrc = fs.readFileSync('src/ui/pages/CareerHubPage.tsx', 'utf8');
+  assert.ok(careerHubSrc.includes('weeklyActionsExhausted'));
+  assert.ok(careerHubSrc.includes('overtrainingWarning'));
+  assert.ok(careerHubSrc.includes('physio_clinic'));
+  assert.ok(careerHubSrc.includes('repairMatchBoots'));
+  assert.ok(careerHubSrc.includes("tr(language, 'P', 'แข่ง')"));
+  assert.ok(careerHubSrc.includes("tr(language, 'Pts', 'คะแนน')"));
+}
+
 testZeroUnicodeEmojis();
 testThaiBilateralSpacing();
 testEtheriaCatalogAndContent();
 testFateDeterminismAndSimulation();
 testUiFxAndMotionModules();
-console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, refined multi-layered UI, continuous 3D ball physics, and authentic sporting career simulation verified.');
+testHeroicCutInAndMatchBugfixes();
+testGlobalCatalogAndLeaguesExpansion();
+testAuditHardeningAndLocalization();
+testProgressionBalanceOverhaul();
+console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, global 32-nation/38-league/410+ copyright-safe clubs catalog, crests/kits, promotion/relegation, progression balance, audit hardening, and authentic match simulation verified.');

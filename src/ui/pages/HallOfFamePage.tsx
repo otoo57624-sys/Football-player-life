@@ -18,7 +18,7 @@ export function HallOfFamePage({ language, entries, onBack }: HallOfFamePageProp
 
   return (
     <div className="min-h-screen py-6 px-3 sm:px-6 max-w-5xl mx-auto space-y-5">
-      <div className="pixel-panel px-4 py-3 pr-24 sm:pr-32 flex items-center justify-between gap-3 overflow-hidden">
+      <div className="pixel-panel px-4 py-3 pr-14 sm:pr-32 flex flex-wrap items-center justify-between gap-2 sm:gap-3 overflow-hidden">
         <button
           type="button"
           onClick={() => {
@@ -90,8 +90,11 @@ export function HallOfFamePage({ language, entries, onBack }: HallOfFamePageProp
                     {tr(language, entry.endingTitleEn, entry.endingTitleTh)}
                   </p>
                   <p className="text-xs text-slate-200 tabular-nums">
-                    {entry.primaryRole} · OVR {entry.peakOvr} · {entry.careerAppearances} Apps ·{' '}
-                    {entry.careerGoals} G · {entry.trophiesCount} Trophies
+                    {tr(
+                      language,
+                      `${entry.primaryRole} · OVR ${entry.peakOvr} · ${entry.careerAppearances} Apps · ${entry.careerGoals} G · ${entry.trophiesCount} Trophies`,
+                      `${entry.primaryRole} · OVR ${entry.peakOvr} · ${entry.careerAppearances} นัด · ${entry.careerGoals} ประตู · ${entry.trophiesCount} ถ้วยแชมป์`,
+                    )}
                   </p>
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">

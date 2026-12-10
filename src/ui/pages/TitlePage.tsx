@@ -1,10 +1,11 @@
 import type { CSSProperties } from 'react';
 import { I18N, tr } from '../../data/i18n';
 import { pixelAudio } from '../../engine/audio';
+import { getClubDisplayName, resolveFixtureClub } from '../../engine/careerEngine';
 import type { Language, SaveSlot } from '../../engine/types';
 import { AnimatedNumber } from '../PixelFx';
 import { PixelIcon } from '../PixelIcon';
-import { PixelPortrait } from '../PixelPortrait';
+import { PixelClubCrest, PixelPortrait } from '../PixelPortrait';
 
 type TitlePageProps = {
   language: Language;
@@ -78,14 +79,14 @@ export function TitlePage({
           {/* Animated 16-bit Broadcast Marquee Ticker */}
           <div className="pixel-ticker-viewport pixel-panel-dark border-cyan-500/40 py-1.5 px-2 text-[11px] font-bold text-cyan-200">
             <div className="pixel-ticker-track">
-              <span>1 IN 8,000,000,000 FATE ORIGIN</span>
-              <span className="text-amber-300">60 FPS DYNAMIC 2D PIXEL MATCH</span>
-              <span className="text-emerald-300">20 NATIONS · 10 ROLES · 30 BADGES</span>
-              <span className="text-sky-300">64x64 ETHERIA PIXEL PORTRAIT STUDIO</span>
-              <span>1 IN 8,000,000,000 FATE ORIGIN</span>
-              <span className="text-amber-300">60 FPS DYNAMIC 2D PIXEL MATCH</span>
-              <span className="text-emerald-300">20 NATIONS · 10 ROLES · 30 BADGES</span>
-              <span className="text-sky-300">64x64 ETHERIA PIXEL PORTRAIT STUDIO</span>
+              <span>{tr(language, '1 IN 8,000,000,000 FATE ORIGIN', 'ชะตาชีวิต 1 ใน 8,000,000,000 คน')}</span>
+              <span className="text-amber-300">{tr(language, '60 FPS DYNAMIC 2D PIXEL MATCH', 'แมตช์พิกเซล 2D เคลื่อนไหวลื่นไหล 60 FPS')}</span>
+              <span className="text-emerald-300">{tr(language, '32 NATIONS · 38 LEAGUES · 410+ CLUBS · 30 BADGES', '32 ชาติ · 38 ลีก · 410+ สโมสร · 30 ตราความสำเร็จ')}</span>
+              <span className="text-sky-300">{tr(language, '64x64 ETHERIA PIXEL PORTRAIT STUDIO', 'สตูดิโอพอร์ตเทรตพิกเซล 64x64')}</span>
+              <span>{tr(language, '1 IN 8,000,000,000 FATE ORIGIN', 'ชะตาชีวิต 1 ใน 8,000,000,000 คน')}</span>
+              <span className="text-amber-300">{tr(language, '60 FPS DYNAMIC 2D PIXEL MATCH', 'แมตช์พิกเซล 2D เคลื่อนไหวลื่นไหล 60 FPS')}</span>
+              <span className="text-emerald-300">{tr(language, '32 NATIONS · 38 LEAGUES · 410+ CLUBS · 30 BADGES', '32 ชาติ · 38 ลีก · 410+ สโมสร · 30 ตราความสำเร็จ')}</span>
+              <span className="text-sky-300">{tr(language, '64x64 ETHERIA PIXEL PORTRAIT STUDIO', 'สตูดิโอพอร์ตเทรตพิกเซล 64x64')}</span>
             </div>
           </div>
 
@@ -145,12 +146,12 @@ export function TitlePage({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
               {saveSlots.map((slot, idx) => {
-                const club = slot.world.clubs[slot.player.contract.clubId];
+                const club = resolveFixtureClub(slot.player.contract.clubId, slot.world);
                 return (
                   <div
                     key={slot.slotId}
                     style={{ '--stagger': idx } as CSSProperties}
-                    className="pixel-panel-dark animate-stagger-in p-3.5 flex items-center justify-between gap-3"
+                    className="pixel-panel-dark animate-stagger-in p-3.5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <PixelPortrait
@@ -158,20 +159,27 @@ export function TitlePage({
                         kitPrimary={club?.primaryColor}
                         kitSecondary={club?.secondaryColor}
                         kitAccent={club?.accentColor}
+                        kitPattern={club?.kitPattern}
                         size={58}
                       />
                       <div className="min-w-0 space-y-0.5">
                         <div className="flex items-center gap-1.5">
-                          <span
-                            className="w-2.5 h-2.5 border border-white/60 shrink-0"
-                            style={{ backgroundColor: club?.primaryColor ?? '#10b981' }}
-                          />
+                          {club ? (
+                            <PixelClubCrest club={club} size={20} className="shrink-0" />
+                          ) : (
+                            <span
+                              className="w-2.5 h-2.5 border border-white/60 shrink-0"
+                              style={{ backgroundColor: '#10b981' }}
+                            />
+                          )}
                           <p className="text-sm font-bold text-white truncate">
                             {slot.player.name}
                           </p>
                         </div>
-                        <div className="flex items-center gap-2 text-xs text-emerald-300 font-bold">
-                          <span className="truncate">{club?.name ?? '-'}</span>
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-emerald-300 font-bold">
+                          <span className="truncate">
+                            {club ? getClubDisplayName(club, language) : '-'}
+                          </span>
                           <span className="text-slate-400">·</span>
                           <span className="text-amber-300 tabular-nums shrink-0">
                             {slot.player.primaryRole} · OVR{' '}

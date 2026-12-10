@@ -17,7 +17,10 @@ export type SfxKind =
   | 'hover'
   | 'swoosh'
   | 'coin'
-  | 'celebrate';
+  | 'celebrate'
+  | 'cutin_goal'
+  | 'cutin_assist'
+  | 'cutin_save';
 
 type NoteStep = {
   lead: number; // MIDI note, 0 = rest
@@ -156,17 +159,21 @@ class PixelAudioEngine {
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
-    if (!this.ctx) {
-      const AudioCtor =
-        window.AudioContext ||
-        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AudioCtor) return null;
-      this.ctx = new AudioCtor();
+    try {
+      if (!this.ctx) {
+        const AudioCtor =
+          window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtor) return null;
+        this.ctx = new AudioCtor();
+      }
+      if (this.ctx.state === 'suspended') {
+        void this.ctx.resume().catch(() => undefined);
+      }
+      return this.ctx;
+    } catch {
+      return null;
     }
-    if (this.ctx.state === 'suspended') {
-      void this.ctx.resume().catch(() => undefined);
-    }
-    return this.ctx;
   }
 
   public unlock(): void {
@@ -216,36 +223,40 @@ class PixelAudioEngine {
     if (this.settings.bgmMuted || this.settings.bgmVolume <= 0) return;
     const ctx = this.ctx;
     if (!ctx || ctx.state !== 'running') return;
-    const track = TRACKS[this.currentTrack];
-    const step = track.steps[this.stepIdx % track.steps.length]!;
-    this.stepIdx = (this.stepIdx + 1) % track.steps.length;
-    const now = ctx.currentTime;
-    const masterVol = this.settings.bgmVolume * 0.08;
+    try {
+      const track = TRACKS[this.currentTrack];
+      const step = track.steps[this.stepIdx % track.steps.length]!;
+      this.stepIdx = (this.stepIdx + 1) % track.steps.length;
+      const now = ctx.currentTime;
+      const masterVol = Math.max(0.001, this.settings.bgmVolume * 0.08);
 
-    if (step.lead > 0) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(midiToFreq(step.lead), now);
-      gain.gain.setValueAtTime(masterVol, now);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.17);
-    }
+      if (step.lead > 0) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(midiToFreq(step.lead), now);
+        gain.gain.setValueAtTime(masterVol, now);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.17);
+      }
 
-    if (step.bass > 0) {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(midiToFreq(step.bass), now);
-      gain.gain.setValueAtTime(masterVol * 1.15, now);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.22);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.23);
+      if (step.bass > 0) {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(midiToFreq(step.bass), now);
+        gain.gain.setValueAtTime(masterVol * 1.15, now);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.22);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.23);
+      }
+    } catch {
+      /* ignore audio playback interruption */
     }
   }
 
@@ -253,53 +264,63 @@ class PixelAudioEngine {
     if (this.settings.sfxMuted || this.settings.sfxVolume <= 0) return;
     const ctx = this.ensureContext();
     if (!ctx) return;
-    const now = ctx.currentTime;
-    const vol = this.settings.sfxVolume * 0.18;
+    try {
+      const now = ctx.currentTime;
+      const vol = Math.max(0.001, this.settings.sfxVolume * 0.18);
 
-    const tone = (
-      type: OscillatorType,
-      freqStart: number,
-      freqEnd: number,
-      duration: number,
-      delay = 0,
-      gainScale = 1,
-    ) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freqStart, now + delay);
-      osc.frequency.exponentialRampToValueAtTime(Math.max(30, freqEnd), now + delay + duration);
-      gain.gain.setValueAtTime(vol * gainScale, now + delay);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + delay + duration);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now + delay);
-      osc.stop(now + delay + duration + 0.01);
-    };
+      const tone = (
+        type: OscillatorType,
+        freqStart: number,
+        freqEnd: number,
+        duration: number,
+        delay = 0,
+        gainScale = 1,
+      ) => {
+        if (!Number.isFinite(freqStart) || !Number.isFinite(freqEnd) || !Number.isFinite(duration) || duration <= 0) {
+          return;
+        }
+        const safeStart = Math.max(20, freqStart);
+        const safeEnd = Math.max(30, freqEnd);
+        const safeDur = Math.max(0.01, duration);
+        const safeDelay = Math.max(0, delay);
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(safeStart, now + safeDelay);
+        osc.frequency.exponentialRampToValueAtTime(safeEnd, now + safeDelay + safeDur);
+        gain.gain.setValueAtTime(Math.max(0.001, vol * gainScale), now + safeDelay);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + safeDelay + safeDur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + safeDelay);
+        osc.stop(now + safeDelay + safeDur + 0.01);
+      };
 
-    const noiseBurst = (duration: number, filterFreq: number, gainScale = 0.7) => {
-      const bufferSize = Math.floor(ctx.sampleRate * duration);
-      const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < bufferSize; i++) {
-        data[i] = Math.random() * 2 - 1;
-      }
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'bandpass';
-      filter.frequency.setValueAtTime(filterFreq, now);
-      const gain = ctx.createGain();
-      gain.gain.setValueAtTime(vol * gainScale, now);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
-      source.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-      source.start(now);
-      source.stop(now + duration + 0.01);
-    };
+      const noiseBurst = (duration: number, filterFreq: number, gainScale = 0.7) => {
+        const safeDur = Math.max(0.01, Number.isFinite(duration) ? duration : 0.05);
+        const safeFreq = Math.max(40, Number.isFinite(filterFreq) ? filterFreq : 800);
+        const bufferSize = Math.max(1, Math.floor(ctx.sampleRate * safeDur));
+        const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          data[i] = Math.random() * 2 - 1;
+        }
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(safeFreq, now);
+        const gain = ctx.createGain();
+        gain.gain.setValueAtTime(Math.max(0.001, vol * gainScale), now);
+        gain.gain.exponentialRampToValueAtTime(0.0008, now + safeDur);
+        source.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        source.start(now);
+        source.stop(now + safeDur + 0.01);
+      };
 
-    switch (kind) {
+      switch (kind) {
       case 'click':
         tone('square', 680, 920, 0.045, 0, 0.65);
         break;
@@ -363,6 +384,34 @@ class PixelAudioEngine {
         tone('square', 784, 784, 0.08, 0.16, 0.8);
         tone('square', 1046, 1046, 0.24, 0.24, 0.9);
         break;
+      case 'cutin_goal':
+        // Stadium horn chord + rapid heroic arpeggio + sustained crowd roar
+        tone('square', 523.25, 523.25, 0.09, 0, 0.9);
+        tone('square', 659.25, 659.25, 0.09, 0.08, 0.95);
+        tone('square', 783.99, 783.99, 0.11, 0.16, 1.0);
+        tone('square', 1046.5, 1046.5, 0.42, 0.26, 1.05);
+        tone('sawtooth', 261.63, 261.63, 0.45, 0.26, 0.55);
+        noiseBurst(0.85, 1150, 0.95);
+        break;
+      case 'cutin_assist':
+        // Electric playmaker chime + rising pass chord + crowd cheer
+        tone('triangle', 587.33, 587.33, 0.08, 0, 0.85);
+        tone('square', 739.99, 739.99, 0.09, 0.07, 0.9);
+        tone('square', 880, 880, 0.12, 0.15, 0.95);
+        tone('square', 1174.66, 1174.66, 0.36, 0.25, 1.0);
+        noiseBurst(0.68, 1250, 0.8);
+        break;
+      case 'cutin_save':
+        // Impact block thud + triumphant emerald GK fanfare + stadium roar
+        tone('triangle', 220, 90, 0.14, 0, 1.0);
+        tone('square', 493.88, 493.88, 0.09, 0.06, 0.85);
+        tone('square', 659.25, 659.25, 0.11, 0.14, 0.9);
+        tone('square', 987.77, 987.77, 0.38, 0.24, 1.0);
+        noiseBurst(0.75, 980, 0.88);
+        break;
+      }
+    } catch {
+      /* ignore audio context exceptions */
     }
   }
 }

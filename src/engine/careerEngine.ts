@@ -1,12 +1,15 @@
 import { ACHIEVEMENTS, LIFE_EVENTS, evaluateCareerEnding } from '../data/eventsAndAchievements';
-import { enforceThaiBilateralSpacing } from '../data/i18n';
-import { AGENTS, LIFESTYLE_ASSETS, PLAYSTYLE_TRAITS } from '../data/worldCatalog';
+import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog';
+import { enforceThaiBilateralSpacing, TACTICAL_STYLE_LABELS } from '../data/i18n';
+import { AGENTS, LIFESTYLE_ASSETS, NATIONS, PLAYSTYLE_TRAITS } from '../data/worldCatalog';
 import { createRng } from './prng';
 import type {
   Attributes,
   Club,
+  ContinentId,
   HallOfFameEntry,
   InjuryState,
+  Language,
   League,
   LifeEvent,
   LifeEventChoice,
@@ -19,7 +22,13 @@ import type {
   TransferOffer,
   WorldState,
 } from './types';
-import { calculateOvr, generateSeasonFixturesForLeague, generateTeammatesForClub } from './worldGen';
+import {
+  buildDeterministicClubCrest,
+  buildDeterministicKitPattern,
+  calculateOvr,
+  generateSeasonFixturesForLeague,
+  generateTeammatesForClub,
+} from './worldGen';
 
 const SAVE_STORAGE_KEY = 'fpl_1in8b_save_slots_v1';
 const HOF_STORAGE_KEY = 'fpl_1in8b_hall_of_fame_v1';
@@ -31,6 +40,164 @@ const INJURIES: { id: string; nameEn: string; nameTh: string; severity: InjurySt
   { id: 'inj_concussion', nameEn: 'Match Concussion', nameTh: 'กระทบกระเทือนศีรษะในสนาม', severity: 'minor', weeks: 2 },
   { id: 'inj_acl', nameEn: 'Cruciate Ligament Tear', nameTh: 'เอ็นไขว้หน้าเข่าฉีกขาด', severity: 'severe', weeks: 10 },
 ];
+
+export function getClubDisplayName(club: Club, language: Language): string {
+  return language === 'th' ? club.nameTh || club.name : club.name;
+}
+
+export function getStadiumDisplayName(club: Club, language: Language): string {
+  return language === 'th' ? club.stadiumNameTh || club.stadiumName : club.stadiumName;
+}
+
+export function resolveFixtureClub(clubId: string, world: WorldState): Club {
+  const existing = world.clubs[clubId];
+  if (existing) return existing;
+
+  if (clubId.startsWith('nat_')) {
+    const nationId = clubId.slice(4);
+    const nation = world.nations.find((n) => n.id === nationId) ?? NATIONS[0]!;
+    const base =
+      nation.regionTier === 1 ? 86 : nation.regionTier === 2 ? 77 : nation.regionTier === 3 ? 68 : 57;
+    return {
+      id: clubId,
+      name: `${nation.nameEn} National XI`,
+      nameTh: enforceThaiBilateralSpacing(`ทีมชาติ${nation.nameTh}`),
+      shortCode: nation.code,
+      nationId: nation.id,
+      continent: nation.continent ?? 'europe',
+      leagueId: `nat_circuit_${nation.continent ?? 'global'}`,
+      tier: 1,
+      reputation: base + 6,
+      ambition: 95,
+      budget: 0,
+      stadiumName: `${nation.nameEn} National Stadium`,
+      stadiumNameTh: enforceThaiBilateralSpacing(`สนามกีฬาแห่งชาติ ${nation.nameTh}`),
+      stadiumCapacity: nation.regionTier === 1 ? 78000 : nation.regionTier === 2 ? 60000 : 45000,
+      tacticalStyle: nation.regionTier === 1 ? 'gegenpress' : 'counter',
+      managerName: `${nation.code} Head Coach`,
+      managerPatience: 75,
+      primaryColor: nation.primaryColor,
+      secondaryColor: nation.secondaryColor,
+      accentColor: nation.accentColor,
+      kitPattern: 'sash',
+      crest: { shape: 'shield', pattern: 'sash', symbol: 'crown' },
+      attackRating: base,
+      midfieldRating: base,
+      defenseRating: base,
+    };
+  }
+
+  const firstClub = Object.values(world.clubs)[0];
+  if (firstClub) return firstClub;
+
+  const fallbackNation = world.nations[0] ?? NATIONS[0]!;
+  return {
+    id: clubId || 'fallback_fc',
+    name: 'Independent FC',
+    nameTh: enforceThaiBilateralSpacing('สโมสรอิสระเอฟซี'),
+    shortCode: 'IND',
+    nationId: fallbackNation.id,
+    continent: fallbackNation.continent ?? 'europe',
+    leagueId: world.leagues[0]?.id ?? 'fallback_league',
+    tier: 1,
+    reputation: 60,
+    ambition: 60,
+    budget: 500000,
+    stadiumName: 'Municipal Ground',
+    stadiumNameTh: enforceThaiBilateralSpacing('สนามกีฬาเทศบาล'),
+    stadiumCapacity: 12000,
+    tacticalStyle: 'counter',
+    managerName: 'Coach',
+    managerPatience: 70,
+    primaryColor: fallbackNation.primaryColor,
+    secondaryColor: fallbackNation.secondaryColor,
+    accentColor: fallbackNation.accentColor,
+    kitPattern: 'solid',
+    crest: { shape: 'shield', pattern: 'solid', symbol: 'ball' },
+    attackRating: 60,
+    midfieldRating: 60,
+    defenseRating: 60,
+  };
+}
+
+function sortLeagueStandings(rows: League['standings']): League['standings'] {
+  return [...rows].sort(
+    (a, b) =>
+      b.points - a.points ||
+      b.goalsFor - b.goalsAgainst - (a.goalsFor - a.goalsAgainst) ||
+      b.goalsFor - a.goalsFor,
+  );
+}
+
+function simulateGlobalStandingsToWeek(
+  leagues: League[],
+  clubs: Record<string, Club>,
+  week: number,
+  seed: string,
+  season: number,
+  excludeLeagueIds: Set<string> = new Set(),
+): League[] {
+  const clampedWeek = Math.min(40, Math.max(1, week));
+  return leagues.map((lg) => {
+    if (excludeLeagueIds.has(lg.id)) return lg;
+    const n = lg.clubIds.length;
+    if (n < 2) return lg;
+
+    const totalRounds = (n <= 6 ? 3 : 2) * (n - 1);
+    const targetPlayed = Math.min(totalRounds, Math.max(1, Math.round((clampedWeek / 40) * totalRounds)));
+    const currentMinPlayed = lg.standings.reduce(
+      (min, r) => Math.min(min, r.played),
+      lg.standings[0]?.played ?? 0,
+    );
+    if (currentMinPlayed >= targetPlayed) return lg;
+
+    const rows = lg.standings.map((r) => ({ ...r }));
+    const rowById = new Map(rows.map((r) => [r.clubId, r]));
+
+    for (let roundIdx = currentMinPlayed; roundIdx < targetPlayed; roundIdx++) {
+      const rng = createRng(`GLB::${seed}::${season}::${lg.id}::${roundIdx}`);
+      const shuffled = rng.shuffle([...lg.clubIds]);
+      for (let i = 0; i + 1 < shuffled.length; i += 2) {
+        const homeId = shuffled[i]!;
+        const awayId = shuffled[i + 1]!;
+        const h = clubs[homeId];
+        const a = clubs[awayId];
+        const hRow = rowById.get(homeId);
+        const aRow = rowById.get(awayId);
+        if (!hRow || !aRow) continue;
+
+        const hStr = h ? (h.attackRating + h.midfieldRating + h.defenseRating) / 3 : 60;
+        const aStr = a ? (a.attackRating + a.midfieldRating + a.defenseRating) / 3 : 60;
+        const diff = (hStr + 2 - aStr) * 0.045;
+        const hg = Math.max(0, Math.min(5, Math.round(rng.float(0.25, 2.25) + Math.max(0, diff))));
+        const ag = Math.max(0, Math.min(5, Math.round(rng.float(0.15, 2.05) + Math.max(0, -diff))));
+
+        hRow.played += 1;
+        aRow.played += 1;
+        hRow.goalsFor += hg;
+        hRow.goalsAgainst += ag;
+        aRow.goalsFor += ag;
+        aRow.goalsAgainst += hg;
+        if (hg > ag) {
+          hRow.won += 1;
+          hRow.points += 3;
+          aRow.lost += 1;
+        } else if (ag > hg) {
+          aRow.won += 1;
+          aRow.points += 3;
+          hRow.lost += 1;
+        } else {
+          hRow.drawn += 1;
+          aRow.drawn += 1;
+          hRow.points += 1;
+          aRow.points += 1;
+        }
+      }
+    }
+
+    return { ...lg, standings: sortLeagueStandings(rows) };
+  });
+}
 
 export function checkAndUnlockTraits(player: PlayerState): PlayerState {
   const nextUnlocked = [...player.unlockedTraits];
@@ -91,7 +258,9 @@ export function checkAndUnlockAchievements(
   );
   unlock(
     'ach_continental_king',
-    player.trophiesWon.some((t) => t.type === 'continental_cup'),
+    player.trophiesWon.some(
+      (t) => t.type === 'continental_cup' || t.type === 'global_club_cup',
+    ),
   );
   unlock(
     'ach_golden_boot',
@@ -133,18 +302,126 @@ export function checkAndUnlockAchievements(
   return { ...player, unlockedAchievementIds: unlocked };
 }
 
-export function applyTraining(player: PlayerState, focus: TrainingFocus): {
-  player: PlayerState;
-  gainedStats: string[];
+export const MAX_WEEKLY_ACTIONS = 3;
+
+export function getPhysioClinicCost(player: PlayerState): number {
+  return Math.max(80, Math.min(2500, Math.round((player.contract?.weeklyWage ?? 200) * 0.35)));
+}
+
+export function getBootRepairCost(player: PlayerState): number {
+  if (player.ownedAssetIds.includes('boots_signature_deal')) return 350;
+  if (player.ownedAssetIds.includes('boots_pro_carbon')) return 180;
+  return 90;
+}
+
+export function repairMatchBoots(player: PlayerState): PlayerState {
+  const cur = player.bootDurability ?? 100;
+  if (cur >= 100) return player;
+  const cost = getBootRepairCost(player);
+  if (player.money < cost) return player;
+  return {
+    ...player,
+    money: Math.max(0, player.money - cost),
+    bootDurability: 100,
+  };
+}
+
+export function getAttributeXpThreshold(rating: number): number {
+  if (rating < 65) return 100;
+  if (rating < 75) return 240;
+  if (rating < 85) return 520;
+  return 950;
+}
+
+export function getEffectivePotentialCeiling(player: PlayerState): number {
+  return Math.min(
+    99,
+    player.birth.hiddenPotentialCeiling +
+      (player.potentialCeilingBonus ?? 0) +
+      Math.min(4, Math.floor(player.discipline / 30)),
+  );
+}
+
+export function getWeeklyTaxRate(weeklyWage: number): number {
+  if (weeklyWage >= 25000) return 0.24;
+  if (weeklyWage >= 8000) return 0.18;
+  if (weeklyWage >= 2000) return 0.12;
+  return 0.06;
+}
+
+function applyAttributeXpGains(
+  player: PlayerState,
+  xpGains: Partial<Record<keyof Attributes, number>>,
+): {
+  nextAttrs: Attributes;
+  nextXp: Partial<Record<keyof Attributes, number>>;
+  nextNeglected: Partial<Record<keyof Attributes, number>>;
+  leveledUp: (keyof Attributes)[];
+  xpTrained: (keyof Attributes)[];
 } {
-  if (player.injury && focus !== 'recovery') {
-    return { player, gainedStats: [] };
+  const nextAttrs: Attributes = { ...player.attributes };
+  const nextXp: Partial<Record<keyof Attributes, number>> = { ...(player.attributeXp ?? {}) };
+  const nextNeglected: Partial<Record<keyof Attributes, number>> = {
+    ...(player.attributeWeeksNeglected ?? {}),
+  };
+  const leveledUp: (keyof Attributes)[] = [];
+  const xpTrained: (keyof Attributes)[] = [];
+
+  for (const [k, rawGain] of Object.entries(xpGains)) {
+    const stat = k as keyof Attributes;
+    const gain = Math.max(0, Math.round(rawGain ?? 0));
+    if (gain <= 0) continue;
+
+    nextNeglected[stat] = 0;
+    const current = nextAttrs[stat];
+    if (current >= 99) {
+      nextXp[stat] = 0;
+      continue;
+    }
+
+    xpTrained.push(stat);
+    let totalXp = Math.max(0, (nextXp[stat] ?? 0) + gain);
+    const threshold = getAttributeXpThreshold(current);
+
+    if (totalXp >= threshold) {
+      nextAttrs[stat] = Math.min(99, current + 1);
+      totalXp = Math.min(totalXp - threshold, Math.round(getAttributeXpThreshold(nextAttrs[stat]) * 0.65));
+      leveledUp.push(stat);
+    }
+    nextXp[stat] = totalXp;
   }
 
-  const nextAttrs: Attributes = { ...player.attributes };
-  const gainedStats: string[] = [];
+  return { nextAttrs, nextXp, nextNeglected, leveledUp, xpTrained };
+}
+
+export type TrainingBlockedReason =
+  | 'no_actions'
+  | 'rest_limit'
+  | 'physio_limit'
+  | 'no_funds'
+  | 'injured'
+  | 'low_energy';
+
+export function applyTraining(
+  player: PlayerState,
+  focus: TrainingFocus,
+  club?: Club,
+): {
+  player: PlayerState;
+  gainedStats: string[];
+  xpGainedStats: string[];
+  blockedReason?: TrainingBlockedReason;
+  overtrainingInjury?: InjuryState | null;
+} {
+  const actionsLeft = player.weeklyActionsRemaining ?? MAX_WEEKLY_ACTIONS;
+  if (actionsLeft <= 0) {
+    return { player, gainedStats: [], xpGainedStats: [], blockedReason: 'no_actions' };
+  }
 
   if (focus === 'recovery') {
+    if (player.weeklyFreeRestUsed) {
+      return { player, gainedStats: [], xpGainedStats: [], blockedReason: 'rest_limit' };
+    }
     const healBoost = player.ownedAssetIds.includes('staff_physio') ? 1 : 0;
     const nextInjury = player.injury
       ? player.injury.weeksRemaining - (1 + healBoost) <= 0
@@ -155,20 +432,59 @@ export function applyTraining(player: PlayerState, focus: TrainingFocus): {
     return {
       player: {
         ...player,
-        energy: Math.min(100, player.energy + 22),
-        morale: Math.min(100, player.morale + 5),
+        energy: Math.min(100, player.energy + 20),
+        morale: Math.min(100, player.morale + 4),
         injury: nextInjury,
+        weeklyActionsRemaining: actionsLeft - 1,
+        weeklyFreeRestUsed: true,
       },
       gainedStats: ['energy'],
+      xpGainedStats: ['energy'],
     };
   }
 
-  if (player.energy < 14) {
-    return { player, gainedStats: [] };
+  if (focus === 'physio_clinic') {
+    if (player.weeklyPaidPhysioUsed) {
+      return { player, gainedStats: [], xpGainedStats: [], blockedReason: 'physio_limit' };
+    }
+    const cost = getPhysioClinicCost(player);
+    if (player.money < cost) {
+      return { player, gainedStats: [], xpGainedStats: [], blockedReason: 'no_funds' };
+    }
+    const healBoost = player.ownedAssetIds.includes('staff_physio') ? 1 : 0;
+    const nextInjury = player.injury
+      ? player.injury.weeksRemaining - (2 + healBoost) <= 0
+        ? null
+        : { ...player.injury, weeksRemaining: player.injury.weeksRemaining - (2 + healBoost) }
+      : null;
+
+    return {
+      player: {
+        ...player,
+        money: Math.max(0, player.money - cost),
+        energy: Math.min(100, player.energy + 10),
+        morale: Math.min(100, player.morale + 3),
+        injury: nextInjury,
+        weeklyActionsRemaining: actionsLeft - 1,
+        weeklyPaidPhysioUsed: true,
+      },
+      gainedStats: ['energy'],
+      xpGainedStats: ['energy'],
+    };
   }
 
-  const rng = createRng(`TRN::${player.birth.seed}::${player.age}::${player.energy}::${focus}`);
-  const focusMap: Record<Exclude<TrainingFocus, 'recovery'>, (keyof Attributes)[]> = {
+  if (player.injury) {
+    return { player, gainedStats: [], xpGainedStats: [], blockedReason: 'injured' };
+  }
+
+  if (player.energy < 14) {
+    return { player, gainedStats: [], xpGainedStats: [], blockedReason: 'low_energy' };
+  }
+
+  const rng = createRng(
+    `TRN::${player.birth.seed}::${player.age}::${player.energy}::${actionsLeft}::${focus}`,
+  );
+  const focusMap: Record<Exclude<TrainingFocus, 'recovery' | 'physio_clinic'>, (keyof Attributes)[]> = {
     shooting: ['finishing', 'shotPower', 'longShots', 'composure'],
     passing: ['shortPassing', 'vision', 'crossing', 'ballControl'],
     dribbling: ['dribbling', 'ballControl', 'agility', 'acceleration'],
@@ -179,31 +495,73 @@ export function applyTraining(player: PlayerState, focus: TrainingFocus): {
     video_analysis: ['vision', 'positioning', 'composure', 'shortPassing'],
   };
 
-  const pool = focusMap[focus];
-  const ageFactor = player.age <= 22 ? 1.25 : player.age <= 29 ? 1.0 : 0.65;
-  const ceilingSoftCap = player.birth.hiddenPotentialCeiling + Math.min(6, Math.floor(player.discipline / 25));
-
-  for (const stat of pool) {
-    const current = nextAttrs[stat];
-    if (current < ceilingSoftCap && rng.chance(0.55 * ageFactor)) {
-      const bump = current < 60 && rng.chance(0.45) ? 2 : 1;
-      nextAttrs[stat] = Math.min(99, current + bump);
-      gainedStats.push(stat);
+  // Overtraining injury risk when starting drill below 30% energy
+  let overtrainingInjury: InjuryState | null = null;
+  if (player.energy < 30) {
+    const risk = 0.16 + (30 - player.energy) * 0.012 + player.birth.injuryProneness * 0.001;
+    if (rng.chance(risk)) {
+      const strain = INJURIES[rng.chance(0.55) ? 0 : 2]!;
+      overtrainingInjury = {
+        id: strain.id,
+        nameEn: strain.nameEn,
+        nameTh: strain.nameTh,
+        severity: strain.severity,
+        weeksRemaining: strain.weeks,
+        usedPainkillers: false,
+      };
     }
   }
 
-  const nextOvr = calculateOvr(nextAttrs, player.primaryRole);
+  const pool = focusMap[focus];
+  const ageFactor =
+    player.age <= 21 ? 1.18 : player.age <= 28 ? 1.0 : player.age <= 31 ? 0.78 : 0.56;
+  const facilityFactor = club ? 0.9 + (4 - Math.min(3, club.tier)) * 0.1 : 1.0;
+  const hasGoodBoots =
+    (player.bootDurability ?? 100) > 25 &&
+    (player.ownedAssetIds.includes('boots_pro_carbon') ||
+      player.ownedAssetIds.includes('boots_signature_deal') ||
+      player.ownedAssetIds.includes('boots_market'));
+  const bootFactor = hasGoodBoots ? 1.12 : 1.0;
+  const effectiveCeiling = getEffectivePotentialCeiling(player);
+
+  const xpMap: Partial<Record<keyof Attributes, number>> = {};
+  for (const stat of pool) {
+    const current = player.attributes[stat];
+    const baseXp = rng.int(54, 78);
+    const ceilingFactor =
+      current >= effectiveCeiling ? 0.18 : current >= effectiveCeiling - 3 ? 0.55 : 1.0;
+    const fatigueFactor = player.energy < 30 ? 0.7 : 1.0;
+    xpMap[stat] = Math.max(
+      6,
+      Math.round(baseXp * ageFactor * facilityFactor * bootFactor * ceilingFactor * fatigueFactor),
+    );
+  }
+
+  const xpResult = applyAttributeXpGains(player, xpMap);
+  const nextOvr = calculateOvr(xpResult.nextAttrs, player.primaryRole);
   let updated: PlayerState = {
     ...player,
-    attributes: nextAttrs,
+    attributes: xpResult.nextAttrs,
+    attributeXp: xpResult.nextXp,
+    attributeWeeksNeglected: xpResult.nextNeglected,
     ovr: nextOvr,
     energy: Math.max(0, player.energy - 14),
-    sharpness: Math.min(100, player.sharpness + 7),
+    sharpness: overtrainingInjury
+      ? Math.max(25, player.sharpness - 8)
+      : Math.min(100, player.sharpness + 7),
     managerTrust: Math.min(100, player.managerTrust + 1),
+    weeklyActionsRemaining: actionsLeft - 1,
+    injury: overtrainingInjury ?? player.injury,
+    longTermWear: overtrainingInjury ? Math.min(100, player.longTermWear + 4) : player.longTermWear,
   };
 
   updated = checkAndUnlockTraits(updated);
-  return { player: updated, gainedStats };
+  return {
+    player: updated,
+    gainedStats: xpResult.leveledUp,
+    xpGainedStats: xpResult.xpTrained,
+    overtrainingInjury,
+  };
 }
 
 export function applyMatchResult(
@@ -212,22 +570,32 @@ export function applyMatchResult(
   session: MatchSession,
 ): { player: PlayerState; world: WorldState; newlyInjured: InjuryState | null } {
   const rng = createRng(`POST::${world.seed}::${session.fixture.id}`);
-  const club = world.clubs[player.contract.clubId]!;
+  const club = world.clubs[player.contract.clubId] ?? resolveFixtureClub(player.contract.clubId, world);
   const isWin = session.isHomeUser
     ? session.homeGoals > session.awayGoals
     : session.awayGoals > session.homeGoals;
   const isDraw = session.homeGoals === session.awayGoals;
   const cleanSheet = session.isHomeUser ? session.awayGoals === 0 : session.homeGoals === 0;
 
-  const bonusPay =
-    player.contract.appearanceBonus + session.playerGoals * player.contract.goalBonus;
+  const safeGoals = Number.isFinite(session.playerGoals) ? Math.max(0, Math.round(session.playerGoals)) : 0;
+  const safeAssists = Number.isFinite(session.playerAssists) ? Math.max(0, Math.round(session.playerAssists)) : 0;
+  const safeSaves = Number.isFinite(session.playerSaves) ? Math.max(0, Math.round(session.playerSaves)) : 0;
+  const safeYellows = Number.isFinite(session.yellowCards) ? Math.max(0, Math.round(session.yellowCards)) : 0;
+  const safeRating = Number.isFinite(session.playerRating)
+    ? Math.min(10, Math.max(4.5, Number(session.playerRating.toFixed(1))))
+    : 6.4;
+  const safeStamina = Number.isFinite(session.playerStamina)
+    ? Math.min(100, Math.max(15, Math.round(session.playerStamina)))
+    : 55;
+
+  const bonusPay = player.contract.appearanceBonus + safeGoals * player.contract.goalBonus;
   const agent = AGENTS.find((a) => a.id === player.agentId) ?? AGENTS[0]!;
   const netBonus = Math.round(bonusPay * (1 - agent.commissionPct / 100));
 
   // Injury roll based on stamina, proneness, and long-term wear
   let newlyInjured: InjuryState | null = null;
   const injuryProb =
-    (session.playerStamina < 30 ? 0.14 : 0.025) +
+    (safeStamina < 30 ? 0.14 : 0.025) +
     player.birth.injuryProneness * 0.0005 +
     player.longTermWear * 0.0007;
 
@@ -249,15 +617,15 @@ export function applyMatchResult(
       return {
         ...f,
         played: true,
-        homeGoals: session.homeGoals,
-        awayGoals: session.awayGoals,
+        homeGoals: Number.isFinite(session.homeGoals) ? Math.max(0, Math.round(session.homeGoals)) : 0,
+        awayGoals: Number.isFinite(session.awayGoals) ? Math.max(0, Math.round(session.awayGoals)) : 0,
       };
     }
     if (f.week === session.fixture.week && !f.played) {
-      const h = world.clubs[f.homeClubId];
-      const a = world.clubs[f.awayClubId];
-      const hStr = h ? (h.attackRating + h.midfieldRating + h.defenseRating) / 3 : 60;
-      const aStr = a ? (a.attackRating + a.midfieldRating + a.defenseRating) / 3 : 60;
+      const h = world.clubs[f.homeClubId] ?? resolveFixtureClub(f.homeClubId, world);
+      const a = world.clubs[f.awayClubId] ?? resolveFixtureClub(f.awayClubId, world);
+      const hStr = (h.attackRating + h.midfieldRating + h.defenseRating) / 3;
+      const aStr = (a.attackRating + a.midfieldRating + a.defenseRating) / 3;
       const diff = (hStr - aStr) * 0.04;
       const hg = Math.max(0, Math.min(5, Math.round(rng.float(0.2, 2.3) + Math.max(0, diff))));
       const ag = Math.max(0, Math.min(5, Math.round(rng.float(0.1, 2.1) + Math.max(0, -diff))));
@@ -266,9 +634,12 @@ export function applyMatchResult(
     return f;
   });
 
-  const nextLeagues: League[] = world.leagues.map((lg) => {
+  const userLeagueUpdated = world.leagues.map((lg) => {
     const weekLeagueFixtures = nextFixtures.filter(
-      (f) => f.week === session.fixture.week && f.competitionType !== 'domestic_cup' && f.competitionType !== 'continental_cup' && lg.clubIds.includes(f.homeClubId),
+      (f) =>
+        f.week === session.fixture.week &&
+        (f.competitionType === 'league' || f.competitionType === 'grassroots') &&
+        lg.clubIds.includes(f.homeClubId),
     );
     if (weekLeagueFixtures.length === 0) return lg;
 
@@ -298,52 +669,156 @@ export function applyMatchResult(
         aRow.points += 1;
       }
     }
-    rows.sort(
-      (a, b) =>
-        b.points - a.points ||
-        b.goalsFor - b.goalsAgainst - (a.goalsFor - a.goalsAgainst) ||
-        b.goalsFor - a.goalsFor,
-    );
-    return { ...lg, standings: rows };
+    return { ...lg, standings: sortLeagueStandings(rows) };
   });
 
+  const nextLeagues = simulateGlobalStandingsToWeek(
+    userLeagueUpdated,
+    world.clubs,
+    session.fixture.week,
+    world.seed,
+    world.season,
+    new Set([club.leagueId]),
+  );
+
   const isMotm = session.motmName === player.name;
-  const trustDelta = session.playerRating >= 7.5 ? 5 : session.playerRating >= 6.5 ? 2 : -4;
-  const fameDelta = session.playerGoals * 2 + (isMotm ? 3 : 0) + (club.tier === 1 ? 1 : 0);
+  const trustDelta = safeRating >= 7.5 ? 5 : safeRating >= 6.5 ? 2 : -4;
+  const fameDelta =
+    safeGoals * 2 +
+    (isMotm ? 3 : 0) +
+    (club.tier === 1 ? 1 : 0) +
+    (session.fixture.isDerby ? 1 : 0) +
+    (session.fixture.isNationalTeam ? 2 : 0);
+
+  // Match XP contribution & boot durability wear
+  const ratingMult = safeRating >= 8.0 ? 1.4 : safeRating >= 7.0 ? 1.1 : 0.75;
+  const matchXpMap: Partial<Record<keyof Attributes, number>> = {
+    stamina: Math.round(16 * ratingMult),
+    positioning: Math.round(18 * ratingMult),
+    composure: Math.round(14 * ratingMult),
+  };
+  if (player.primaryRole === 'GK') {
+    matchXpMap.reflexes = Math.round((20 + safeSaves * 8) * ratingMult);
+    matchXpMap.handling = Math.round((16 + (cleanSheet ? 14 : 0)) * ratingMult);
+    matchXpMap.distribution = Math.round(14 * ratingMult);
+  } else {
+    matchXpMap.shortPassing = Math.round((16 + safeAssists * 16) * ratingMult);
+    matchXpMap.vision = Math.round((12 + safeAssists * 18) * ratingMult);
+    if (safeGoals > 0 || player.primaryRole === 'ST' || player.primaryRole === 'LW' || player.primaryRole === 'RW') {
+      matchXpMap.finishing = Math.round((16 + safeGoals * 22) * ratingMult);
+      matchXpMap.ballControl = Math.round(14 * ratingMult);
+    }
+    if (player.primaryRole === 'CB' || player.primaryRole === 'LB' || player.primaryRole === 'RB' || player.primaryRole === 'CDM') {
+      matchXpMap.tackling = Math.round((18 + (cleanSheet ? 12 : 0)) * ratingMult);
+      matchXpMap.marking = Math.round(16 * ratingMult);
+    }
+  }
+  const matchXpRes = applyAttributeXpGains(player, matchXpMap);
+  const bootWear = rng.int(3, 5);
+  const nextBootDurability = Math.max(0, (player.bootDurability ?? 100) - bootWear);
+
+  // Squad Hierarchy earned promotion evaluation
+  const clubMid = (club.attackRating + club.midfieldRating + club.defenseRating) / 3;
+  const nextAppsSeason = player.seasonAppearances + 1;
+  const nextTrust = Math.min(100, Math.max(5, player.managerTrust + trustDelta));
+  const nextOvrAfterMatch = calculateOvr(matchXpRes.nextAttrs, player.primaryRole);
+  let nextSquadRole: SquadRole = player.contract.squadRole;
+  let promotedRoleNews: WorldState['newsFeed'][number] | null = null;
+
+  if (nextSquadRole === 'prospect' && nextTrust >= 64 && nextAppsSeason >= 3) {
+    nextSquadRole = 'rotation';
+  } else if (nextSquadRole === 'rotation' && nextTrust >= 74 && nextOvrAfterMatch >= clubMid - 6 && nextAppsSeason >= 6) {
+    nextSquadRole = 'starter';
+  } else if (nextSquadRole === 'starter' && nextTrust >= 84 && nextOvrAfterMatch >= clubMid && nextAppsSeason >= 10) {
+    nextSquadRole = 'key_star';
+  } else if (
+    nextSquadRole === 'key_star' &&
+    nextTrust >= 92 &&
+    player.contract.loyaltySeasons >= 2 &&
+    player.integrity >= 75
+  ) {
+    nextSquadRole = 'captain';
+  }
+
+  if (nextSquadRole !== player.contract.squadRole) {
+    const roleEnMap: Record<SquadRole, string> = {
+      prospect: 'Prospect',
+      rotation: 'Rotation Option',
+      starter: 'First-Team Starter',
+      key_star: 'Key Star',
+      captain: 'Club Captain',
+    };
+    const roleThMap: Record<SquadRole, string> = {
+      prospect: 'ดาวรุ่งฝึกหัด',
+      rotation: 'ตัวหมุนเวียน',
+      starter: 'ตัวจริงสโมสร',
+      key_star: 'ซูเปอร์สตาร์หลัก',
+      captain: 'กัปตันทีม',
+    };
+    promotedRoleNews = {
+      id: `news_role_${world.season}_${world.week}`,
+      week: world.week,
+      season: world.season,
+      textEn: `${player.name} earned promotion to ${roleEnMap[nextSquadRole]} at ${club.name}!`,
+      textTh: enforceThaiBilateralSpacing(
+        `${player.name} พิสูจน์ผลงานจนได้เลื่อนสถานะเป็น ${roleThMap[nextSquadRole]} ของ ${getClubDisplayName(club, 'th')}`,
+      ),
+    };
+  }
 
   let nextPlayer: PlayerState = {
     ...player,
-    energy: Math.max(15, Math.round(session.playerStamina)),
+    attributes: matchXpRes.nextAttrs,
+    attributeXp: matchXpRes.nextXp,
+    attributeWeeksNeglected: matchXpRes.nextNeglected,
+    ovr: nextOvrAfterMatch,
+    bootDurability: nextBootDurability,
+    contract: {
+      ...player.contract,
+      squadRole: nextSquadRole,
+    },
+    energy: safeStamina,
     morale: Math.min(100, Math.max(10, player.morale + (isWin ? 6 : isDraw ? 1 : -5))),
     sharpness: Math.min(100, player.sharpness + 5),
     fame: Math.min(100, player.fame + fameDelta),
-    fanApproval: Math.min(100, Math.max(5, player.fanApproval + (session.playerGoals > 0 ? 4 : isWin ? 2 : -2))),
-    managerTrust: Math.min(100, Math.max(5, player.managerTrust + trustDelta)),
-    money: player.money + netBonus,
-    careerEarnings: player.careerEarnings + netBonus,
+    fanApproval: Math.min(
+      100,
+      Math.max(5, player.fanApproval + (safeGoals > 0 ? 4 : isWin ? 2 : -2) + (session.fixture.isDerby && isWin ? 3 : 0)),
+    ),
+    managerTrust: nextTrust,
+    money: Math.max(0, player.money + netBonus),
+    careerEarnings: Math.max(0, player.careerEarnings + Math.max(0, netBonus)),
     injury: newlyInjured ?? player.injury,
     longTermWear: Math.min(100, player.longTermWear + (newlyInjured?.severity === 'severe' ? 14 : newlyInjured ? 4 : 0)),
     careerAppearances: player.careerAppearances + 1,
-    careerGoals: player.careerGoals + session.playerGoals,
-    careerAssists: player.careerAssists + session.playerAssists,
+    careerGoals: player.careerGoals + safeGoals,
+    careerAssists: player.careerAssists + safeAssists,
     careerCleanSheets: player.careerCleanSheets + (cleanSheet ? 1 : 0),
-    careerSaves: player.careerSaves + session.playerSaves,
+    careerSaves: player.careerSaves + safeSaves,
     careerMotm: player.careerMotm + (isMotm ? 1 : 0),
-    careerYellows: player.careerYellows + session.yellowCards,
+    careerYellows: player.careerYellows + safeYellows,
     careerReds: player.careerReds + (session.redCarded ? 1 : 0),
-    seasonAppearances: player.seasonAppearances + 1,
-    seasonGoals: player.seasonGoals + session.playerGoals,
-    seasonAssists: player.seasonAssists + session.playerAssists,
+    seasonAppearances: nextAppsSeason,
+    seasonGoals: player.seasonGoals + safeGoals,
+    seasonAssists: player.seasonAssists + safeAssists,
     seasonCleanSheets: player.seasonCleanSheets + (cleanSheet ? 1 : 0),
-    seasonSaves: player.seasonSaves + session.playerSaves,
-    seasonRatingSum: Number((player.seasonRatingSum + session.playerRating).toFixed(2)),
+    seasonSaves: player.seasonSaves + safeSaves,
+    seasonRatingSum: Number((player.seasonRatingSum + safeRating).toFixed(2)),
     seasonMotm: player.seasonMotm + (isMotm ? 1 : 0),
   };
+  nextPlayer = checkAndUnlockTraits(nextPlayer);
 
-  // National team call-up milestone check
-  const homeNation = world.nations.find((n) => n.id === player.birth.nationId)!;
+  // National team call-up & playable cap updates
+  const homeNation = world.nations.find((n) => n.id === player.birth.nationId) ?? NATIONS[0]!;
   const callupThreshold = homeNation.regionTier === 1 ? 76 : homeNation.regionTier === 2 ? 70 : homeNation.regionTier === 3 ? 64 : 55;
-  if (!nextPlayer.nationalTeamCapped && nextPlayer.ovr >= callupThreshold) {
+  if (session.fixture.isNationalTeam) {
+    nextPlayer.nationalTeamCapped = true;
+    nextPlayer.nationalCaps += 1;
+    nextPlayer.nationalGoals += session.playerGoals;
+    if (!nextPlayer.nationalCaptain && nextPlayer.nationalCaps >= 20 && nextPlayer.ovr >= 78) {
+      nextPlayer.nationalCaptain = true;
+    }
+  } else if (!nextPlayer.nationalTeamCapped && nextPlayer.ovr >= callupThreshold) {
     nextPlayer.nationalTeamCapped = true;
     nextPlayer.nationalCaps = 1;
     nextPlayer.fame = Math.min(100, nextPlayer.fame + 8);
@@ -372,13 +847,17 @@ export function applyMatchResult(
     records.mostNationalCaps = { holder: nextPlayer.name, value: nextPlayer.nationalCaps, isPlayer: true };
   }
 
-  // Cup trophy check if cup fixture won at week 23
-  if (
-    (session.fixture.competitionType === 'domestic_cup' ||
-      session.fixture.competitionType === 'continental_cup') &&
-    session.fixture.week >= 22 &&
-    isWin
-  ) {
+  // Cup & Tournament Trophy Check on Final Weeks
+  const isCupFinalWin =
+    isWin &&
+    ((session.fixture.competitionType === 'domestic_cup' && session.fixture.week >= 24) ||
+      (session.fixture.competitionType === 'league_cup' && session.fixture.week >= 28) ||
+      (session.fixture.competitionType === 'continental_cup' && session.fixture.week >= 36) ||
+      (session.fixture.competitionType === 'global_club_cup' && session.fixture.week >= 36) ||
+      (session.fixture.competitionType === 'continental_nations_cup' && session.fixture.week >= 38) ||
+      (session.fixture.competitionType === 'world_cup' && session.fixture.week >= 38));
+
+  if (isCupFinalWin) {
     nextPlayer.trophiesWon = [
       ...nextPlayer.trophiesWon,
       {
@@ -390,18 +869,21 @@ export function applyMatchResult(
     ];
   }
 
-  const nextNews = [
+  const homeNameTh = getClubDisplayName(session.homeClub, 'th');
+  const awayNameTh = getClubDisplayName(session.awayClub, 'th');
+  const newsEntries = [
+    ...(promotedRoleNews ? [promotedRoleNews] : []),
     {
       id: `news_m_${world.season}_${world.week}`,
       week: world.week,
       season: world.season,
       textEn: `${nextPlayer.name} rated ${session.playerRating.toFixed(1)} in ${session.homeClub.name} ${session.homeGoals}-${session.awayGoals} ${session.awayClub.name}.`,
       textTh: enforceThaiBilateralSpacing(
-        `${nextPlayer.name} ได้เรตติ้ง ${session.playerRating.toFixed(1)} ในเกม ${session.homeClub.name} ${session.homeGoals}-${session.awayGoals} ${session.awayClub.name}`,
+        `${nextPlayer.name} ได้เรตติ้ง ${session.playerRating.toFixed(1)} ในเกม ${homeNameTh} ${session.homeGoals}-${session.awayGoals} ${awayNameTh}`,
       ),
     },
-    ...world.newsFeed,
-  ].slice(0, 20);
+  ];
+  const nextNews = [...newsEntries, ...world.newsFeed].slice(0, 20);
 
   let nextWorld: WorldState = {
     ...world,
@@ -417,16 +899,22 @@ export function applyMatchResult(
 
 export function generateTransferOffers(player: PlayerState, world: WorldState): TransferOffer[] {
   const rng = createRng(`XFER::${world.seed}::${world.season}::${world.week}::${player.ovr}`);
-  const currentClub = world.clubs[player.contract.clubId]!;
+  const currentClub = world.clubs[player.contract.clubId] ?? resolveFixtureClub(player.contract.clubId, world);
   const allClubs = Object.values(world.clubs).filter((c) => c.id !== currentClub.id);
 
-  const suitable = allClubs.filter((c) => {
+  // Scout across local pyramid, neighboring/foreign clubs, rivals, and elite sides matching player OVR
+  const domesticStepUp = allClubs.filter((c) => {
     const avg = (c.attackRating + c.midfieldRating + c.defenseRating) / 3;
-    return player.ovr >= avg - 9 && c.tier <= Math.max(1, currentClub.tier);
+    return c.nationId === currentClub.nationId && player.ovr >= avg - 11 && c.tier <= Math.max(1, currentClub.tier);
+  });
+  const globalStepUp = allClubs.filter((c) => {
+    const avg = (c.attackRating + c.midfieldRating + c.defenseRating) / 3;
+    return c.nationId !== currentClub.nationId && player.ovr >= avg - 9 && player.ovr <= avg + 18;
   });
 
-  const pool = suitable.length >= 2 ? suitable : allClubs.slice(0, 6);
-  const picked = rng.shuffle(pool).slice(0, rng.int(2, 4));
+  const combinedPool = [...domesticStepUp.slice(0, 6), ...rng.shuffle(globalStepUp).slice(0, 10)];
+  const pool = combinedPool.length >= 2 ? combinedPool : allClubs.slice(0, 12);
+  const picked = rng.shuffle(pool).slice(0, rng.int(3, 5));
 
   const agent = AGENTS.find((a) => a.id === player.agentId) ?? AGENTS[0]!;
   const cloutMult = 1 + agent.clout * 0.004;
@@ -438,11 +926,9 @@ export function generateTransferOffers(player: PlayerState, world: WorldState): 
         cloutMult,
     );
     const squadRole: SquadRole =
-      player.ovr >= club.midfieldRating + 5
-        ? 'key_star'
-        : player.ovr >= club.midfieldRating
-          ? 'starter'
-          : 'rotation';
+      player.ovr >= club.midfieldRating + 4
+        ? 'rotation'
+        : 'prospect';
 
     return {
       id: `offer_${world.season}_${world.week}_${idx}`,
@@ -465,9 +951,15 @@ export function acceptTransferOffer(
   world: WorldState,
   offer: TransferOffer,
 ): { player: PlayerState; world: WorldState } {
-  const newClub = world.clubs[offer.clubId]!;
-  const newLeague = world.leagues.find((l) => l.clubIds.includes(newClub.id))!;
-  const newFixtures = generateSeasonFixturesForLeague(newLeague, world.clubs, world.season);
+  const newClub = world.clubs[offer.clubId] ?? resolveFixtureClub(offer.clubId, world);
+  const newLeague =
+    world.leagues.find((l) => l.clubIds.includes(newClub.id)) ??
+    world.leagues.find((l) => l.id === newClub.leagueId) ??
+    world.leagues[0];
+  const homeNation = world.nations.find((n) => n.id === player.birth.nationId) ?? NATIONS[0]!;
+  const newFixtures = newLeague
+    ? generateSeasonFixturesForLeague(newLeague, world.clubs, world.season, homeNation, newClub.id)
+    : world.fixtures;
   const newTeammates = generateTeammatesForClub(
     newClub,
     player.gender,
@@ -475,11 +967,13 @@ export function acceptTransferOffer(
   );
 
   const fanHit = offer.isRivalClub ? -25 : 0;
+  const startingRoleAtNewClub: SquadRole =
+    player.ovr >= newClub.midfieldRating + 5 ? 'rotation' : 'prospect';
 
   let nextPlayer: PlayerState = {
     ...player,
     fanApproval: Math.max(5, player.fanApproval + fanHit),
-    managerTrust: 62,
+    managerTrust: 58,
     clubsPlayedCount: player.clubsPlayedCount + 1,
     oneClubSeasons: 1,
     contract: {
@@ -489,12 +983,13 @@ export function acceptTransferOffer(
       appearanceBonus: offer.appearanceBonus,
       goalBonus: offer.goalBonus,
       releaseClause: offer.releaseClause,
-      squadRole: offer.squadRole,
+      squadRole: startingRoleAtNewClub,
       signedSeason: world.season,
       loyaltySeasons: 1,
     },
   };
 
+  const newClubNameTh = getClubDisplayName(newClub, 'th');
   let nextWorld: WorldState = {
     ...world,
     teammates: newTeammates,
@@ -510,8 +1005,8 @@ export function acceptTransferOffer(
           : `OFFICIAL: ${player.name} joins ${newClub.name} on ${offer.weeklyWage}/wk.`,
         textTh: enforceThaiBilateralSpacing(
           offer.isRivalClub
-            ? `ช็อกวงการ! ${player.name} ย้ายข้ามฟากซบทีมคู่อริตลอดกาลอย่าง ${newClub.name}`
-            : `ทางการ: ${player.name} เซ็นสัญญาร่วมทัพ ${newClub.name} ด้วยค่าเหนื่อย ${offer.weeklyWage} ต่อสัปดาห์`,
+            ? `ช็อกวงการ! ${player.name} ย้ายข้ามฟากซบทีมคู่อริตลอดกาลอย่าง ${newClubNameTh}`
+            : `ทางการ: ${player.name} เซ็นสัญญาร่วมทัพ ${newClubNameTh} ด้วยค่าเหนื่อย ${offer.weeklyWage} ต่อสัปดาห์`,
         ),
       },
       ...world.newsFeed,
@@ -546,7 +1041,9 @@ export function advanceWeek(
   }, 0);
 
   const agent = AGENTS.find((a) => a.id === player.agentId) ?? AGENTS[0]!;
-  const netWage = Math.round(player.contract.weeklyWage * (1 - agent.commissionPct / 100));
+  const afterAgentWage = Math.round(player.contract.weeklyWage * (1 - agent.commissionPct / 100));
+  const taxPaid = Math.round(afterAgentWage * getWeeklyTaxRate(player.contract.weeklyWage));
+  const netWage = Math.max(0, afterAgentWage - taxPaid);
   const netCashFlow = netWage + assetIncome - player.weeklyLivingCost - assetUpkeep;
 
   const healSpeed = player.ownedAssetIds.includes('staff_physio') ? 2 : 1;
@@ -556,18 +1053,117 @@ export function advanceWeek(
       : { ...player.injury, weeksRemaining: player.injury.weeksRemaining - healSpeed }
     : null;
 
+  // Skill rust for skills left neglected for 10+ weeks
+  const rustAttrs: Attributes = { ...player.attributes };
+  const rustXp: Partial<Record<keyof Attributes, number>> = { ...(player.attributeXp ?? {}) };
+  const rustNeglected: Partial<Record<keyof Attributes, number>> = {
+    ...(player.attributeWeeksNeglected ?? {}),
+  };
+  for (const stat of Object.keys(rustAttrs) as (keyof Attributes)[]) {
+    const weeksMissed = (rustNeglected[stat] ?? 0) + 1;
+    rustNeglected[stat] = weeksMissed;
+    if (weeksMissed >= 10 && rustAttrs[stat] > 55) {
+      const curXp = rustXp[stat] ?? 0;
+      if (curXp >= 22) {
+        rustXp[stat] = curXp - 22;
+      } else if (weeksMissed >= 16 && rng.chance(0.3)) {
+        rustAttrs[stat] = Math.max(45, rustAttrs[stat] - 1);
+        rustXp[stat] = Math.round(getAttributeXpThreshold(rustAttrs[stat]) * 0.45);
+        rustNeglected[stat] = 8;
+      } else {
+        rustXp[stat] = 0;
+      }
+    }
+  }
+
   let nextPlayer: PlayerState = {
     ...player,
-    money: player.money + netCashFlow,
+    attributes: rustAttrs,
+    attributeXp: rustXp,
+    attributeWeeksNeglected: rustNeglected,
+    ovr: calculateOvr(rustAttrs, player.primaryRole),
+    money: Math.max(0, player.money + netCashFlow),
     careerEarnings: player.careerEarnings + Math.max(0, netWage + assetIncome),
     energy: Math.min(100, player.energy + 12 + assetRecovery),
+    sharpness: Math.max(25, player.sharpness - 2),
     injury: nextInjury,
+    weeklyActionsRemaining: MAX_WEEKLY_ACTIONS,
+    weeklyFreeRestUsed: false,
+    weeklyPaidPhysioUsed: false,
   };
+
+  // Auto-resolve any unplayed league matches in the current week & sync global standings
+  const club = world.clubs[player.contract.clubId] ?? resolveFixtureClub(player.contract.clubId, world);
+  const nextFixtures = world.fixtures.map((f) => {
+    if (f.week === world.week && !f.played) {
+      const h = world.clubs[f.homeClubId] ?? resolveFixtureClub(f.homeClubId, world);
+      const a = world.clubs[f.awayClubId] ?? resolveFixtureClub(f.awayClubId, world);
+      const hStr = (h.attackRating + h.midfieldRating + h.defenseRating) / 3;
+      const aStr = (a.attackRating + a.midfieldRating + a.defenseRating) / 3;
+      const diff = (hStr - aStr) * 0.04;
+      const hg = Math.max(0, Math.min(5, Math.round(rng.float(0.2, 2.2) + Math.max(0, diff))));
+      const ag = Math.max(0, Math.min(5, Math.round(rng.float(0.1, 2.0) + Math.max(0, -diff))));
+      return { ...f, played: true, homeGoals: hg, awayGoals: ag };
+    }
+    return f;
+  });
+
+  const userWeekFixtures = nextFixtures.filter(
+    (f) =>
+      f.week === world.week &&
+      (f.competitionType === 'league' || f.competitionType === 'grassroots') &&
+      !world.fixtures.find((orig) => orig.id === f.id)?.played,
+  );
+
+  let syncedLeagues = world.leagues;
+  if (userWeekFixtures.length > 0) {
+    syncedLeagues = syncedLeagues.map((lg) => {
+      if (lg.id !== club.leagueId) return lg;
+      const rows = lg.standings.map((r) => ({ ...r }));
+      for (const fix of userWeekFixtures) {
+        const hRow = rows.find((r) => r.clubId === fix.homeClubId);
+        const aRow = rows.find((r) => r.clubId === fix.awayClubId);
+        if (!hRow || !aRow) continue;
+        hRow.played += 1;
+        aRow.played += 1;
+        hRow.goalsFor += fix.homeGoals;
+        hRow.goalsAgainst += fix.awayGoals;
+        aRow.goalsFor += fix.awayGoals;
+        aRow.goalsAgainst += fix.homeGoals;
+        if (fix.homeGoals > fix.awayGoals) {
+          hRow.won += 1;
+          hRow.points += 3;
+          aRow.lost += 1;
+        } else if (fix.awayGoals > fix.homeGoals) {
+          aRow.won += 1;
+          aRow.points += 3;
+          hRow.lost += 1;
+        } else {
+          hRow.drawn += 1;
+          aRow.drawn += 1;
+          hRow.points += 1;
+          aRow.points += 1;
+        }
+      }
+      return { ...lg, standings: sortLeagueStandings(rows) };
+    });
+  }
+
+  syncedLeagues = simulateGlobalStandingsToWeek(
+    syncedLeagues,
+    world.clubs,
+    world.week,
+    world.seed,
+    world.season,
+    new Set([club.leagueId]),
+  );
 
   const nextWeek = world.week + 1;
   let nextWorld: WorldState = {
     ...world,
     week: nextWeek,
+    fixtures: nextFixtures,
+    leagues: syncedLeagues,
     transferOffers: world.transferOffers.filter((o) => o.expiresWeek >= nextWeek),
   };
 
@@ -599,9 +1195,10 @@ function processEndOfSeason(
   world: WorldState,
 ): { player: PlayerState; world: WorldState } {
   const rng = createRng(`EOS::${world.seed}::${world.season}`);
-  const club = world.clubs[player.contract.clubId]!;
-  const league = world.leagues.find((l) => l.id === club.leagueId)!;
-  const rankIdx = league.standings.findIndex((r) => r.clubId === club.id);
+  const club = world.clubs[player.contract.clubId] ?? resolveFixtureClub(player.contract.clubId, world);
+  const league = world.leagues.find((l) => l.id === club.leagueId) ?? world.leagues[0]!;
+  const sortedUserStandings = sortLeagueStandings(league.standings);
+  const rankIdx = sortedUserStandings.findIndex((r) => r.clubId === club.id);
   const leaguePos = rankIdx >= 0 ? rankIdx + 1 : 5;
   const avgRating =
     player.seasonAppearances > 0
@@ -624,17 +1221,21 @@ function processEndOfSeason(
     });
   }
 
-  // Quadrennial World Cup every 4 seasons if capped!
-  if (world.season % 4 === 0 && player.nationalTeamCapped) {
-    const homeNation = world.nations.find((n) => n.id === player.birth.nationId)!;
+  // Quadrennial World Championship bonus trophy check if capped and missed playable final
+  if (
+    world.season % 4 === 0 &&
+    player.nationalTeamCapped &&
+    !nextTrophies.some((t) => t.season === world.season && t.type === 'world_cup')
+  ) {
+    const homeNation = world.nations.find((n) => n.id === player.birth.nationId) ?? NATIONS[0]!;
     const wcScore = player.ovr + (4 - homeNation.regionTier) * 5 + rng.int(-15, 18);
     if (wcScore >= 96) {
-      trophiesWonEn.push('World Cup Champion');
-      trophiesWonTh.push(enforceThaiBilateralSpacing('แชมป์ฟุตบอลโลก World Cup'));
+      trophiesWonEn.push('World Football Championship');
+      trophiesWonTh.push(enforceThaiBilateralSpacing('แชมป์ฟุตบอลโลกชิงแชมป์โลก'));
       nextTrophies.push({
         season: world.season,
-        nameEn: 'World Cup Champion',
-        nameTh: enforceThaiBilateralSpacing('แชมป์ฟุตบอลโลก World Cup'),
+        nameEn: 'World Football Championship',
+        nameTh: enforceThaiBilateralSpacing('แชมป์ฟุตบอลโลกชิงแชมป์โลก'),
         type: 'world_cup',
       });
     }
@@ -691,7 +1292,7 @@ function processEndOfSeason(
       clubName: club.name,
     });
   }
-  if (club.tier === 1 && avgRating >= 8.1 && (player.seasonGoals + player.seasonAssists) >= 24) {
+  if (club.tier === 1 && avgRating >= 8.1 && player.seasonGoals + player.seasonAssists >= 24) {
     nextAwards.push({
       season: world.season,
       age: player.age,
@@ -702,38 +1303,178 @@ function processEndOfSeason(
     });
   }
 
-  // Aging curve: age > 32 starts gentle physical decline unless high discipline
+  // Ensure all global leagues finished 40 weeks of standings before promotion/relegation
+  const finishedLeagues = simulateGlobalStandingsToWeek(
+    world.leagues,
+    world.clubs,
+    40,
+    world.seed,
+    world.season,
+  ).map((lg) => ({ ...lg, standings: sortLeagueStandings(lg.standings) }));
+
+  const updatedClubs: Record<string, Club> = { ...world.clubs };
+  const leagueMap = new Map(finishedLeagues.map((l) => [l.id, { ...l, clubIds: [...l.clubIds] }]));
+  const promoNews: WorldState['newsFeed'] = [];
+
+  // Process multi-division Promotion & Relegation per nation for pro tiers (tier >= 1)
+  const nationsWithProLeagues = new Set(
+    finishedLeagues.filter((l) => l.tier >= 1).map((l) => l.nationId),
+  );
+  for (const natId of nationsWithProLeagues) {
+    const proLeagues = finishedLeagues
+      .filter((l) => l.nationId === natId && l.tier >= 1)
+      .sort((a, b) => a.tier - b.tier);
+
+    for (let i = 0; i + 1 < proLeagues.length; i++) {
+      const upper = leagueMap.get(proLeagues[i]!.id)!;
+      const lower = leagueMap.get(proLeagues[i + 1]!.id)!;
+      if (lower.tier !== upper.tier + 1) continue;
+
+      const swapCount = Math.min(upper.relegateCount ?? 0, lower.promoteCount ?? 0);
+      if (swapCount <= 0) continue;
+
+      const upperOrder = upper.standings.map((r) => r.clubId);
+      const lowerOrder = lower.standings.map((r) => r.clubId);
+      if (upperOrder.length <= swapCount || lowerOrder.length <= swapCount) continue;
+
+      const relegatedIds = upperOrder.slice(-swapCount);
+      const promotedIds = lowerOrder.slice(0, swapCount);
+
+      upper.clubIds = [
+        ...upper.clubIds.filter((id) => !relegatedIds.includes(id)),
+        ...promotedIds,
+      ];
+      lower.clubIds = [
+        ...lower.clubIds.filter((id) => !promotedIds.includes(id)),
+        ...relegatedIds,
+      ];
+
+      for (const id of promotedIds) {
+        const c = updatedClubs[id];
+        if (!c) continue;
+        updatedClubs[id] = {
+          ...c,
+          leagueId: upper.id,
+          tier: upper.tier,
+          reputation: Math.min(98, c.reputation + 2),
+        };
+        if (id === club.id) {
+          promoNews.push({
+            id: `news_promo_${world.season}`,
+            week: 1,
+            season: world.season + 1,
+            textEn: `PROMOTED! ${c.name} rises to ${upper.nameEn}!`,
+            textTh: enforceThaiBilateralSpacing(
+              `เลื่อนชั้นสำเร็จ! ${getClubDisplayName(c, 'th')} ก้าวขึ้นสู่ ${upper.nameTh}`,
+            ),
+          });
+        }
+      }
+
+      for (const id of relegatedIds) {
+        const c = updatedClubs[id];
+        if (!c) continue;
+        updatedClubs[id] = {
+          ...c,
+          leagueId: lower.id,
+          tier: lower.tier,
+          reputation: Math.max(15, c.reputation - 2),
+        };
+        if (id === club.id) {
+          promoNews.push({
+            id: `news_releg_${world.season}`,
+            week: 1,
+            season: world.season + 1,
+            textEn: `RELEGATED: ${c.name} drops down to ${lower.nameEn}.`,
+            textTh: enforceThaiBilateralSpacing(
+              `ตกชั้น: ${getClubDisplayName(c, 'th')} ต้องลงไปเล่นใน ${lower.nameTh}`,
+            ),
+          });
+        }
+      }
+    }
+  }
+
+  // Breakthrough Season raises dynamic potential ceiling
+  let nextCeilingBonus = player.potentialCeilingBonus ?? 0;
+  const hadBreakthrough =
+    player.seasonAppearances >= 12 &&
+    (avgRating >= 7.8 ||
+      nextAwards.some(
+        (a) =>
+          a.season === world.season &&
+          (a.awardId === 'young_player' || a.awardId === 'player_of_year' || a.awardId === 'world_best'),
+      ));
+  if (hadBreakthrough && nextCeilingBonus < 15) {
+    const ceilingBump = rng.int(2, 4);
+    nextCeilingBonus = Math.min(15, nextCeilingBonus + ceilingBump);
+    promoNews.push({
+      id: `news_breakthrough_${world.season}`,
+      week: 1,
+      season: world.season + 1,
+      textEn: `BREAKTHROUGH SEASON! ${player.name} unlocked +${ceilingBump} hidden potential ceiling!`,
+      textTh: enforceThaiBilateralSpacing(
+        `ฤดูกาลแจ้งเกิด! ${player.name} ทะลุขีดจำกัดเพิ่มเพดานพรสวรรค์ +${ceilingBump} แต้ม`,
+      ),
+    });
+  }
+
+  // Aging curve: age >= 30 gradual physical decline vs veteran mental resilience
   const nextAttrs: Attributes = { ...player.attributes };
-  if (player.age >= 32) {
-    const declineChance = player.discipline >= 85 ? 0.25 : 0.6;
+  if (player.age >= 30) {
+    const declineChance = player.discipline >= 85 ? 0.35 : 0.65;
     if (rng.chance(declineChance)) {
-      nextAttrs.acceleration = Math.max(30, nextAttrs.acceleration - 2);
-      nextAttrs.sprintSpeed = Math.max(30, nextAttrs.sprintSpeed - 2);
+      const drop = player.age >= 34 ? 2 : 1;
+      nextAttrs.acceleration = Math.max(30, nextAttrs.acceleration - drop);
+      nextAttrs.sprintSpeed = Math.max(30, nextAttrs.sprintSpeed - drop);
       nextAttrs.stamina = Math.max(35, nextAttrs.stamina - 1);
+      nextAttrs.agility = Math.max(35, nextAttrs.agility - 1);
+    }
+    if (player.seasonAppearances >= 10 && rng.chance(0.55)) {
+      nextAttrs.vision = Math.min(99, nextAttrs.vision + 1);
+      nextAttrs.composure = Math.min(99, nextAttrs.composure + 1);
     }
   }
 
   const nextSeason = world.season + 1;
-  const freshFixtures = generateSeasonFixturesForLeague(league, world.clubs, nextSeason);
-  const resetLeagues = world.leagues.map((l) => ({
-    ...l,
-    standings: l.clubIds.map((clubId) => ({
-      clubId,
-      played: 0,
-      won: 0,
-      drawn: 0,
-      lost: 0,
-      goalsFor: 0,
-      goalsAgainst: 0,
-      points: 0,
-    })),
-  }));
+  const resetLeagues: League[] = finishedLeagues.map((orig) => {
+    const updated = leagueMap.get(orig.id) ?? orig;
+    return {
+      ...updated,
+      standings: updated.clubIds.map((clubId) => ({
+        clubId,
+        played: 0,
+        won: 0,
+        drawn: 0,
+        lost: 0,
+        goalsFor: 0,
+        goalsAgainst: 0,
+        points: 0,
+      })),
+    };
+  });
+
+  const nextPlayerClub = updatedClubs[player.contract.clubId] ?? club;
+  const nextUserLeague =
+    resetLeagues.find((l) => l.id === nextPlayerClub.leagueId) ?? resetLeagues[0]!;
+  const homeNation = world.nations.find((n) => n.id === player.birth.nationId) ?? NATIONS[0]!;
+  const freshFixtures = generateSeasonFixturesForLeague(
+    nextUserLeague,
+    updatedClubs,
+    nextSeason,
+    homeNation,
+    nextPlayerClub.id,
+  );
 
   const nextPlayer: PlayerState = {
     ...player,
     age: player.age + 1,
     attributes: nextAttrs,
     ovr: calculateOvr(nextAttrs, player.primaryRole),
+    potentialCeilingBonus: nextCeilingBonus,
+    weeklyActionsRemaining: MAX_WEEKLY_ACTIONS,
+    weeklyFreeRestUsed: false,
+    weeklyPaidPhysioUsed: false,
     oneClubSeasons: player.oneClubSeasons + 1,
     contract: {
       ...player.contract,
@@ -774,10 +1515,12 @@ function processEndOfSeason(
     ...world,
     season: nextSeason,
     week: 1,
+    clubs: updatedClubs,
     leagues: resetLeagues,
     fixtures: freshFixtures,
-    transferOffers: generateTransferOffers(nextPlayer, world),
+    transferOffers: generateTransferOffers(nextPlayer, { ...world, clubs: updatedClubs, leagues: resetLeagues }),
     newsFeed: [
+      ...promoNews,
       {
         id: `news_eos_${nextSeason}`,
         week: 1,
@@ -853,7 +1596,7 @@ export function retirePlayerAndCreateEnding(
   world: WorldState,
 ): { player: PlayerState; hofEntry: HallOfFameEntry } {
   const ending = evaluateCareerEnding(player, world);
-  const club = world.clubs[player.contract.clubId]!;
+  const club = world.clubs[player.contract.clubId] ?? resolveFixtureClub(player.contract.clubId, world);
   const retiredPlayer: PlayerState = {
     ...player,
     retired: true,
@@ -887,7 +1630,7 @@ export function createManagerModeFromCareer(
   player: PlayerState,
   world: WorldState,
 ): ManagerModeState {
-  const club = world.clubs[player.contract.clubId]!;
+  const club = world.clubs[player.contract.clubId] ?? resolveFixtureClub(player.contract.clubId, world);
   return {
     active: true,
     clubId: club.id,
@@ -906,10 +1649,13 @@ export function simulateManagerMatchWeek(
   world: WorldState,
 ): { manager: ManagerModeState; world: WorldState; summaryEn: string; summaryTh: string } {
   const rng = createRng(`MGR::${world.seed}::${world.season}::${world.week}`);
-  const club = world.clubs[manager.clubId]!;
-  const league = world.leagues.find((l) => l.id === club.leagueId)!;
-  const oppId = rng.pick(league.clubIds.filter((id) => id !== club.id));
-  const opp = world.clubs[oppId]!;
+  const club = world.clubs[manager.clubId] ?? resolveFixtureClub(manager.clubId, world);
+  const league = world.leagues.find((l) => l.id === club.leagueId) ?? world.leagues[0];
+  const leagueOpponents = (league?.clubIds ?? []).filter((id) => id !== club.id && Boolean(world.clubs[id]));
+  const globalOpponents = Object.keys(world.clubs).filter((id) => id !== club.id);
+  const oppPool = leagueOpponents.length > 0 ? leagueOpponents : globalOpponents;
+  const oppId = oppPool.length > 0 ? rng.pick(oppPool) : club.id;
+  const opp = world.clubs[oppId] ?? resolveFixtureClub(oppId, world);
 
   const bonus = manager.tacticalStyle === 'gegenpress' ? 3 : manager.tacticalStyle === 'tiki_taka' ? 2 : 1;
   const ourGoals = Math.max(0, Math.min(5, Math.round(rng.float(0.4, 2.4) + (club.attackRating + bonus - opp.defenseRating) * 0.05)));
@@ -932,12 +1678,19 @@ export function simulateManagerMatchWeek(
     season: world.week + 1 > 40 ? world.season + 1 : world.season,
   };
 
+  const tacLabel = TACTICAL_STYLE_LABELS[manager.tacticalStyle] ?? {
+    en: manager.tacticalStyle,
+    th: manager.tacticalStyle,
+  };
+  const clubTh = getClubDisplayName(club, 'th');
+  const oppTh = getClubDisplayName(opp, 'th');
+
   return {
     manager: nextManager,
     world: nextWorld,
-    summaryEn: `Managed ${club.name} ${ourGoals} - ${oppGoals} ${opp.name} (${manager.tacticalStyle}).`,
+    summaryEn: `Managed ${club.name} ${ourGoals} - ${oppGoals} ${opp.name} (${tacLabel.en}).`,
     summaryTh: enforceThaiBilateralSpacing(
-      `คุมทีม ${club.name} ${ourGoals} - ${oppGoals} ${opp.name} ด้วยแท็กติก ${manager.tacticalStyle}`,
+      `คุมทีม ${clubTh} ${ourGoals} - ${oppGoals} ${oppTh} ด้วยแท็กติก ${tacLabel.th}`,
     ),
   };
 }
@@ -945,30 +1698,203 @@ export function simulateManagerMatchWeek(
 export function normalizeAppearance(
   appearance: Partial<PlayerState['appearance']> | undefined,
 ): PlayerState['appearance'] {
+  const clampIdx = (val: unknown, fallback: number, max: number) => {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+    return Math.min(max, Math.max(0, Math.round(val)));
+  };
   return {
-    skinTone: appearance?.skinTone ?? 2,
-    hairStyle: appearance?.hairStyle ?? 1,
-    hairColor: appearance?.hairColor ?? 0,
-    facialHair: appearance?.facialHair ?? 0,
-    eyebrowStyle: appearance?.eyebrowStyle ?? 0,
-    eyeShape: appearance?.eyeShape ?? 0,
-    eyeColor: appearance?.eyeColor ?? 0,
-    faceShape: appearance?.faceShape ?? 0,
-    marking: appearance?.marking ?? 0,
-    accessory: appearance?.accessory ?? 0,
-    kitStyle: appearance?.kitStyle ?? 0,
+    skinTone: clampIdx(appearance?.skinTone, 2, 7),
+    hairStyle: clampIdx(appearance?.hairStyle, 1, 17),
+    hairColor: clampIdx(appearance?.hairColor, 0, 31),
+    facialHair: clampIdx(appearance?.facialHair, 0, 7),
+    eyebrowStyle: clampIdx(appearance?.eyebrowStyle, 0, 5),
+    eyeShape: clampIdx(appearance?.eyeShape, 0, 5),
+    eyeColor: clampIdx(appearance?.eyeColor, 0, 9),
+    faceShape: clampIdx(appearance?.faceShape, 0, 4),
+    marking: clampIdx(appearance?.marking, 0, 5),
+    accessory: clampIdx(appearance?.accessory, 0, 5),
+    kitStyle: clampIdx(appearance?.kitStyle, 0, 5),
   };
 }
 
+function clampFinite(val: unknown, fallback: number, min: number, max: number): number {
+  if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+  return Math.min(max, Math.max(min, val));
+}
+
 export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
+  const nationContinentById = new Map(NATIONS.map((n) => [n.id, n.continent ?? 'europe']));
+  const catalogLeagueById = new Map(GLOBAL_LEAGUE_CATALOG.map((l) => [l.id, l]));
+  const catalogClubByName = new Map(
+    GLOBAL_LEAGUE_CATALOG.flatMap((l) => l.clubs.map((c) => [c.nameEn, c] as const)),
+  );
+
+  const normalizedClubs: Record<string, Club> = {};
+  Object.entries(slot.world?.clubs ?? {}).forEach(([id, club], idx) => {
+    const template = catalogClubByName.get(club.name);
+    const continent: ContinentId =
+      club.continent ??
+      nationContinentById.get(club.nationId) ??
+      'europe';
+    normalizedClubs[id] = {
+      ...club,
+      continent,
+      nameTh: club.nameTh ?? template?.nameTh,
+      stadiumNameTh: club.stadiumNameTh ?? template?.stadiumTh,
+      ambition: club.ambition ?? club.reputation,
+      kitPattern: club.kitPattern ?? template?.kitPattern ?? buildDeterministicKitPattern(idx),
+      crest: club.crest ?? template?.crest ?? buildDeterministicClubCrest(idx),
+    };
+  });
+
+  const normalizedLeagues: League[] = (slot.world?.leagues ?? []).map((lg) => {
+    const spec = catalogLeagueById.get(lg.id);
+    return {
+      ...lg,
+      continent:
+        lg.continent ??
+        spec?.continent ??
+        nationContinentById.get(lg.nationId) ??
+        'europe',
+      promoteCount: lg.promoteCount ?? spec?.promoteCount ?? 0,
+      relegateCount: lg.relegateCount ?? spec?.relegateCount ?? 0,
+      clubIds: Array.isArray(lg.clubIds) ? lg.clubIds : [],
+      standings: Array.isArray(lg.standings) ? lg.standings : [],
+    };
+  });
+
+  const p = slot.player;
+  const fallbackClubId = Object.keys(normalizedClubs)[0] ?? 'fallback_fc';
+  const resolvedClubId =
+    p?.contract?.clubId && normalizedClubs[p.contract.clubId] ? p.contract.clubId : fallbackClubId;
+  const rawAttrs = (p?.attributes ?? {}) as Partial<Attributes>;
+  const safeAttrs: Attributes = {
+    acceleration: clampFinite(rawAttrs.acceleration, 60, 15, 99),
+    sprintSpeed: clampFinite(rawAttrs.sprintSpeed, 60, 15, 99),
+    finishing: clampFinite(rawAttrs.finishing, 55, 15, 99),
+    shotPower: clampFinite(rawAttrs.shotPower, 55, 15, 99),
+    longShots: clampFinite(rawAttrs.longShots, 52, 15, 99),
+    shortPassing: clampFinite(rawAttrs.shortPassing, 58, 15, 99),
+    vision: clampFinite(rawAttrs.vision, 55, 15, 99),
+    crossing: clampFinite(rawAttrs.crossing, 54, 15, 99),
+    dribbling: clampFinite(rawAttrs.dribbling, 58, 15, 99),
+    ballControl: clampFinite(rawAttrs.ballControl, 58, 15, 99),
+    tackling: clampFinite(rawAttrs.tackling, 50, 15, 99),
+    marking: clampFinite(rawAttrs.marking, 50, 15, 99),
+    heading: clampFinite(rawAttrs.heading, 52, 15, 99),
+    stamina: clampFinite(rawAttrs.stamina, 60, 15, 99),
+    strength: clampFinite(rawAttrs.strength, 55, 15, 99),
+    agility: clampFinite(rawAttrs.agility, 58, 15, 99),
+    composure: clampFinite(rawAttrs.composure, 56, 15, 99),
+    workRate: clampFinite(rawAttrs.workRate, 58, 15, 99),
+    positioning: clampFinite(rawAttrs.positioning, 55, 15, 99),
+    reflexes: clampFinite(rawAttrs.reflexes, 40, 15, 99),
+    handling: clampFinite(rawAttrs.handling, 40, 15, 99),
+    distribution: clampFinite(rawAttrs.distribution, 45, 15, 99),
+  };
+
+  const normalizedPlayer: PlayerState = {
+    ...p,
+    name: typeof p?.name === 'string' && p.name.trim() ? p.name : 'Alex Starter',
+    age: clampFinite(p?.age, 17, 15, 55),
+    appearance: normalizeAppearance(p?.appearance),
+    attributes: safeAttrs,
+    ovr: clampFinite(p?.ovr, 60, 20, 99),
+    energy: clampFinite(p?.energy, 85, 0, 100),
+    morale: clampFinite(p?.morale, 75, 0, 100),
+    sharpness: clampFinite(p?.sharpness, 65, 0, 100),
+    discipline: clampFinite(p?.discipline, 65, 0, 100),
+    integrity: clampFinite(p?.integrity, 80, 0, 100),
+    fame: clampFinite(p?.fame, 5, 0, 100),
+    fanApproval: clampFinite(p?.fanApproval, 50, 0, 100),
+    managerTrust: clampFinite(p?.managerTrust, 55, 0, 100),
+    familyBond: clampFinite(p?.familyBond, 75, 0, 100),
+    longTermWear: clampFinite(p?.longTermWear, 0, 0, 100),
+    weeklyActionsRemaining: Math.round(clampFinite(p?.weeklyActionsRemaining, MAX_WEEKLY_ACTIONS, 0, MAX_WEEKLY_ACTIONS)),
+    weeklyFreeRestUsed: Boolean(p?.weeklyFreeRestUsed),
+    weeklyPaidPhysioUsed: Boolean(p?.weeklyPaidPhysioUsed),
+    attributeXp: p?.attributeXp && typeof p.attributeXp === 'object' ? p.attributeXp : {},
+    attributeWeeksNeglected:
+      p?.attributeWeeksNeglected && typeof p.attributeWeeksNeglected === 'object'
+        ? p.attributeWeeksNeglected
+        : {},
+    potentialCeilingBonus: Math.round(clampFinite(p?.potentialCeilingBonus, 0, 0, 15)),
+    bootDurability: Math.round(clampFinite(p?.bootDurability, 100, 0, 100)),
+    money: Math.max(0, clampFinite(p?.money, 500, 0, 999999999)),
+    careerEarnings: Math.max(0, clampFinite(p?.careerEarnings, 500, 0, 999999999)),
+    weeklyLivingCost: Math.max(0, clampFinite(p?.weeklyLivingCost, 50, 0, 500000)),
+    nationalCaps: Math.max(0, Math.round(clampFinite(p?.nationalCaps, 0, 0, 500))),
+    nationalGoals: Math.max(0, Math.round(clampFinite(p?.nationalGoals, 0, 0, 500))),
+    careerAppearances: Math.max(0, Math.round(clampFinite(p?.careerAppearances, 0, 0, 2000))),
+    careerGoals: Math.max(0, Math.round(clampFinite(p?.careerGoals, 0, 0, 2000))),
+    careerAssists: Math.max(0, Math.round(clampFinite(p?.careerAssists, 0, 0, 2000))),
+    careerCleanSheets: Math.max(0, Math.round(clampFinite(p?.careerCleanSheets, 0, 0, 1500))),
+    careerSaves: Math.max(0, Math.round(clampFinite(p?.careerSaves, 0, 0, 10000))),
+    careerMotm: Math.max(0, Math.round(clampFinite(p?.careerMotm, 0, 0, 1000))),
+    careerYellows: Math.max(0, Math.round(clampFinite(p?.careerYellows, 0, 0, 500))),
+    careerReds: Math.max(0, Math.round(clampFinite(p?.careerReds, 0, 0, 100))),
+    seasonAppearances: Math.max(0, Math.round(clampFinite(p?.seasonAppearances, 0, 0, 100))),
+    seasonGoals: Math.max(0, Math.round(clampFinite(p?.seasonGoals, 0, 0, 200))),
+    seasonAssists: Math.max(0, Math.round(clampFinite(p?.seasonAssists, 0, 0, 200))),
+    seasonCleanSheets: Math.max(0, Math.round(clampFinite(p?.seasonCleanSheets, 0, 0, 100))),
+    seasonSaves: Math.max(0, Math.round(clampFinite(p?.seasonSaves, 0, 0, 1000))),
+    seasonRatingSum: Math.max(0, clampFinite(p?.seasonRatingSum, 0, 0, 1000)),
+    seasonMotm: Math.max(0, Math.round(clampFinite(p?.seasonMotm, 0, 0, 100))),
+    oneClubSeasons: Math.max(0, Math.round(clampFinite(p?.oneClubSeasons, 0, 0, 50))),
+    clubsPlayedCount: Math.max(1, Math.round(clampFinite(p?.clubsPlayedCount, 1, 1, 50))),
+    scandalsCount: Math.max(0, Math.round(clampFinite(p?.scandalsCount, 0, 0, 100))),
+    unlockedTraits: Array.isArray(p?.unlockedTraits) ? p.unlockedTraits : [],
+    equippedTraits: Array.isArray(p?.equippedTraits) ? p.equippedTraits : [],
+    ownedAssetIds: Array.isArray(p?.ownedAssetIds) ? p.ownedAssetIds : [],
+    trophiesWon: Array.isArray(p?.trophiesWon) ? p.trophiesWon : [],
+    awardsWon: Array.isArray(p?.awardsWon) ? p.awardsWon : [],
+    seasonHistory: Array.isArray(p?.seasonHistory) ? p.seasonHistory : [],
+    unlockedAchievementIds:
+      p?.unlockedAchievementIds && typeof p.unlockedAchievementIds === 'object'
+        ? p.unlockedAchievementIds
+        : { ach_first_step: { season: 1, week: 1 } },
+    contract: {
+      ...p.contract,
+      clubId: resolvedClubId,
+      weeklyWage: Math.max(0, clampFinite(p?.contract?.weeklyWage, 200, 0, 2000000)),
+      yearsRemaining: Math.max(1, Math.round(clampFinite(p?.contract?.yearsRemaining, 2, 1, 10))),
+    },
+  };
+
+  const validStyles = new Set(['gegenpress', 'counter', 'tiki_taka', 'low_block', 'wing_play']);
+  const normalizedManager: ManagerModeState | null = slot.managerMode
+    ? {
+        ...slot.managerMode,
+        clubId:
+          slot.managerMode.clubId && normalizedClubs[slot.managerMode.clubId]
+            ? slot.managerMode.clubId
+            : resolvedClubId,
+        tacticalStyle: validStyles.has(slot.managerMode.tacticalStyle)
+          ? slot.managerMode.tacticalStyle
+          : 'gegenpress',
+        seasonsManaged: Math.max(1, Math.round(clampFinite(slot.managerMode.seasonsManaged, 1, 1, 99))),
+        wins: Math.max(0, Math.round(clampFinite(slot.managerMode.wins, 0, 0, 5000))),
+        draws: Math.max(0, Math.round(clampFinite(slot.managerMode.draws, 0, 0, 5000))),
+        losses: Math.max(0, Math.round(clampFinite(slot.managerMode.losses, 0, 0, 5000))),
+        trophiesWon: Math.max(0, Math.round(clampFinite(slot.managerMode.trophiesWon, 0, 0, 500))),
+        boardConfidence: clampFinite(slot.managerMode.boardConfidence, 70, 0, 100),
+      }
+    : null;
+
   return {
     ...slot,
-    player: {
-      ...slot.player,
-      appearance: normalizeAppearance(slot.player?.appearance),
-    },
+    player: normalizedPlayer,
+    managerMode: normalizedManager,
     world: {
       ...slot.world,
+      season: Math.max(1, Math.round(clampFinite(slot.world?.season, 1, 1, 99))),
+      week: Math.min(40, Math.max(1, Math.round(clampFinite(slot.world?.week, 1, 1, 40)))),
+      nations: slot.world?.nations?.length ? slot.world.nations : NATIONS,
+      clubs: normalizedClubs,
+      leagues: normalizedLeagues,
+      fixtures: Array.isArray(slot.world?.fixtures) ? slot.world.fixtures : [],
+      transferOffers: Array.isArray(slot.world?.transferOffers) ? slot.world.transferOffers : [],
+      newsFeed: Array.isArray(slot.world?.newsFeed) ? slot.world.newsFeed : [],
       teammates: (slot.world?.teammates ?? []).map((tm) => ({
         ...tm,
         appearance: normalizeAppearance(tm.appearance),
@@ -982,8 +1908,11 @@ export function loadSaveSlots(): SaveSlot[] {
   try {
     const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw) as SaveSlot[];
-    return parsed.map(normalizeLoadedSlot);
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((s): s is SaveSlot => Boolean(s && typeof s === 'object' && s.player && s.world))
+      .map(normalizeLoadedSlot);
   } catch {
     return [];
   }
@@ -993,7 +1922,18 @@ export function saveGameSlot(slot: SaveSlot): SaveSlot[] {
   const existing = loadSaveSlots().filter((s) => s.slotId !== slot.slotId);
   const updated = [slot, ...existing].slice(0, 5);
   if (typeof window !== 'undefined') {
-    window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(updated));
+    try {
+      window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(updated));
+    } catch {
+      try {
+        window.localStorage.setItem(
+          SAVE_STORAGE_KEY,
+          JSON.stringify(updated.slice(0, Math.min(2, updated.length))),
+        );
+      } catch {
+        /* ignore storage quota failure */
+      }
+    }
   }
   return updated;
 }
@@ -1001,7 +1941,11 @@ export function saveGameSlot(slot: SaveSlot): SaveSlot[] {
 export function deleteSaveSlot(slotId: string): SaveSlot[] {
   const updated = loadSaveSlots().filter((s) => s.slotId !== slotId);
   if (typeof window !== 'undefined') {
-    window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(updated));
+    try {
+      window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(updated));
+    } catch {
+      /* ignore storage failure */
+    }
   }
   return updated;
 }
@@ -1011,7 +1955,8 @@ export function loadHallOfFame(): HallOfFameEntry[] {
   try {
     const raw = window.localStorage.getItem(HOF_STORAGE_KEY);
     if (!raw) return [];
-    return JSON.parse(raw) as HallOfFameEntry[];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as HallOfFameEntry[]) : [];
   } catch {
     return [];
   }
@@ -1023,7 +1968,11 @@ export function addHallOfFameEntry(entry: HallOfFameEntry): HallOfFameEntry[] {
     .sort((a, b) => b.legacyScore - a.legacyScore)
     .slice(0, 20);
   if (typeof window !== 'undefined') {
-    window.localStorage.setItem(HOF_STORAGE_KEY, JSON.stringify(updated));
+    try {
+      window.localStorage.setItem(HOF_STORAGE_KEY, JSON.stringify(updated));
+    } catch {
+      /* ignore storage failure */
+    }
   }
   return updated;
 }

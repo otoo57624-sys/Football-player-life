@@ -1,3 +1,5 @@
+import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog';
+import { enforceThaiBilateralSpacing } from '../data/i18n';
 import { AGENTS, NATIONS } from '../data/worldCatalog';
 import { createRng } from './prng';
 import type {
@@ -6,6 +8,12 @@ import type {
   BirthDestiny,
   BodyBuild,
   Club,
+  ClubCrestConfig,
+  ClubCrestPattern,
+  ClubCrestShape,
+  ClubCrestSymbol,
+  ClubKitPattern,
+  ContinentId,
   FamilyWealth,
   Fixture,
   Gender,
@@ -41,30 +49,169 @@ export const GROUP_DEFAULT_ROLE: Record<PositionGroup, PlayerRole> = {
   GK: 'GK',
 };
 
-const CLUB_PREFIXES: Record<Nation['namingStyle'], string[]> = {
-  latin: ['Atletico', 'Real', 'Sporting', 'SC', 'Flamengo', 'Estrela', 'Cruzeiro', 'Uniao'],
-  british: ['AFC', 'FC', 'United', 'Athletic', 'Rovers', 'Wanderers', 'Albion', 'Town'],
-  iberian: ['Real', 'CD', 'Atletico', 'Racing', 'Deportivo', 'Club', 'Union', 'Estudiantes'],
-  east_asian: ['FC', 'United', 'SC', 'Dragons', 'Phoenix', 'Tigers', 'Suns', 'Spirits'],
-  thai: ['Bangkok', 'Buriram', 'Chiangmai', 'Chonburi', 'Ratchaburi', 'Siam', 'Korat', 'Phuket'],
-  african: ['Raja', 'Enyimba', 'Kano', 'Atlas', 'Lions', 'Eagles', 'Stars', 'Harambee'],
-  nordic: ['BK', 'IF', 'FK', 'Viking', 'Aurora', 'Fjord', 'Nord', 'Valur'],
+const KIT_PATTERNS: ClubKitPattern[] = ['solid', 'stripes', 'hoops', 'halved', 'sash', 'band', 'sleeves'];
+const CREST_SHAPES: ClubCrestShape[] = ['shield', 'heater', 'diamond', 'circle', 'banner'];
+const CREST_PATTERNS: ClubCrestPattern[] = ['solid', 'split', 'stripes', 'hoops', 'sash', 'chevron', 'cross'];
+const CREST_SYMBOLS: ClubCrestSymbol[] = ['star', 'crown', 'lion', 'eagle', 'anchor', 'flame', 'ball'];
+
+export function buildDeterministicClubCrest(index: number): ClubCrestConfig {
+  return {
+    shape: CREST_SHAPES[index % CREST_SHAPES.length]!,
+    pattern: CREST_PATTERNS[(index * 3 + 1) % CREST_PATTERNS.length]!,
+    symbol: CREST_SYMBOLS[(index * 5 + 2) % CREST_SYMBOLS.length]!,
+  };
+}
+
+export function buildDeterministicKitPattern(index: number): ClubKitPattern {
+  return KIT_PATTERNS[index % KIT_PATTERNS.length]!;
+}
+
+const CONTINENTAL_CLUB_CUPS: Record<ContinentId, { en: string; th: string }> = {
+  europe: { en: 'European Champions Cup', th: 'ฟุตบอลแชมเปียนส์คัพยุโรป' },
+  asia: { en: 'Asian Champions Cup', th: 'ฟุตบอลแชมเปียนส์คัพเอเชีย' },
+  south_america: { en: 'South American Liberators Cup', th: 'ฟุตบอลถ้วยสโมสรอเมริกาใต้' },
+  north_america: { en: 'North American Champions Cup', th: 'ฟุตบอลแชมเปียนส์คัพอเมริกาเหนือ' },
+  africa: { en: 'African Champions Cup', th: 'ฟุตบอลแชมเปียนส์คัพแอฟริกา' },
+  oceania: { en: 'Oceania Champions Cup', th: 'ฟุตบอลแชมเปียนส์คัพโอเชียเนีย' },
 };
 
-const CLUB_SUFFIXES = [
-  'United',
-  'City',
-  'Athletic',
-  'Rovers',
-  'SC',
-  'FC',
-  'Wanderers',
-  'Dynamo',
-  'Olympique',
-  'Titans',
-  'Mariners',
-  'Rangers',
-];
+const CONTINENTAL_NATIONS_CUPS: Record<ContinentId, { en: string; th: string }> = {
+  europe: { en: 'European Nations Cup', th: 'ฟุตบอลชิงแชมป์แห่งชาติยุโรป' },
+  asia: { en: 'Asian Nations Cup', th: 'ฟุตบอลชิงแชมป์แห่งชาติเอเชีย' },
+  south_america: { en: 'South American Nations Cup', th: 'ฟุตบอลชิงแชมป์แห่งชาติอเมริกาใต้' },
+  north_america: { en: 'North American Nations Cup', th: 'ฟุตบอลชิงแชมป์แห่งชาติอเมริกาเหนือ' },
+  africa: { en: 'African Nations Cup', th: 'ฟุตบอลชิงแชมป์แห่งชาติแอฟริกา' },
+  oceania: { en: 'Oceania Nations Cup', th: 'ฟุตบอลชิงแชมป์แห่งชาติโอเชียเนีย' },
+};
+
+const GRASSROOTS_ACADEMY_NAMES: Record<Nation['namingStyle'], { en: string; th: string }[]> = {
+  latin: [
+    { en: 'Copacabana Street XI', th: 'โคปาคาบานา สตรีต' },
+    { en: 'Vila Nova Juniors', th: 'วีลา โนวา จูเนียร์ส' },
+    { en: 'Santa Cruz Youth', th: 'ซานตา ครูซ ยูธ' },
+    { en: 'Bela Vista Cadets', th: 'เบลา วิสตา คาเด็ตส์' },
+    { en: 'Estrela Rising FC', th: 'เอสเตรลา ไรซิง' },
+    { en: 'Guaiba Harbor Youth', th: 'กวยบา ฮาร์เบอร์ ยูธ' },
+    { en: 'Ipanema Wanderers', th: 'อิปาเนมา วันเดอเรอร์ส' },
+    { en: 'Guanabara Futures', th: 'กัวนาบารา ฟิวเจอร์ส' },
+  ],
+  british: [
+    { en: 'Thameside Street Colts', th: 'เทมส์ไซด์ สตรีต โคลต์ส' },
+    { en: 'Camden Canal Juniors', th: 'แคมเดน คาแนล จูเนียร์ส' },
+    { en: 'Mersey Park Youth', th: 'เมอร์ซีย์ พาร์ก ยูธ' },
+    { en: 'Hackney Marshes Rovers', th: 'แฮกนีย์ มาร์ชเชส โรเวอร์ส' },
+    { en: 'Tyne Valley Cadets', th: 'ไทน์ แวลลีย์ คาเด็ตส์' },
+    { en: 'Salford Quays Boys', th: 'ซัลฟอร์ด คีย์ส บอยส์' },
+    { en: 'Bristol Dock Juniors', th: 'บริสตอล ด็อก จูเนียร์ส' },
+    { en: 'Midlands Canal Futures', th: 'มิดแลนด์ส คาแนล ฟิวเจอร์ส' },
+  ],
+  iberian: [
+    { en: 'Barrio Alto Youth', th: 'บาร์ริโอ อัลโต ยูธ' },
+    { en: 'Triana River Colts', th: 'ตริอานา ริเวอร์ โคลต์ส' },
+    { en: 'Vallecas Juniors', th: 'บาเยกัส จูเนียร์ส' },
+    { en: 'Gracia Park Cadets', th: 'กราเซีย พาร์ก คาเด็ตส์' },
+    { en: 'Cantabria Colts', th: 'กันตาเบรีย โคลต์ส' },
+    { en: 'Nervion Futures', th: 'เนร์บิออน ฟิวเจอร์ส' },
+    { en: 'Turia Academy', th: 'ตูเรีย อคาเดมี' },
+    { en: 'Andalucia Boys', th: 'อันดาลูเซีย บอยส์' },
+  ],
+  east_asian: [
+    { en: 'Shibuya Street FC', th: 'ชิบูยะ สตรีต' },
+    { en: 'Han River Youth', th: 'ฮัน ริเวอร์ ยูธ' },
+    { en: 'Kansai Rising Boys', th: 'คันไซ ไรซิง บอยส์' },
+    { en: 'Busan Port Juniors', th: 'ปูซาน พอร์ต จูเนียร์ส' },
+    { en: 'Sumida Rovers', th: 'สุมิดะ โรเวอร์ส' },
+    { en: 'Aichi Youth Academy', th: 'ไอจิ ยูธ อคาเดมี' },
+    { en: 'Nakanoshima Colts', th: 'นาคาโนะชิมะ โคลต์ส' },
+    { en: 'Incheon Bay Futures', th: 'อินชอน เบย์ ฟิวเจอร์ส' },
+  ],
+  thai: [
+    { en: 'Bang Kapi Street', th: 'บางกะปิ สตรีต' },
+    { en: 'Lat Phrao Youth', th: 'ลาดพร้าว ยูธ' },
+    { en: 'Siam Rising Academy', th: 'สยาม ไรซิง อคาเดมี' },
+    { en: 'Rangsit Futures', th: 'รังสิต ฟิวเจอร์ส' },
+    { en: 'Thonburi Juniors', th: 'ธนบุรี จูเนียร์ส' },
+    { en: 'Nonthaburi Rovers', th: 'นนทบุรี โรเวอร์ส' },
+    { en: 'Phra Khanong FC', th: 'พระโขนง ยูธ' },
+    { en: 'Sukhumvit Colts', th: 'สุขุมวิท โคลต์ส' },
+  ],
+  african: [
+    { en: 'Soweto Street Stars', th: 'โซเวโต สตรีต สตาร์ส' },
+    { en: 'Surulere Youth FC', th: 'ซูรูเลเร ยูธ' },
+    { en: 'Kumasi Golden Boys', th: 'คูมาซี โกลเดน บอยส์' },
+    { en: 'Medina Dakar Colts', th: 'เมดินา ดาการ์ โคลต์ส' },
+    { en: 'Kibera Rising FC', th: 'คิเบรา ไรซิง' },
+    { en: 'Abobo Academy', th: 'อาโบโบ อคาเดมี' },
+    { en: 'Zanzibar Rovers', th: 'แซนซิบาร์ โรเวอร์ส' },
+    { en: 'Atlas Foothill Youth', th: 'แอตลาส ฟุตฮิลล์ ยูธ' },
+  ],
+  nordic: [
+    { en: 'Fjordvik Academy', th: 'ฟยอร์ดวิก อคาเดมี' },
+    { en: 'Oslo Harbor Youth', th: 'ออสโล ฮาร์เบอร์ ยูธ' },
+    { en: 'Nordkapp Juniors', th: 'นอร์ดแคปป์ จูเนียร์ส' },
+    { en: 'Malmo Dockside FC', th: 'มัลเมอ ด็อกไซด์' },
+    { en: 'Uppsala Rovers', th: 'อุปซอลา โรเวอร์ส' },
+    { en: 'Reykjavik Colts', th: 'เรคยาวิก โคลต์ส' },
+    { en: 'Aarhus Cadets', th: 'ออร์ฮูส คาเด็ตส์' },
+    { en: 'Bergen Rising FC', th: 'แบร์เกน ไรซิง' },
+  ],
+  germanic: [
+    { en: 'Isar Valley Youth', th: 'อีซาร์ แวลลีย์ ยูธ' },
+    { en: 'Ruhr Street Colts', th: 'รูห์ร สตรีต โคลต์ส' },
+    { en: 'Elbe Harbor Juniors', th: 'เอลเบ ฮาร์เบอร์ จูเนียร์ส' },
+    { en: 'Neckar Cadets', th: 'เน็คคาร์ คาเด็ตส์' },
+    { en: 'Limmat Youth XI', th: 'ลิมมัต ยูธ' },
+    { en: 'Prater Park Rovers', th: 'พราเทอร์ พาร์ก โรเวอร์ส' },
+    { en: 'Rhine Canal Boys', th: 'ไรน์ คาแนล บอยส์' },
+    { en: 'Alpine Futures', th: 'อัลไพน์ ฟิวเจอร์ส' },
+  ],
+  dutch: [
+    { en: 'Amstel Youth XI', th: 'อัมสเทล ยูธ' },
+    { en: 'Maas Dock Juniors', th: 'มาส ด็อก จูเนียร์ส' },
+    { en: 'Brabant Colts', th: 'บราแบนต์ โคลต์ส' },
+    { en: 'Scheldt Cadets', th: 'เชลด์ คาเด็ตส์' },
+    { en: 'Utrecht Canal Rovers', th: 'อูเทรคต์ คาแนล โรเวอร์ส' },
+    { en: 'Flanders Academy', th: 'ฟลานเดอร์ส อคาเดมี' },
+    { en: 'Haarlem Futures', th: 'ฮาร์เลม ฟิวเจอร์ส' },
+    { en: 'Zenne Valley Boys', th: 'เซนเน แวลลีย์ บอยส์' },
+  ],
+  turkish: [
+    { en: 'Bosphorus Youth XI', th: 'บอสฟอรัส ยูธ' },
+    { en: 'Golden Horn Colts', th: 'โกลเดน ฮอร์น โคลต์ส' },
+    { en: 'Anatolia Juniors', th: 'อนาโตเลีย จูเนียร์ส' },
+    { en: 'Kadikoy Street FC', th: 'คาดึคอย สตรีต' },
+    { en: 'Aegean Coast Rovers', th: 'อีเจียน โคสต์ โรเวอร์ส' },
+    { en: 'Marmara Cadets', th: 'มาร์มารา คาเด็ตส์' },
+    { en: 'Cappadocia Futures', th: 'คัปปาโดเกีย ฟิวเจอร์ส' },
+    { en: 'Black Sea Boys', th: 'แบล็กซี บอยส์' },
+  ],
+  arabic: [
+    { en: 'Najd Oasis Youth', th: 'นัจด์ โอเอซิส ยูธ' },
+    { en: 'Corniche Street XI', th: 'คอร์นิช สตรีต' },
+    { en: 'Dubai Creek Juniors', th: 'ดูไบ ครีก จูเนียร์ส' },
+    { en: 'Red Sea Colts', th: 'เรดซี โคลต์ส' },
+    { en: 'Nile Delta Cadets', th: 'ไนล์ เดลตา คาเด็ตส์' },
+    { en: 'Al Ain Palm Academy', th: 'อัล ไอน์ ปาล์ม อคาเดมี' },
+    { en: 'Diriyah Futures', th: 'ดิริยาห์ ฟิวเจอร์ส' },
+    { en: 'Delta Rovers', th: 'เดลตา โรเวอร์ส' },
+  ],
+};
+
+function makeClubShortCode(name: string, fallbackCode: string): string {
+  const words = name
+    .replace(/[^A-Za-z\s]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter((w) => w.length > 0 && w !== 'FC' && w !== 'SC');
+  if (words.length >= 3) {
+    return `${words[0]![0]}${words[1]![0]}${words[2]![0]}`.toUpperCase();
+  }
+  if (words.length === 2) {
+    return `${words[0]!.slice(0, 2)}${words[1]![0]}`.toUpperCase();
+  }
+  const letters = (words[0] ?? fallbackCode).replace(/[^A-Za-z]/g, '');
+  return (letters + fallbackCode).slice(0, 3).toUpperCase();
+}
 
 const FIRST_NAMES_M = [
   'Mateo',
@@ -397,6 +544,27 @@ export function rollRandomAppearance(seed: string, gender: Gender): AppearanceCo
   return createRandomAppearance(rng, gender);
 }
 
+export function resolveStartingClubId(birth: BirthDestiny, leagues: League[]): string {
+  const nationLeagues = leagues.filter((l) => l.nationId === birth.nationId);
+  if (birth.familyWealth === 'wealthy' && birth.regionTier <= 2) {
+    const proStarter =
+      nationLeagues.find((l) => l.tier === 3) ??
+      nationLeagues.find((l) => l.tier === 2);
+    if (proStarter && proStarter.clubIds.length > 0) {
+      return proStarter.clubIds[0]!;
+    }
+  }
+  const t0 = nationLeagues.find((l) => l.tier === 0);
+  if (t0 && t0.clubIds.length > 0) {
+    return t0.clubIds[0]!;
+  }
+  const lowestTier = [...nationLeagues].sort((a, b) => b.tier - a.tier)[0];
+  if (lowestTier && lowestTier.clubIds.length > 0) {
+    return lowestTier.clubIds[0]!;
+  }
+  return leagues[0]!.clubIds[0]!;
+}
+
 export function generateWorldUniverse(
   seed: string,
   gender: Gender,
@@ -407,151 +575,173 @@ export function generateWorldUniverse(
   const leagues: League[] = [];
   const homeNation = NATIONS.find((n) => n.id === birth.nationId) ?? NATIONS[0]!;
 
-  // Create Grassroots / Youth Street League in Home Nation (Tier 0)
-  const grassrootsId = `lg_${homeNation.id}_t0`;
-  const grassrootsClubIds: string[] = [];
-  for (let i = 0; i < 8; i++) {
-    const cId = `club_${homeNation.id}_t0_${i}`;
-    const colors = CLUB_COLORS[i % CLUB_COLORS.length]!;
-    const prefixes = CLUB_PREFIXES[homeNation.namingStyle];
-    const name = `${prefixes[i % prefixes.length]!} Youth ${i + 1}`;
-    const baseRating = 44 + rng.int(-4, 6) + Math.round(homeNation.academyInfrastructure * 0.08);
-    clubs[cId] = {
-      id: cId,
-      name,
-      shortCode: name.slice(0, 3).toUpperCase(),
-      nationId: homeNation.id,
-      leagueId: grassrootsId,
-      tier: 0,
-      reputation: 15 + rng.int(0, 12),
-      budget: 25000,
-      stadiumName: `${name} Community Pitch`,
-      stadiumCapacity: rng.int(300, 1800),
-      tacticalStyle: rng.pick(TACTICS),
-      managerName: `${rng.pick(FIRST_NAMES_M)} ${rng.pick(LAST_NAMES)}`,
-      managerPatience: rng.int(45, 85),
-      primaryColor: colors[0],
-      secondaryColor: colors[1],
-      accentColor: colors[2],
-      attackRating: baseRating,
-      midfieldRating: baseRating,
-      defenseRating: baseRating,
-    };
-    grassrootsClubIds.push(cId);
+  const codeToClubIdByNation: Record<string, string> = {};
+  const globalCodeToClubId: Record<string, string> = {};
+  const pendingRivals: { clubId: string; nationId: string; rivalCode: string }[] = [];
+
+  // 1. Instantiate ALL 38 curated global leagues & 414+ copyright-safe clubs
+  for (const spec of GLOBAL_LEAGUE_CATALOG) {
+    const nation = NATIONS.find((n) => n.id === spec.nationId);
+    const currencyMult = nation?.currencyMultiplier ?? 1;
+    const clubIds: string[] = [];
+
+    for (const cSpec of spec.clubs) {
+      const cId = `club_${spec.nationId}_t${spec.tier}_${cSpec.code.toLowerCase()}`;
+      const baseStrength =
+        spec.tier === 0
+          ? 42 + Math.round((cSpec.rep - 20) * 0.4)
+          : Math.max(44, Math.min(93, Math.round(cSpec.rep * 0.88 + (4 - Math.min(3, spec.tier)) * 1.5)));
+
+      clubs[cId] = {
+        id: cId,
+        name: cSpec.nameEn,
+        nameTh: enforceThaiBilateralSpacing(cSpec.nameTh),
+        shortCode: cSpec.code.slice(0, 4).toUpperCase(),
+        nationId: spec.nationId,
+        continent: spec.continent,
+        leagueId: spec.id,
+        tier: spec.tier,
+        reputation: cSpec.rep,
+        ambition: Math.min(99, Math.max(20, cSpec.rep + rng.int(-3, 5))),
+        budget: Math.round(cSpec.rep * cSpec.rep * 420 * currencyMult),
+        stadiumName: cSpec.stadiumEn,
+        stadiumNameTh: enforceThaiBilateralSpacing(cSpec.stadiumTh),
+        stadiumCapacity: cSpec.capacity,
+        tacticalStyle: cSpec.tactic,
+        managerName: `${rng.pick(FIRST_NAMES_M)} ${rng.pick(LAST_NAMES)}`,
+        managerPatience: rng.int(35, 85),
+        primaryColor: cSpec.colors[0],
+        secondaryColor: cSpec.colors[1],
+        accentColor: cSpec.colors[2],
+        kitPattern: cSpec.kitPattern,
+        crest: cSpec.crest,
+        attackRating: Math.min(95, Math.max(38, baseStrength + rng.int(-2, 2))),
+        midfieldRating: Math.min(95, Math.max(38, baseStrength + rng.int(-2, 2))),
+        defenseRating: Math.min(95, Math.max(38, baseStrength + rng.int(-2, 2))),
+      };
+
+      clubIds.push(cId);
+      codeToClubIdByNation[`${spec.nationId}::${cSpec.code}`] = cId;
+      globalCodeToClubId[cSpec.code] = cId;
+      if (cSpec.rivalCode) {
+        pendingRivals.push({ clubId: cId, nationId: spec.nationId, rivalCode: cSpec.rivalCode });
+      }
+    }
+
+    leagues.push({
+      id: spec.id,
+      nameEn: spec.nameEn,
+      nameTh: enforceThaiBilateralSpacing(spec.nameTh),
+      nationId: spec.nationId,
+      continent: spec.continent,
+      tier: spec.tier,
+      promoteCount: spec.promoteCount,
+      relegateCount: spec.relegateCount,
+      clubIds,
+      standings: clubIds.map((clubId) => ({
+        clubId,
+        played: 0,
+        won: 0,
+        drawn: 0,
+        lost: 0,
+        goalsFor: 0,
+        goalsAgainst: 0,
+        points: 0,
+      })),
+    });
   }
-  leagues.push({
-    id: grassrootsId,
-    nameEn: `${homeNation.nameEn} Grassroots Youth Circuit`,
-    nameTh: `ลีกเยาวชนรากหญ้า ${homeNation.nameTh}`,
-    nationId: homeNation.id,
-    tier: 0,
-    clubIds: grassrootsClubIds,
-    standings: grassrootsClubIds.map((clubId) => ({
-      clubId,
-      played: 0,
-      won: 0,
-      drawn: 0,
-      lost: 0,
-      goalsFor: 0,
-      goalsAgainst: 0,
-      points: 0,
-    })),
-  });
 
-  // Create Pro Leagues (Tiers 1..3) for home nation + major global nations
-  const activeNations = [
-    homeNation,
-    ...NATIONS.filter((n) => n.id !== homeNation.id && n.regionTier <= 2).slice(0, 5),
-  ];
-
-  for (const nation of activeNations) {
-    const tiers = nation.id === homeNation.id ? [1, 2, 3] : [1];
-    for (const tier of tiers) {
-      const leagueId = `lg_${nation.id}_t${tier}`;
-      const clubIds: string[] = [];
-      const count = 10;
-      for (let i = 0; i < count; i++) {
-        const cId = `club_${nation.id}_t${tier}_${i}`;
-        const colors = CLUB_COLORS[(i + tier) % CLUB_COLORS.length]!;
-        const prefix = CLUB_PREFIXES[nation.namingStyle][(i + tier) % CLUB_PREFIXES[nation.namingStyle].length]!;
-        const suffix = CLUB_SUFFIXES[(i * 3 + tier) % CLUB_SUFFIXES.length]!;
-        const cleanName = `${prefix} ${suffix} ${i + 1}`;
-        const tierBase =
-          tier === 1
-            ? 74 + (4 - nation.regionTier) * 3
-            : tier === 2
-              ? 63 + (4 - nation.regionTier) * 2
-              : 54 + (4 - nation.regionTier) * 2;
-        const rating = Math.min(92, Math.max(46, tierBase + rng.int(-5, 6)));
-        const rep = Math.min(96, Math.max(20, rating - 5 + rng.int(-4, 6)));
-
-        clubs[cId] = {
-          id: cId,
-          name: cleanName,
-          shortCode: `${nation.code[0]}${suffix.slice(0, 2).toUpperCase()}`,
-          nationId: nation.id,
-          leagueId,
-          tier,
-          reputation: rep,
-          budget: Math.round(rep * rep * 450 * nation.currencyMultiplier),
-          stadiumName: `${cleanName} Arena`,
-          stadiumCapacity: tier === 1 ? rng.int(18000, 68000) : rng.int(4000, 18000),
-          tacticalStyle: rng.pick(TACTICS),
-          managerName: `${rng.pick(FIRST_NAMES_M)} ${rng.pick(LAST_NAMES)}`,
-          managerPatience: rng.int(30, 85),
-          primaryColor: colors[0],
-          secondaryColor: colors[1],
-          accentColor: colors[2],
-          attackRating: rating + rng.int(-3, 3),
-          midfieldRating: rating + rng.int(-3, 3),
-          defenseRating: rating + rng.int(-3, 3),
-        };
-        clubIds.push(cId);
-      }
-
-      // Wire neighboring club rivalries
-      for (let i = 0; i < clubIds.length; i += 2) {
-        const a = clubs[clubIds[i]!]!;
-        const b = clubs[clubIds[i + 1]!]!;
-        a.rivalClubId = b.id;
-        b.rivalClubId = a.id;
-      }
-
-      leagues.push({
-        id: leagueId,
-        nameEn: `${nation.nameEn} Division ${tier}`,
-        nameTh: `ลีก ${nation.nameTh} Tier ${tier}`,
-        nationId: nation.id,
-        tier,
-        clubIds,
-        standings: clubIds.map((clubId) => ({
-          clubId,
-          played: 0,
-          won: 0,
-          drawn: 0,
-          lost: 0,
-          goalsFor: 0,
-          goalsAgainst: 0,
-          points: 0,
-        })),
-      });
+  // Wire catalog rivalries across tiers & cross-city pairs
+  for (const rel of pendingRivals) {
+    const targetId =
+      codeToClubIdByNation[`${rel.nationId}::${rel.rivalCode}`] ??
+      globalCodeToClubId[rel.rivalCode];
+    if (targetId && targetId !== rel.clubId && clubs[rel.clubId]) {
+      clubs[rel.clubId]!.rivalClubId = targetId;
     }
   }
 
-  // Pick initial club for the player: Grassroots if poor/working, or Div 3 / Academy if wealthy
-  const startingClubId =
-    birth.familyWealth === 'wealthy' && birth.regionTier <= 2
-      ? (leagues.find((l) => l.nationId === homeNation.id && l.tier === 3)?.clubIds[0] ??
-        grassrootsClubIds[0]!)
-      : grassrootsClubIds[0]!;
+  // 2. Ensure Home Nation has a Tier 0 Grassroots Youth Circuit if not already in catalog
+  const existingHomeT0 = leagues.find((l) => l.nationId === homeNation.id && l.tier === 0);
+  if (!existingHomeT0) {
+    const grassrootsId = `lg_${homeNation.id}_t0`;
+    const grassrootsClubIds: string[] = [];
+    const academyPool = GRASSROOTS_ACADEMY_NAMES[homeNation.namingStyle];
+    const continent = homeNation.continent ?? 'europe';
 
+    for (let i = 0; i < 8; i++) {
+      const cId = `club_${homeNation.id}_t0_${i}`;
+      const colors = CLUB_COLORS[i % CLUB_COLORS.length]!;
+      const entry = academyPool[i % academyPool.length]!;
+      const baseRating = 44 + rng.int(-3, 5) + Math.round(homeNation.academyInfrastructure * 0.08);
+      clubs[cId] = {
+        id: cId,
+        name: entry.en,
+        nameTh: enforceThaiBilateralSpacing(entry.th),
+        shortCode: makeClubShortCode(entry.en, homeNation.code),
+        nationId: homeNation.id,
+        continent,
+        leagueId: grassrootsId,
+        tier: 0,
+        reputation: 20 + rng.int(0, 10),
+        ambition: 35 + rng.int(0, 15),
+        budget: 25000,
+        stadiumName: `${entry.en} Community Pitch`,
+        stadiumNameTh: enforceThaiBilateralSpacing(`สนามชุมชน ${entry.th}`),
+        stadiumCapacity: rng.int(500, 1800),
+        tacticalStyle: rng.pick(TACTICS),
+        managerName: `${rng.pick(FIRST_NAMES_M)} ${rng.pick(LAST_NAMES)}`,
+        managerPatience: rng.int(45, 85),
+        primaryColor: colors[0],
+        secondaryColor: colors[1],
+        accentColor: colors[2],
+        kitPattern: buildDeterministicKitPattern(i),
+        crest: buildDeterministicClubCrest(i),
+        attackRating: baseRating,
+        midfieldRating: baseRating,
+        defenseRating: baseRating,
+      };
+      grassrootsClubIds.push(cId);
+    }
+
+    for (let i = 0; i < grassrootsClubIds.length; i += 2) {
+      const a = clubs[grassrootsClubIds[i]!]!;
+      const b = clubs[grassrootsClubIds[i + 1]!]!;
+      a.rivalClubId = b.id;
+      b.rivalClubId = a.id;
+    }
+
+    leagues.push({
+      id: grassrootsId,
+      nameEn: `${homeNation.nameEn} Grassroots Youth Circuit`,
+      nameTh: enforceThaiBilateralSpacing(`ลีกเยาวชนรากหญ้า ${homeNation.nameTh}`),
+      nationId: homeNation.id,
+      continent,
+      tier: 0,
+      promoteCount: 0,
+      relegateCount: 0,
+      clubIds: grassrootsClubIds,
+      standings: grassrootsClubIds.map((clubId) => ({
+        clubId,
+        played: 0,
+        won: 0,
+        drawn: 0,
+        lost: 0,
+        goalsFor: 0,
+        goalsAgainst: 0,
+        points: 0,
+      })),
+    });
+  }
+
+  const startingClubId = resolveStartingClubId(birth, leagues);
   const startingLeague = leagues.find((l) => l.clubIds.includes(startingClubId))!;
   const teammates = generateTeammatesForClub(
     clubs[startingClubId]!,
     gender,
     `TEAM::${seed}::${startingClubId}`,
   );
-  const fixtures = generateSeasonFixturesForLeague(startingLeague, clubs, 1);
+  const fixtures = generateSeasonFixturesForLeague(startingLeague, clubs, 1, homeNation);
 
   return {
     seed,
@@ -564,11 +754,11 @@ export function generateWorldUniverse(
     fixtures,
     transferOffers: [],
     records: {
-      mostCareerGoals: { holder: 'V. Romario', value: 420, isPlayer: false },
-      mostCareerAssists: { holder: 'L. Maestro', value: 245, isPlayer: false },
-      mostSeasonGoals: { holder: 'G. Striker', value: 44, isPlayer: false },
-      mostNationalCaps: { holder: 'M. Captain', value: 162, isPlayer: false },
-      mostWorldBestAwards: { holder: 'A. Legend', value: 5, isPlayer: false },
+      mostCareerGoals: { holder: 'V. Ribeiro', value: 420, isPlayer: false },
+      mostCareerAssists: { holder: 'L. Montoya', value: 245, isPlayer: false },
+      mostSeasonGoals: { holder: 'G. Kessler', value: 44, isPlayer: false },
+      mostNationalCaps: { holder: 'M. Takahashi', value: 162, isPlayer: false },
+      mostWorldBestAwards: { holder: 'A. Duarte', value: 5, isPlayer: false },
     },
     newsFeed: [
       {
@@ -576,7 +766,9 @@ export function generateWorldUniverse(
         week: 1,
         season: 1,
         textEn: `A new football journey begins in ${homeNation.nameEn} with ${clubs[startingClubId]!.name}.`,
-        textTh: `การเดินทางลูกหนังครั้งใหม่เริ่มต้นขึ้นที่ ${homeNation.nameTh} กับสโมสร ${clubs[startingClubId]!.name}`,
+        textTh: enforceThaiBilateralSpacing(
+          `การเดินทางลูกหนังครั้งใหม่เริ่มต้นขึ้นที่ ${homeNation.nameTh} กับสโมสร ${clubs[startingClubId]!.nameTh ?? clubs[startingClubId]!.name}`,
+        ),
       },
     ],
   };
@@ -605,65 +797,288 @@ export function generateTeammatesForClub(club: Club, gender: Gender, seed: strin
   });
 }
 
+const RESERVED_CUP_WEEKS = new Set([8, 12, 16, 20, 24, 28, 32, 36, 38]);
+const LEAGUE_WEEK_SLOTS = Array.from({ length: 40 }, (_, i) => i + 1).filter(
+  (w) => !RESERVED_CUP_WEEKS.has(w),
+);
+
 export function generateSeasonFixturesForLeague(
   league: League,
   clubs: Record<string, Club>,
   season: number,
+  playerHomeNation?: Nation,
+  focusClubId?: string,
 ): Fixture[] {
   const teamIds = [...league.clubIds];
   const fixtures: Fixture[] = [];
   const n = teamIds.length;
   if (n < 2) return fixtures;
 
-  const rotating = teamIds.slice(1);
-  let weekCounter = 1;
+  const anchorClubId = focusClubId && teamIds.includes(focusClubId) ? focusClubId : teamIds[0]!;
+  const anchorClub = clubs[anchorClubId]!;
+  const leagueNation = NATIONS.find((nat) => nat.id === league.nationId) ?? NATIONS[0]!;
+  const continent: ContinentId = league.continent ?? leagueNation.continent ?? 'europe';
 
-  // Double round-robin (18 rounds for 10 teams, 14 rounds for 8 teams)
-  for (let half = 0; half < 2; half++) {
+  // Generate round pairings for double round-robin (or triple if <= 6 clubs)
+  const rotating = teamIds.slice(1);
+  const roundPairings: { home: string; away: string }[][] = [];
+  const halves = n <= 6 ? 3 : 2;
+  for (let half = 0; half < halves; half++) {
     const list = [...rotating];
     for (let r = 0; r < n - 1; r++) {
       const roundOrder = [teamIds[0]!, ...list];
-      for (let i = 0; i < n / 2; i++) {
-        const home = half === 0 ? roundOrder[i]! : roundOrder[n - 1 - i]!;
-        const away = half === 0 ? roundOrder[n - 1 - i]! : roundOrder[i]!;
-        fixtures.push({
-          id: `fix_s${season}_w${weekCounter}_${i}`,
-          week: weekCounter,
-          competitionType: league.tier === 0 ? 'grassroots' : 'league',
-          competitionNameEn: league.nameEn,
-          competitionNameTh: league.nameTh,
-          homeClubId: home,
-          awayClubId: away,
-          played: false,
-          homeGoals: 0,
-          awayGoals: 0,
-        });
+      const matches: { home: string; away: string }[] = [];
+      for (let i = 0; i < Math.floor(n / 2); i++) {
+        const home = half % 2 === 0 ? roundOrder[i]! : roundOrder[n - 1 - i]!;
+        const away = half % 2 === 0 ? roundOrder[n - 1 - i]! : roundOrder[i]!;
+        matches.push({ home, away });
       }
-      // Inject Domestic Cup & Continental fixtures at milestone weeks
-      if (weekCounter === 8 || weekCounter === 16 || weekCounter === 22) {
-        const opp = clubs[teamIds[(weekCounter + 3) % n]!]!;
-        fixtures.push({
-          id: `cup_s${season}_w${weekCounter}`,
-          week: weekCounter + 1,
-          competitionType: weekCounter === 22 && league.tier === 1 ? 'continental_cup' : 'domestic_cup',
-          competitionNameEn:
-            weekCounter === 22 && league.tier === 1 ? 'Continental Champions Cup' : 'National Knockout Cup',
-          competitionNameTh:
-            weekCounter === 22 && league.tier === 1 ? 'ถ้วยแชมป์ระดับทวีป' : 'ฟุตบอลถ้วยน็อกเอาต์แห่งชาติ',
-          homeClubId: teamIds[0]!,
-          awayClubId: opp.id,
-          played: false,
-          homeGoals: 0,
-          awayGoals: 0,
-        });
-      }
-      weekCounter += 2;
+      roundPairings.push(matches);
       const last = list.pop()!;
       list.unshift(last);
     }
   }
 
-  return fixtures;
+  // Spread rounds cleanly across the 31 open league weeks in 1..40 (Week 1 always included)
+  const totalRounds = roundPairings.length;
+  for (let idx = 0; idx < totalRounds; idx++) {
+    const slotIdx = Math.min(
+      LEAGUE_WEEK_SLOTS.length - 1,
+      Math.floor((idx * LEAGUE_WEEK_SLOTS.length) / totalRounds),
+    );
+    const week = LEAGUE_WEEK_SLOTS[slotIdx]!;
+    const matches = roundPairings[idx]!;
+    matches.forEach((m, i) => {
+      const hClub = clubs[m.home];
+      const aClub = clubs[m.away];
+      const isDerby = Boolean(
+        hClub &&
+          aClub &&
+          (hClub.rivalClubId === aClub.id || aClub.rivalClubId === hClub.id),
+      );
+      fixtures.push({
+        id: `fix_s${season}_w${week}_r${idx}_${i}`,
+        week,
+        competitionType: league.tier === 0 ? 'grassroots' : 'league',
+        competitionNameEn: league.nameEn,
+        competitionNameTh: league.nameTh,
+        homeClubId: m.home,
+        awayClubId: m.away,
+        played: false,
+        homeGoals: 0,
+        awayGoals: 0,
+        isDerby,
+      });
+    });
+  }
+
+  // Domestic clubs pool for cross-tier knockout cups
+  const domesticPool = Object.values(clubs).filter(
+    (c) => c.nationId === league.nationId && c.id !== anchorClubId && (league.tier === 0 ? c.tier === 0 : c.tier >= 1),
+  );
+  const pickDomesticOpp = (offset: number): Club => {
+    if (domesticPool.length > 0) {
+      return domesticPool[(season * 3 + offset) % domesticPool.length]!;
+    }
+    const fallbackId = teamIds[(offset + 1) % n]!;
+    return clubs[fallbackId]!;
+  };
+
+  // Week 8, 16, 24: Domestic Knockout Cup (or Youth Shield for Tier 0)
+  const cupTitleEn =
+    league.tier === 0
+      ? `${leagueNation.nameEn} Youth Shield`
+      : `${leagueNation.nameEn} Knockout Cup`;
+  const cupTitleTh = enforceThaiBilateralSpacing(
+    league.tier === 0
+      ? `โล่เยาวชน ${leagueNation.nameTh}`
+      : `ฟุตบอลถ้วยน็อกเอาต์ ${leagueNation.nameTh}`,
+  );
+  for (const [idx, cupWeek] of [8, 16, 24].entries()) {
+    const opp = pickDomesticOpp(idx + 2);
+    const hostFirst = idx % 2 === 0;
+    fixtures.push({
+      id: `cup_dom_s${season}_w${cupWeek}`,
+      week: cupWeek,
+      competitionType: 'domestic_cup',
+      competitionNameEn: cupWeek === 24 ? `${cupTitleEn} Final` : cupTitleEn,
+      competitionNameTh:
+        cupWeek === 24 ? enforceThaiBilateralSpacing(`${cupTitleTh} รอบชิงชนะเลิศ`) : cupTitleTh,
+      homeClubId: hostFirst ? anchorClubId : opp.id,
+      awayClubId: hostFirst ? opp.id : anchorClubId,
+      played: false,
+      homeGoals: 0,
+      awayGoals: 0,
+      isDerby: anchorClub.rivalClubId === opp.id || opp.rivalClubId === anchorClub.id,
+    });
+  }
+
+  // Week 12: National League Cup (Pro tiers 1..3) or Regional Youth Showcase (Tier 0)
+  {
+    const opp12 = pickDomesticOpp(5);
+    const isPro = league.tier >= 1;
+    fixtures.push({
+      id: `cup_lg_s${season}_w12`,
+      week: 12,
+      competitionType: isPro ? 'league_cup' : 'domestic_cup',
+      competitionNameEn: isPro ? `${leagueNation.nameEn} League Cup` : `${leagueNation.nameEn} Academy Cup`,
+      competitionNameTh: enforceThaiBilateralSpacing(
+        isPro ? `ลีกคัพ ${leagueNation.nameTh}` : `อคาเดมีคัพ ${leagueNation.nameTh}`,
+      ),
+      homeClubId: anchorClubId,
+      awayClubId: opp12.id,
+      played: false,
+      homeGoals: 0,
+      awayGoals: 0,
+      isDerby: anchorClub.rivalClubId === opp12.id || opp12.rivalClubId === anchorClub.id,
+    });
+  }
+
+  // Week 28 & 36: Continental Champions Cup / Global Club Cup for Tier 1 (or League Cup Final for T2/T3)
+  if (league.tier === 1) {
+    const continentalOppPool = Object.values(clubs).filter(
+      (c) => c.continent === continent && c.tier === 1 && c.nationId !== league.nationId,
+    );
+    const contOpp =
+      continentalOppPool.length > 0
+        ? continentalOppPool[(season * 7 + anchorClub.reputation) % continentalOppPool.length]!
+        : pickDomesticOpp(7);
+    const contCup = CONTINENTAL_CLUB_CUPS[continent];
+    fixtures.push({
+      id: `cup_cont_s${season}_w28`,
+      week: 28,
+      competitionType: 'continental_cup',
+      competitionNameEn: contCup.en,
+      competitionNameTh: enforceThaiBilateralSpacing(contCup.th),
+      homeClubId: anchorClubId,
+      awayClubId: contOpp.id,
+      played: false,
+      homeGoals: 0,
+      awayGoals: 0,
+    });
+
+    const isGlobalFinal = anchorClub.reputation >= 82;
+    const globalOppPool = Object.values(clubs).filter(
+      (c) => c.tier === 1 && c.nationId !== league.nationId && c.reputation >= 78,
+    );
+    const globalOpp =
+      globalOppPool.length > 0
+        ? globalOppPool[(season * 11 + 3) % globalOppPool.length]!
+        : contOpp;
+
+    fixtures.push({
+      id: `cup_elite_s${season}_w36`,
+      week: 36,
+      competitionType: isGlobalFinal ? 'global_club_cup' : 'continental_cup',
+      competitionNameEn: isGlobalFinal ? 'Global Club Championship' : `${contCup.en} Final`,
+      competitionNameTh: enforceThaiBilateralSpacing(
+        isGlobalFinal ? 'ฟุตบอลชิงแชมป์สโมสรโลก' : `${contCup.th} รอบชิงชนะเลิศ`,
+      ),
+      homeClubId: season % 2 === 0 ? anchorClubId : globalOpp.id,
+      awayClubId: season % 2 === 0 ? globalOpp.id : anchorClubId,
+      played: false,
+      homeGoals: 0,
+      awayGoals: 0,
+    });
+  } else {
+    const opp28 = pickDomesticOpp(8);
+    fixtures.push({
+      id: `cup_lg_s${season}_w28`,
+      week: 28,
+      competitionType: league.tier >= 1 ? 'league_cup' : 'domestic_cup',
+      competitionNameEn: league.tier >= 1 ? `${leagueNation.nameEn} League Cup Final` : `${leagueNation.nameEn} Youth Cup Final`,
+      competitionNameTh: enforceThaiBilateralSpacing(
+        league.tier >= 1
+          ? `ลีกคัพ ${leagueNation.nameTh} รอบชิงชนะเลิศ`
+          : `เยาวชนคัพ ${leagueNation.nameTh} รอบชิงชนะเลิศ`,
+      ),
+      homeClubId: opp28.id,
+      awayClubId: anchorClubId,
+      played: false,
+      homeGoals: 0,
+      awayGoals: 0,
+    });
+  }
+
+  // Week 20, 32, 38: Connected National Team Fixtures (International Qualifiers, Continental Nations Cup, Quadrennial World Football Championship)
+  const homeNat = playerHomeNation ?? leagueNation;
+  const homeNatCont: ContinentId = homeNat.continent ?? 'europe';
+  const sameContNations = NATIONS.filter((nat) => nat.id !== homeNat.id && nat.continent === homeNatCont);
+  const globalNations = NATIONS.filter((nat) => nat.id !== homeNat.id);
+
+  const pickNatOpponent = (pool: Nation[], salt: number): Nation => {
+    const src = pool.length > 0 ? pool : globalNations;
+    return src[(season * 5 + salt) % src.length]!;
+  };
+
+  const natOpp20 = pickNatOpponent(sameContNations, 1);
+  fixtures.push({
+    id: `nat_s${season}_w20`,
+    week: 20,
+    competitionType: 'international_qualifier',
+    competitionNameEn: 'International Qualifier',
+    competitionNameTh: enforceThaiBilateralSpacing('ฟุตบอลทีมชาติรอบคัดเลือก'),
+    homeClubId: `nat_${homeNat.id}`,
+    awayClubId: `nat_${natOpp20.id}`,
+    played: false,
+    homeGoals: 0,
+    awayGoals: 0,
+    isNationalTeam: true,
+  });
+
+  const isWorldCupYear = season % 4 === 0;
+  const isContinentalNationsYear = season % 4 === 2;
+  const contNatCup = CONTINENTAL_NATIONS_CUPS[homeNatCont];
+  const natOpp32 = pickNatOpponent(isWorldCupYear ? globalNations : sameContNations, 4);
+  const natOpp38 = pickNatOpponent(isWorldCupYear ? globalNations : sameContNations, 9);
+
+  fixtures.push({
+    id: `nat_s${season}_w32`,
+    week: 32,
+    competitionType: isWorldCupYear
+      ? 'world_cup'
+      : isContinentalNationsYear
+        ? 'continental_nations_cup'
+        : 'international_qualifier',
+    competitionNameEn: isWorldCupYear
+      ? 'World Football Championship'
+      : isContinentalNationsYear
+        ? contNatCup.en
+        : 'International Friendly Showcase',
+    competitionNameTh: enforceThaiBilateralSpacing(
+      isWorldCupYear
+        ? 'ฟุตบอลโลกชิงแชมป์โลก'
+        : isContinentalNationsYear
+          ? contNatCup.th
+          : 'ฟุตบอลทีมชาติกระชับมิตร',
+    ),
+    homeClubId: `nat_${homeNat.id}`,
+    awayClubId: `nat_${natOpp32.id}`,
+    played: false,
+    homeGoals: 0,
+    awayGoals: 0,
+    isNationalTeam: true,
+  });
+
+  if (isWorldCupYear || isContinentalNationsYear) {
+    fixtures.push({
+      id: `nat_s${season}_w38`,
+      week: 38,
+      competitionType: isWorldCupYear ? 'world_cup' : 'continental_nations_cup',
+      competitionNameEn: isWorldCupYear ? 'World Football Championship Final' : `${contNatCup.en} Final`,
+      competitionNameTh: enforceThaiBilateralSpacing(
+        isWorldCupYear ? 'ฟุตบอลโลกชิงแชมป์โลก รอบชิงชนะเลิศ' : `${contNatCup.th} รอบชิงชนะเลิศ`,
+      ),
+      homeClubId: `nat_${homeNat.id}`,
+      awayClubId: `nat_${natOpp38.id}`,
+      played: false,
+      homeGoals: 0,
+      awayGoals: 0,
+      isNationalTeam: true,
+    });
+  }
+
+  return fixtures.sort((a, b) => a.week - b.week);
 }
 
 export function createInitialPlayerState(params: {
@@ -679,13 +1094,9 @@ export function createInitialPlayerState(params: {
   const attributes = buildStartingAttributes(birth, preferredPosition, birth.seed);
   const ovr = calculateOvr(attributes, primaryRole);
 
-  const startingLeague =
-    world.leagues.find(
-      (l) => l.nationId === birth.nationId && l.tier === (birth.familyWealth === 'wealthy' && birth.regionTier <= 2 ? 3 : 0),
-    ) ?? world.leagues[0]!;
-  const startingClubId = startingLeague.clubIds[0]!;
-  const startingClub = world.clubs[startingClubId]!;
-  const weeklyWage = startingClub.tier === 0 ? 120 : 650;
+  const startingClubId = resolveStartingClubId(birth, world.leagues);
+  const startingClub = world.clubs[startingClubId] ?? Object.values(world.clubs)[0]!;
+  const weeklyWage = startingClub.tier === 0 ? 120 : startingClub.tier === 3 ? 450 : 950;
 
   return {
     name: name.trim() || 'Alex Starter',
@@ -727,6 +1138,13 @@ export function createInitialPlayerState(params: {
     },
     injury: null,
     longTermWear: 0,
+    weeklyActionsRemaining: 3,
+    weeklyFreeRestUsed: false,
+    weeklyPaidPhysioUsed: false,
+    attributeXp: {},
+    attributeWeeksNeglected: {},
+    potentialCeilingBonus: 0,
+    bootDurability: 100,
     nationalTeamCapped: false,
     nationalCaps: 0,
     nationalGoals: 0,

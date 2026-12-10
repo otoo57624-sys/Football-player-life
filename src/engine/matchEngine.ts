@@ -5,6 +5,7 @@ import type {
   BallPhysicsState,
   Club,
   Fixture,
+  HeroicCutInEvent,
   HighlightActionType,
   HighlightMoment,
   HighlightOption,
@@ -16,6 +17,32 @@ import type {
   PlayerState,
 } from './types';
 import { ROLE_TO_GROUP } from './worldGen';
+import {
+  buildOppositionScoutingReport,
+  evaluatePrecisionTiming,
+  generateHighlightTacticalCue,
+  getOffBallCommandImpact,
+  getPreMatchAndHalftimeOddsDelta,
+} from './matchTacticsEngine';
+
+export function getMatchHalfBadge(
+  minute: number,
+  phase: MatchSession['phase'],
+): { code: 'PRE' | '1H' | 'HT' | '2H' | 'FT'; en: string; th: string } {
+  if (phase === 'pre_match' || minute <= 0) {
+    return { code: 'PRE', en: 'Pre-Match', th: 'ก่อนเริ่มแข่ง' };
+  }
+  if (phase === 'halftime') {
+    return { code: 'HT', en: 'Half-Time', th: 'พักครึ่ง' };
+  }
+  if (phase === 'fulltime') {
+    return { code: 'FT', en: 'Full Time', th: 'จบเกม' };
+  }
+  if (minute <= 45) {
+    return { code: '1H', en: 'First Half', th: 'ครึ่งแรก' };
+  }
+  return { code: '2H', en: 'Second Half', th: 'ครึ่งหลัง' };
+}
 
 function buildBallPhysics(params: {
   prevSeq: number;
@@ -27,7 +54,12 @@ function buildBallPhysics(params: {
   spin?: number;
   durationSec?: number;
 }): BallPhysicsState {
-  const { prevSeq, fromX, fromY, targetX, targetY, kind, spin = 0 } = params;
+  const { prevSeq, kind } = params;
+  const fromX = Number.isFinite(params.fromX) ? params.fromX : 50;
+  const fromY = Number.isFinite(params.fromY) ? params.fromY : 50;
+  const targetX = Number.isFinite(params.targetX) ? params.targetX : 50;
+  const targetY = Number.isFinite(params.targetY) ? params.targetY : 50;
+  const spin = Number.isFinite(params.spin) ? (params.spin ?? 0) : 0;
   const dist = Math.hypot(targetX - fromX, targetY - fromY);
   const defaultDur =
     kind === 'kickoff'
@@ -48,7 +80,10 @@ function buildBallPhysics(params: {
                     ? Math.max(0.2, Math.min(0.36, dist / 48))
                     : Math.max(0.28, Math.min(0.55, dist / 42));
 
-  const durationSec = params.durationSec ?? defaultDur;
+  const durationSec =
+    params.durationSec !== undefined && Number.isFinite(params.durationSec)
+      ? params.durationSec
+      : defaultDur;
   const safeDur = Math.max(0.18, durationSec);
   const vx = (targetX - fromX) / safeDur;
   const vy = (targetY - fromY) / safeDur;
@@ -180,7 +215,9 @@ export function createMatchSession(params: {
 }): MatchSession {
   const { fixture, homeClub, awayClub, player, seed } = params;
   const rng = createRng(`MATCH::${seed}::${fixture.id}`);
-  const isHomeUser = fixture.homeClubId === player.contract.clubId;
+  const isHomeUser = fixture.isNationalTeam
+    ? fixture.homeClubId === `nat_${player.birth.nationId}`
+    : fixture.homeClubId === player.contract.clubId;
   const weathers: MatchWeather[] = ['clear', 'rain', 'wind', 'night', 'snow'];
   const weather = rng.weightedPick([
     { item: weathers[0]!, weight: 46 },
@@ -197,6 +234,21 @@ export function createMatchSession(params: {
     highlightMinutes.push(Math.min(89, bucket + rng.int(0, 8)));
   }
 
+  const homeNameTh = homeClub.nameTh || homeClub.name;
+  const awayNameTh = awayClub.nameTh || awayClub.name;
+  const stadiumNameTh = homeClub.stadiumNameTh || homeClub.stadiumName;
+  const derbyPrefixEn = fixture.isDerby ? 'DERBY DAY! ' : fixture.isNationalTeam ? 'INTERNATIONAL MATCH! ' : '';
+  const derbyPrefixTh = fixture.isDerby ? 'ศึกดาร์บีแมตช์! ' : fixture.isNationalTeam ? 'ศึกทีมชาติ! ' : '';
+
+  const oppClubObj = isHomeUser ? awayClub : homeClub;
+  const scoutingReport = buildOppositionScoutingReport(oppClubObj);
+  const defaultOffBall =
+    player.primaryRole === 'GK'
+      ? 'hold_conserve'
+      : player.primaryRole === 'CDM' || player.primaryRole === 'CM'
+        ? 'drop_deep'
+        : 'make_run';
+
   return {
     fixture,
     isHomeUser,
@@ -207,6 +259,9 @@ export function createMatchSession(params: {
     stoppageTime: rng.int(2, 5),
     phase: 'pre_match',
     mentality: 'balanced',
+    offBallCommand: defaultOffBall,
+    preMatchInstruction: scoutingReport.recommendedInstruction,
+    scoutingReport,
     homeGoals: 0,
     awayGoals: 0,
     ballX: 50,
@@ -250,9 +305,9 @@ export function createMatchSession(params: {
         id: 'c_pre',
         minute: 0,
         type: 'info',
-        textEn: `${homeClub.name} vs ${awayClub.name} at ${homeClub.stadiumName}. Teams line up for kickoff!`,
+        textEn: `${derbyPrefixEn}${homeClub.name} vs ${awayClub.name} at ${homeClub.stadiumName} (${homeClub.stadiumCapacity.toLocaleString()} seats). Teams line up for kickoff!`,
         textTh: enforceThaiBilateralSpacing(
-          `${homeClub.name} พบกับ ${awayClub.name} ที่สนาม ${homeClub.stadiumName} นักเตะทั้ง 2 ฝั่งพร้อมลงสนามแล้ว`,
+          `${derbyPrefixTh}${homeNameTh} พบกับ ${awayNameTh} ที่สนาม ${stadiumNameTh} ความจุ ${homeClub.stadiumCapacity.toLocaleString()} ที่นั่ง ทั้ง 2 ฝั่งพร้อมลงสนามแล้ว`,
         ),
       },
     ],
@@ -299,7 +354,20 @@ function createHighlightMoment(
   };
 
   const scenario = rng.pick(scenariosByGroup[group]);
-  const oppName = session.isHomeUser ? session.awayClub.name : session.homeClub.name;
+  const oppClub = session.isHomeUser ? session.awayClub : session.homeClub;
+  const oppName = oppClub.name;
+  const tacticalCue = generateHighlightTacticalCue(
+    scenario,
+    oppClub,
+    minute,
+    `${session.fixture.id}::${player.ovr}`,
+  );
+  const preHalfDelta = getPreMatchAndHalftimeOddsDelta(
+    session.preMatchInstruction,
+    session.halftimeAdjustment,
+    session.scoutingReport,
+    scenario,
+  );
 
   const opt = (
     action: HighlightActionType,
@@ -309,15 +377,19 @@ function createHighlightMoment(
     descTh: string,
     odds: number,
     riskLevel: HighlightOption['riskLevel'],
-  ): HighlightOption => ({
-    action,
-    labelEn,
-    labelTh: enforceThaiBilateralSpacing(labelTh),
-    descEn,
-    descTh: enforceThaiBilateralSpacing(descTh),
-    successOdds: odds,
-    riskLevel,
-  });
+  ): HighlightOption => {
+    const cueBonus = tacticalCue.bonusActions.includes(action) ? tacticalCue.oddsBonus : 0;
+    const adjustedOdds = Math.min(95, Math.max(10, odds + preHalfDelta + cueBonus));
+    return {
+      action,
+      labelEn,
+      labelTh: enforceThaiBilateralSpacing(labelTh),
+      descEn,
+      descTh: enforceThaiBilateralSpacing(descTh),
+      successOdds: adjustedOdds,
+      riskLevel,
+    };
+  };
 
   if (scenario === 'one_on_one') {
     return {
@@ -331,6 +403,7 @@ function createHighlightMoment(
         `คุณกระชากหนีแนวรับของ ${oppName} ได้สำเร็จ เหลือเพียงผู้รักษาประตูขวางหน้าอยู่ตรงหน้า`,
       ),
       defenderPressure: pressure,
+      tacticalCue,
       options: [
         opt(
           'finesse_shot',
@@ -432,6 +505,7 @@ function createHighlightMoment(
           : `ช่องยิงเปิดกว้างระยะ 20 หลาหน้าประตู ${oppName} ขณะกองหลังกำลังบีบเข้ามา`,
       ),
       defenderPressure: pressure,
+      tacticalCue,
       options: [
         opt(
           isSetPiece ? 'knuckle_free_kick' : 'long_strike',
@@ -519,6 +593,7 @@ function createHighlightMoment(
         `จังหวะเกมเร่งตัวขึ้นเมื่อ ${oppName} ทิ้งพื้นที่ว่างไว้ด้านหลังแผงมิดฟิลด์`,
       ),
       defenderPressure: pressure,
+      tacticalCue,
       options: [
         opt(
           'through_ball',
@@ -607,6 +682,7 @@ function createHighlightMoment(
         `กองหน้าของ ${oppName} ง้างเท้าระยะเผาขน จับจังหวะให้ดีแล้วตัดสินใจทันที`,
       ),
       defenderPressure: pressure,
+      tacticalCue,
       options: [
         opt(
           'gk_dive_left',
@@ -694,6 +770,7 @@ function createHighlightMoment(
       `${oppName} กำลังจะหลุดเข้าไปยิงประตู ความผิดพลาดเพียงนิดเดียวอาจหมายถึงการเสียประตู`,
     ),
     defenderPressure: pressure,
+    tacticalCue,
     options: [
       opt(
         'standing_tackle',
@@ -775,8 +852,10 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
   const next: MatchSession = {
     ...session,
     minute: nextMinute,
+    pendingHeroicCutIn: null,
     entities: session.entities.map((e) => ({ ...e })),
     commentary: [...session.commentary],
+    highlightsRemaining: session.highlightsRemaining.filter((m) => m >= nextMinute && m <= 89),
     lastAnimation:
       session.lastAnimation && session.lastAnimation.timer > 1
         ? { ...session.lastAnimation, timer: session.lastAnimation.timer - 1 }
@@ -789,29 +868,39 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
   const wasGoalFinishing =
     session.lastAnimation?.type === 'goal' && session.lastAnimation.timer <= 1;
 
+  const offBallDir: 1 | -1 = next.isHomeUser ? 1 : -1;
+  const offBallImpact = getOffBallCommandImpact(next.offBallCommand ?? 'make_run', offBallDir);
+
   // Update stamina & distance
   const traits = new Set(player.equippedTraits);
   const drainMult =
     (session.mentality === 'attacking' ? 1.25 : session.mentality === 'defensive' ? 0.8 : 1.0) *
+    offBallImpact.staminaMult *
     (traits.has('box_to_box') ? 0.8 : 1.0);
   const staminaDrain = (player.primaryRole === 'GK' ? 0.16 : 0.48) * drainMult;
-  next.playerStamina = Math.max(8, Number((next.playerStamina - staminaDrain).toFixed(1)));
-  next.distanceKm = Number(
-    (next.distanceKm + (player.primaryRole === 'GK' ? 0.045 : 0.115)).toFixed(2),
+  const curStamina = Number.isFinite(next.playerStamina) ? next.playerStamina : 60;
+  const curDist = Number.isFinite(next.distanceKm) ? next.distanceKm : 0;
+  next.playerStamina = Math.max(8, Math.min(100, Number((curStamina - staminaDrain).toFixed(1))));
+  next.distanceKm = Math.max(
+    0,
+    Number((curDist + (player.primaryRole === 'GK' ? 0.045 : 0.115 * offBallImpact.staminaMult)).toFixed(2)),
   );
 
   // Move ball & players dynamically on the 2D pitch
   const homeAttackStr =
     (next.homeClub.attackRating + next.homeClub.midfieldRating) / 2 +
-    (next.isHomeUser && next.mentality === 'attacking' ? 4 : 0);
+    (next.isHomeUser && next.mentality === 'attacking' ? 4 : 0) +
+    (next.isHomeUser ? offBallImpact.attackBonus : 0);
   const awayAttackStr =
     (next.awayClub.attackRating + next.awayClub.midfieldRating) / 2 +
-    (!next.isHomeUser && next.mentality === 'attacking' ? 4 : 0);
+    (!next.isHomeUser && next.mentality === 'attacking' ? 4 : 0) +
+    (!next.isHomeUser ? offBallImpact.attackBonus : 0);
 
   const homeShare = Math.round(
     Math.min(68, Math.max(32, 50 + (homeAttackStr - awayAttackStr) * 0.7 + rng.int(-4, 4))),
   );
-  next.possessionHome = Math.round((next.possessionHome * 3 + homeShare) / 4);
+  const basePoss = Number.isFinite(next.possessionHome) ? next.possessionHome : 50;
+  next.possessionHome = Math.min(85, Math.max(15, Math.round((basePoss * 3 + homeShare) / 4)));
 
   if (isGoalCelebrationActive) {
     // Keep ball settled inside goal net during celebration while teammates celebrate near corner flag
@@ -1087,65 +1176,126 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
     const phaseWave = Math.sin(nextMinute * 0.75);
     const flippedPossession = session.possessionTeam !== possTeam;
 
+    // Identify nearest defending presser to ball & nearest attacking support option for passing triangles
+    let pressingOppId = '';
+    let minPressDist = Infinity;
+    let supportTeammateId = '';
+    let minSupDist = Infinity;
+    for (const cand of next.entities) {
+      if (cand.role === 'GK') continue;
+      const dist = Math.hypot(cand.x - next.ballX, cand.y - next.ballY);
+      if (cand.team !== possTeam && dist < minPressDist) {
+        minPressDist = dist;
+        pressingOppId = cand.id;
+      } else if (cand.team === possTeam && cand.id !== next.carrierId && dist > 6 && dist < minSupDist) {
+        minSupDist = dist;
+        supportTeammateId = cand.id;
+      }
+    }
+
     for (const ent of next.entities) {
       const basePool = ent.team === 'home' ? HOME_SLOTS : AWAY_SLOTS;
       const base = basePool[ent.shirtNumber - 1] ?? basePool[0]!;
       const isHome = ent.team === 'home';
       const dir = isHome ? 1 : -1;
       const isTeamInPossession = ent.team === possTeam;
-      const inFinalThird = isHome ? next.ballX > 60 : next.ballX < 40;
+      const inAttackingHalf = isHome ? next.ballX > 50 : next.ballX < 50;
+      const inFinalThird = isHome ? next.ballX > 62 : next.ballX < 38;
       const isGk = ent.role === 'GK';
 
       let tx = base.x;
       let ty = base.y;
 
       if (isGk) {
-        tx = base.x + ballBias * 0.14;
-        ty = 50 + (next.ballY - 50) * 0.24;
+        // GK shuffles across 6-yard line tracking shot angle and narrows 1v1s
+        const dangerClose = isHome ? next.ballX < 28 : next.ballX > 72;
+        tx = isHome ? (dangerClose ? 10.5 : 7.5) : dangerClose ? 89.5 : 92.5;
+        ty = 50 + Math.max(-11, Math.min(11, (next.ballY - 50) * 0.34));
       } else if (ent.id === next.carrierId) {
-        tx = next.ballX;
-        ty = next.ballY;
+        // Carrier dribbles dynamically into open space toward goal/half-space
+        const spaceY = next.ballY > 50 ? -rng.float(1, 5) : rng.float(1, 5);
+        tx = Math.min(92, Math.max(8, next.ballX + dir * rng.float(2, 6)));
+        ty = Math.min(88, Math.max(12, next.ballY + spaceY));
+      } else if (!isTeamInPossession && ent.id === pressingOppId) {
+        // Nearest defender closes down ball-carrier's angle directly
+        tx = next.ballX - dir * 3.5;
+        ty = next.ballY + (50 - next.ballY) * 0.14;
+      } else if (isTeamInPossession && ent.id === supportTeammateId) {
+        // Form passing triangle at open angle ahead/beside the carrier
+        const triDirY = next.ballY > 50 ? -13 : 13;
+        tx = next.ballX + dir * rng.float(7, 13);
+        ty = next.ballY + triDirY + rng.float(-3, 3);
       } else if (ent.role === 'ST') {
-        const diagY = (ent.shirtNumber % 2 === 0 ? 1 : -1) * phaseWave * 14;
-        tx = base.x + ballBias * 0.78 + (isTeamInPossession ? dir * 11 : -dir * 4);
-        ty = base.y + (next.ballY - 50) * 0.3 + diagY;
+        if (isTeamInPossession) {
+          // Diagonal shoulder-peel runs between CBs or dropping into half-space
+          const runWide = (ent.shirtNumber % 2 === 0 ? 1 : -1) * (phaseWave * 13);
+          tx = Math.max(base.x, Math.min(90, next.ballX + dir * 16));
+          if (!isHome) tx = Math.min(base.x, Math.max(10, next.ballX + dir * 16));
+          ty = 50 + (next.ballY - 50) * -0.25 + runWide;
+        } else {
+          // Track CB build-up / screen midfield
+          tx = 50 + (next.ballX - 50) * 0.55 + dir * 8;
+          ty = 50 + (next.ballY - 50) * 0.32;
+        }
       } else if (ent.role === 'LW' || ent.role === 'RW') {
-        const wideSide = ent.role === 'LW' ? (isHome ? 12 : 88) : isHome ? 88 : 12;
-        const cutInside = inFinalThird && isTeamInPossession ? (wideSide < 50 ? 22 : -22) : 0;
-        tx = base.x + ballBias * 0.8 + (isTeamInPossession ? dir * 9 : -dir * 5);
-        ty = wideSide + cutInside + rng.float(-4, 4);
+        const homeWingY = ent.role === 'LW' ? (isHome ? 14 : 86) : isHome ? 86 : 14;
+        const ballOnOppositeFlank = Math.abs(homeWingY - next.ballY) > 36;
+        if (isTeamInPossession) {
+          // Cut diagonally to back post when ball is on opposite wing, otherwise stretch touchline
+          const diagCut = inFinalThird && ballOnOppositeFlank ? (homeWingY < 50 ? 25 : -25) : 0;
+          tx = Math.min(91, Math.max(9, next.ballX + dir * (inAttackingHalf ? 15 : 9)));
+          ty = homeWingY + diagCut + rng.float(-4, 4);
+        } else {
+          // Compact defensive midfield shape
+          tx = base.x + ballBias * 0.65 - dir * 8;
+          ty = homeWingY + (next.ballY - 50) * 0.25;
+        }
       } else if (ent.role === 'CAM' || ent.role === 'CM' || ent.role === 'CDM') {
-        const triAngle = ((ent.shirtNumber % 3) - 1) * 11;
-        const pocketPush =
-          ent.role === 'CAM'
-            ? dir * (isTeamInPossession ? 9 : -2)
-            : ent.role === 'CDM'
-              ? -dir * (isTeamInPossession ? 2 : 8)
-              : dir * (isTeamInPossession ? 5 : -5);
-        tx = base.x + ballBias * 0.72 + pocketPush + rng.float(-3, 3);
-        ty = base.y + (next.ballY - 50) * 0.36 + triAngle;
+        const laneOffset = ent.role === 'CAM' ? 10 : ent.role === 'CDM' ? -10 : 0;
+        const pocketShift = isTeamInPossession ? dir * (8 + laneOffset * 0.5) : -dir * (7 - laneOffset * 0.3);
+        const triOffsetY = ent.role === 'CM' ? -14 : ent.role === 'CAM' ? 14 : 0;
+        tx = next.ballX * 0.55 + base.x * 0.45 + pocketShift + rng.float(-3, 3);
+        ty = 50 + (next.ballY - 50) * 0.48 + triOffsetY;
       } else if (ent.role === 'LB' || ent.role === 'RB') {
-        const overlap = isTeamInPossession && inFinalThird ? dir * 18 : isTeamInPossession ? dir * 7 : -dir * 6;
-        const tuck = isTeamInPossession ? 0 : (base.y < 50 ? 6 : -6);
-        tx = base.x + ballBias * 0.68 + overlap;
-        ty = base.y + (next.ballY - 50) * 0.22 + tuck;
+        const wingY = ent.role === 'LB' ? (isHome ? 15 : 85) : isHome ? 85 : 15;
+        const ballOnMySide = Math.abs(wingY - next.ballY) < 35;
+        if (isTeamInPossession) {
+          // Overlapping run up the touchline when ball is on my flank; tuck inside when weak-side
+          const overlapPush = ballOnMySide && inAttackingHalf ? dir * 24 : dir * 8;
+          const weakSideTuck = ballOnMySide ? 0 : wingY < 50 ? 11 : -11;
+          tx = base.x + ballBias * 0.5 + overlapPush;
+          ty = wingY + weakSideTuck + (next.ballY - 50) * 0.16;
+        } else {
+          // Compact back-four shift toward ball-side
+          tx = Math.min(86, Math.max(14, base.x + ballBias * 0.58 - dir * 6));
+          ty = wingY + (next.ballY - 50) * 0.28 + (wingY < 50 ? 6 : -6);
+        }
       } else {
-        tx = base.x + ballBias * 0.62 + (isTeamInPossession ? dir * 4 : -dir * 7);
-        ty = base.y + (next.ballY - 50) * 0.22;
+        // CBs hold defensive line height & track dangerous channels
+        const lineX = isTeamInPossession
+          ? Math.min(54, Math.max(20, 22 + (next.ballX - 50) * 0.45))
+          : Math.min(44, Math.max(12, 20 + (next.ballX - 50) * 0.5));
+        tx = isHome ? lineX : 100 - lineX;
+        ty = base.y + (next.ballY - 50) * 0.34;
       }
 
       if (ent.isUser) {
         const mentalityShift =
           next.mentality === 'attacking' ? dir * 10 : next.mentality === 'defensive' ? -dir * 8 : 0;
-        tx += mentalityShift;
+        const cmdShift = ent.role === 'GK' ? 0 : offBallImpact.shiftX;
+        tx += mentalityShift + cmdShift;
+        if (next.offBallCommand === 'high_press' && ent.role !== 'GK' && !isTeamInPossession) {
+          tx = tx * 0.55 + next.ballX * 0.45;
+          ty = ty * 0.55 + next.ballY * 0.45;
+        }
       }
 
-      ent.targetX = Math.min(94, Math.max(6, tx + rng.float(-2.5, 2.5)));
-      ent.targetY = Math.min(90, Math.max(10, ty + rng.float(-2.5, 2.5)));
+      ent.targetX = Math.min(94, Math.max(6, tx + rng.float(-2.2, 2.2)));
+      ent.targetY = Math.min(90, Math.max(10, ty + rng.float(-2.2, 2.2)));
       const prevX = ent.x;
       const prevY = ent.y;
-      ent.x = ent.x + (ent.targetX - ent.x) * 0.58;
-      ent.y = ent.y + (ent.targetY - ent.y) * 0.58;
+      ent.x = ent.x + (ent.targetX - ent.x) * 0.62;
+      ent.y = ent.y + (ent.targetY - ent.y) * 0.62;
 
       const dx = ent.x - prevX;
       const dy = ent.y - prevY;
@@ -1180,7 +1330,7 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
       } else if (isGk && (isHome ? next.ballX < 36 : next.ballX > 64)) {
         ent.actionState = 'crouch';
       } else {
-        ent.actionState = moveDist > 1.8 ? 'run' : 'idle';
+        ent.actionState = moveDist > 1.5 ? 'run' : 'idle';
       }
     }
 
@@ -1225,7 +1375,7 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
           endY: goalY,
           timer: 4,
           bannerEn: `${next.homeClub.shortCode} GOAL!!`,
-          bannerTh: enforceThaiBilateralSpacing(`${next.homeClub.shortCode} ยิงเข้าประตู!!`),
+          bannerTh: enforceThaiBilateralSpacing(`${next.homeClub.shortCode} ทำประตูได้!!`),
         };
         for (const ent of next.entities) {
           if (ent.team === 'home' && ent.role !== 'GK') ent.actionState = 'celebrate';
@@ -1270,7 +1420,7 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
           endY: goalY,
           timer: 4,
           bannerEn: `${next.awayClub.shortCode} GOAL!!`,
-          bannerTh: enforceThaiBilateralSpacing(`${next.awayClub.shortCode} ยิงเข้าประตู!!`),
+          bannerTh: enforceThaiBilateralSpacing(`${next.awayClub.shortCode} ทำประตูได้!!`),
         };
         for (const ent of next.entities) {
           if (ent.team === 'away' && ent.role !== 'GK') ent.actionState = 'celebrate';
@@ -1325,7 +1475,10 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
   // Check fulltime
   if (nextMinute >= 90 + next.stoppageTime) {
     next.phase = 'fulltime';
-    const userRating = Number(Math.min(10.0, Math.max(4.5, next.playerRating)).toFixed(1));
+    next.activeHighlight = null;
+    next.highlightsRemaining = [];
+    const safeRating = Number.isFinite(next.playerRating) ? next.playerRating : 6.4;
+    const userRating = Number(Math.min(10.0, Math.max(4.5, safeRating)).toFixed(1));
     next.playerRating = userRating;
     if (userRating >= 8.2) {
       next.motmName = player.name;
@@ -1365,23 +1518,55 @@ export function resolveHighlightChoice(
   session: MatchSession,
   action: HighlightActionType,
   seed: string,
-): { nextSession: MatchSession; outcome: 'goal' | 'saved' | 'miss' | 'tackle_won' | 'foul_card' | 'pass_success' } {
+  timingCursor?: number,
+): {
+  nextSession: MatchSession;
+  outcome: 'goal' | 'saved' | 'miss' | 'tackle_won' | 'foul_card' | 'pass_success';
+  heroicCutIn: HeroicCutInEvent | null;
+} {
   const hl = session.activeHighlight;
   if (!hl) {
-    return { nextSession: { ...session, phase: 'playing' }, outcome: 'pass_success' };
+    return {
+      nextSession: { ...session, phase: 'playing', pendingHeroicCutIn: null },
+      outcome: 'pass_success',
+      heroicCutIn: null,
+    };
   }
-  const option = hl.options.find((o) => o.action === action) ?? hl.options[0]!;
+  const option = hl.options.find((o) => o.action === action) ?? hl.options[0];
+  if (!option) {
+    return {
+      nextSession: { ...session, phase: 'playing', activeHighlight: null, pendingHeroicCutIn: null },
+      outcome: 'pass_success',
+      heroicCutIn: null,
+    };
+  }
+  const timingResult = evaluatePrecisionTiming(timingCursor);
+  const effectiveOdds =
+    option.successOdds >= 100
+      ? 100
+      : option.successOdds <= 0
+        ? 0
+        : Math.min(98, Math.max(5, option.successOdds + timingResult.oddsDelta));
+
   const rng = createRng(`RES::${seed}::${hl.id}::${action}`);
   const roll = rng.int(1, 100);
-  const success = roll <= option.successOdds;
+  const success = roll <= effectiveOdds;
 
   const next: MatchSession = {
     ...session,
     phase: 'playing',
     activeHighlight: null,
+    pendingHeroicCutIn: null,
+    lastTimingGrade: timingResult.grade,
+    lastTimingScore: timingResult.score,
+    playerRating: Number(
+      Math.min(10, Math.max(4.5, session.playerRating + timingResult.ratingDelta)).toFixed(1),
+    ),
     entities: session.entities.map((e) => ({ ...e })),
     commentary: [...session.commentary],
   };
+
+  let heroicCutIn: HeroicCutInEvent | null = null;
 
   const attackX = next.isHomeUser ? 95 : 5;
   const defendX = next.isHomeUser ? 5 : 95;
@@ -1470,7 +1655,7 @@ export function resolveHighlightChoice(
         kind: actionKind === 'chip' ? 'chip' : actionKind === 'finesse' ? 'shot_finesse' : 'goal_net',
         spin: actionKind === 'finesse' ? (startY > 50 ? -2.2 : 2.2) : 0,
       });
-      setUserAndGkPose('celebrate', 'dive');
+      setUserAndGkPose('shoot', 'dive');
       next.lastAnimation = {
         type: 'goal',
         actionKind,
@@ -1480,8 +1665,21 @@ export function resolveHighlightChoice(
         endY,
         timer: 4,
         bannerEn: 'GOAL!!',
-        bannerTh: 'เข้าประตู!!',
+        bannerTh: enforceThaiBilateralSpacing('ทำประตูสุดสวย!!'),
       };
+      heroicCutIn = {
+        id: `hero_${hl.id}`,
+        kind: 'player_goal',
+        minute: hl.minute,
+        bannerEn: 'GOAL!!!',
+        bannerTh: enforceThaiBilateralSpacing('ยิงประตูสุดสวย!!!'),
+        subtitleEn: `Unstoppable ${option.labelEn} fires into the net!`,
+        subtitleTh: enforceThaiBilateralSpacing(`ลูก ${option.labelTh} พุ่งเสียบตาข่ายสุดเฉียบขาด`),
+        actionLabelEn: option.labelEn,
+        actionLabelTh: option.labelTh,
+        isUserHero: true,
+      };
+      next.pendingHeroicCutIn = heroicCutIn;
       next.commentary.unshift({
         id: `c_hl_${hl.minute}`,
         minute: hl.minute,
@@ -1596,7 +1794,7 @@ export function resolveHighlightChoice(
           targetY: 50,
           kind: 'goal_net',
         });
-        setUserAndGkPose('celebrate', 'dive');
+        setUserAndGkPose('pass', 'dive');
         next.lastAnimation = {
           type: 'goal',
           actionKind: 'pass',
@@ -1606,8 +1804,21 @@ export function resolveHighlightChoice(
           endY: 50,
           timer: 4,
           bannerEn: 'ASSIST & GOAL!',
-          bannerTh: 'แอสซิสต์สุดสวย!',
+          bannerTh: enforceThaiBilateralSpacing('แอสซิสต์สุดสวย!'),
         };
+        heroicCutIn = {
+          id: `hero_${hl.id}`,
+          kind: 'player_assist',
+          minute: hl.minute,
+          bannerEn: 'ASSIST!!!',
+          bannerTh: enforceThaiBilateralSpacing('แอสซิสต์เฉียบคม!!!'),
+          subtitleEn: `Decisive ${option.labelEn} unlocks the defense for a goal!`,
+          subtitleTh: enforceThaiBilateralSpacing(`จังหวะ ${option.labelTh} จ่ายทะลุช่องให้เพื่อนซัดไม่เหลือ`),
+          actionLabelEn: option.labelEn,
+          actionLabelTh: option.labelTh,
+          isUserHero: true,
+        };
+        next.pendingHeroicCutIn = heroicCutIn;
         next.commentary.unshift({
           id: `c_hl_${hl.minute}`,
           minute: hl.minute,
@@ -1728,9 +1939,22 @@ export function resolveHighlightChoice(
         endX: parryX,
         endY: parryY,
         timer: 4,
-        bannerEn: 'HEROIC SAVE!',
-        bannerTh: 'ซูเปอร์เซฟ!',
+        bannerEn: 'SUPER SAVE!',
+        bannerTh: enforceThaiBilateralSpacing('ซูเปอร์เซฟ!'),
       };
+      heroicCutIn = {
+        id: `hero_${hl.id}`,
+        kind: 'player_save',
+        minute: hl.minute,
+        bannerEn: 'SUPER SAVE!!!',
+        bannerTh: enforceThaiBilateralSpacing('ซูเปอร์เซฟช่วยทีม!!!'),
+        subtitleEn: `Heroic ${option.labelEn} keeps the ball out of the net!`,
+        subtitleTh: enforceThaiBilateralSpacing(`จังหวะ ${option.labelTh} ปฏิเสธประตูคู่แข่งได้อย่างสุดยอด`),
+        actionLabelEn: option.labelEn,
+        actionLabelTh: option.labelTh,
+        isUserHero: true,
+      };
+      next.pendingHeroicCutIn = heroicCutIn;
       next.commentary.unshift({
         id: `c_hl_${hl.minute}`,
         minute: hl.minute,
@@ -1916,5 +2140,5 @@ export function resolveHighlightChoice(
     }
   }
 
-  return { nextSession: next, outcome };
+  return { nextSession: next, outcome, heroicCutIn };
 }

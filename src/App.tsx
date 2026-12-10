@@ -8,6 +8,7 @@ import {
   loadHallOfFame,
   loadSaveSlots,
   normalizeLoadedSlot,
+  resolveFixtureClub,
   retirePlayerAndCreateEnding,
   saveGameSlot,
 } from './engine/careerEngine';
@@ -57,7 +58,40 @@ function loadInitialSettings(): SettingsState {
   try {
     const raw = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    return { ...DEFAULT_SETTINGS, ...(JSON.parse(raw) as Partial<SettingsState>) };
+    const parsed = JSON.parse(raw) as Partial<SettingsState>;
+    const lang = parsed.language === 'en' || parsed.language === 'th' ? parsed.language : DEFAULT_SETTINGS.language;
+    const thaiFont =
+      parsed.thaiFont === 'chakra' || parsed.thaiFont === 'noto-serif' || parsed.thaiFont === 'ibm-plex'
+        ? parsed.thaiFont
+        : DEFAULT_SETTINGS.thaiFont;
+    const uiScale =
+      typeof parsed.uiScale === 'number' && Number.isFinite(parsed.uiScale)
+        ? Math.min(150, Math.max(50, Math.round(parsed.uiScale)))
+        : DEFAULT_SETTINGS.uiScale;
+    const bgmVolume =
+      typeof parsed.bgmVolume === 'number' && Number.isFinite(parsed.bgmVolume)
+        ? Math.min(1, Math.max(0, parsed.bgmVolume))
+        : DEFAULT_SETTINGS.bgmVolume;
+    const sfxVolume =
+      typeof parsed.sfxVolume === 'number' && Number.isFinite(parsed.sfxVolume)
+        ? Math.min(1, Math.max(0, parsed.sfxVolume))
+        : DEFAULT_SETTINGS.sfxVolume;
+    const matchSpeed =
+      parsed.matchSpeed === 1 || parsed.matchSpeed === 2 || parsed.matchSpeed === 4
+        ? parsed.matchSpeed
+        : DEFAULT_SETTINGS.matchSpeed;
+    return {
+      language: lang,
+      thaiFont,
+      uiScale,
+      autoFit: typeof parsed.autoFit === 'boolean' ? parsed.autoFit : DEFAULT_SETTINGS.autoFit,
+      bgmVolume,
+      sfxVolume,
+      bgmMuted: Boolean(parsed.bgmMuted),
+      sfxMuted: Boolean(parsed.sfxMuted),
+      matchSpeed,
+      reducedMotion: Boolean(parsed.reducedMotion),
+    };
   } catch {
     return DEFAULT_SETTINGS;
   }
@@ -77,7 +111,11 @@ export function App() {
   useEffect(() => {
     pixelAudio.updateSettings(settings);
     if (typeof window !== 'undefined') {
-      window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+      try {
+        window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(settings));
+      } catch {
+        /* ignore storage restrictions */
+      }
       document.documentElement.lang = settings.language;
     }
   }, [settings]);
@@ -88,6 +126,8 @@ export function App() {
     } else if (screen === 'MATCH') {
       pixelAudio.setTrack(
         matchSession?.fixture.competitionType === 'continental_cup' ||
+          matchSession?.fixture.competitionType === 'global_club_cup' ||
+          matchSession?.fixture.competitionType === 'continental_nations_cup' ||
           matchSession?.fixture.competitionType === 'world_cup'
           ? 'final'
           : 'match',
@@ -135,18 +175,19 @@ export function App() {
   };
 
   const handleLoadSlot = (slot: SaveSlot) => {
-    setActiveSlotId(slot.slotId);
-    setPlayer(slot.player);
-    setWorld(slot.world);
-    setManagerMode(slot.managerMode);
+    const normalized = normalizeLoadedSlot(slot);
+    setActiveSlotId(normalized.slotId);
+    setPlayer(normalized.player);
+    setWorld(normalized.world);
+    setManagerMode(normalized.managerMode);
     setMatchSession(null);
-    setScreen(slot.player.retired && !slot.managerMode?.active ? 'ENDING' : 'CAREER');
+    setScreen(normalized.player.retired && !normalized.managerMode?.active ? 'ENDING' : 'CAREER');
   };
 
   const handlePlayMatch = (fixture: Fixture) => {
     if (!player || !world) return;
-    const homeClub = world.clubs[fixture.homeClubId]!;
-    const awayClub = world.clubs[fixture.awayClubId]!;
+    const homeClub = resolveFixtureClub(fixture.homeClubId, world);
+    const awayClub = resolveFixtureClub(fixture.awayClubId, world);
     const session = createMatchSession({
       fixture,
       homeClub,
@@ -188,27 +229,49 @@ export function App() {
 
   const handleExportJson = () => {
     if (!player || !world) return;
-    const payload: SaveSlot = {
-      slotId: activeSlotId,
-      updatedAt: new Date().toISOString(),
-      player,
-      world,
-      managerMode,
-    };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `football-player-life-${player.name.replace(/\s+/g, '_')}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      const payload: SaveSlot = {
+        slotId: activeSlotId,
+        updatedAt: new Date().toISOString(),
+        player,
+        world,
+        managerMode,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `football-player-life-${player.name.replace(/\s+/g, '_')}.json`;
+      a.click();
+      window.setTimeout(() => {
+        URL.revokeObjectURL(url);
+      }, 1000);
+    } catch {
+      /* ignore blob export error */
+    }
   };
 
   const handleImportJson = (raw: string): boolean => {
+    if (typeof raw !== 'string' || !raw.trim()) return false;
     try {
-      const parsed = JSON.parse(raw) as SaveSlot;
-      if (!parsed.player || !parsed.world || !parsed.player.contract) return false;
-      const normalized = normalizeLoadedSlot(parsed);
+      const parsed = JSON.parse(raw) as Partial<SaveSlot>;
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        !parsed.player ||
+        typeof parsed.player !== 'object' ||
+        typeof parsed.player.name !== 'string' ||
+        !parsed.player.contract ||
+        typeof parsed.player.contract.clubId !== 'string' ||
+        !parsed.world ||
+        typeof parsed.world !== 'object' ||
+        !Array.isArray(parsed.world.leagues) ||
+        !parsed.world.clubs ||
+        typeof parsed.world.clubs !== 'object'
+      ) {
+        return false;
+      }
+      const normalized = normalizeLoadedSlot(parsed as SaveSlot);
       const importedId = normalized.slotId || `slot_${Date.now()}`;
       setActiveSlotId(importedId);
       setPlayer(normalized.player);

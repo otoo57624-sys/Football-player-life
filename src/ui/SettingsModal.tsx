@@ -40,6 +40,7 @@ export function GlobalSettingsButton({
 
   const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file || !onImportJson) return;
     const reader = new FileReader();
     reader.onload = () => {
@@ -49,6 +50,9 @@ export function GlobalSettingsButton({
           ? tr(lang, 'Save file imported successfully.', 'นำเข้าไฟล์เซฟเรียบร้อยแล้ว')
           : tr(lang, 'Invalid JSON save file.', 'ไฟล์เซฟ JSON ไม่ถูกต้อง'),
       );
+    };
+    reader.onerror = () => {
+      setStatusMsg(tr(lang, 'Failed to read save file.', 'ไม่สามารถอ่านไฟล์เซฟได้'));
     };
     reader.readAsText(file);
   };
@@ -77,7 +81,7 @@ export function GlobalSettingsButton({
           aria-modal="true"
         >
           <div className="pixel-panel animate-modal-in w-full max-w-xl p-4 sm:p-5 text-slate-100 max-h-[92vh] overflow-y-auto space-y-4">
-            <div className="flex items-center justify-between border-b border-sky-400/25 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-400/25 pb-3">
               <div className="flex items-center gap-2">
                 <PixelIcon id="gear" size={22} />
                 <h2 className="text-base sm:text-lg font-bold text-amber-300">

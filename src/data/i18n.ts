@@ -1,4 +1,4 @@
-import type { Language } from '../engine/types';
+import type { Attributes, Language, SquadRole, TacticalStyle } from '../engine/types';
 
 /**
  * Enforces mandatory bilateral spacing in Thai strings wherever Thai characters
@@ -32,6 +32,66 @@ export type TranslationPair = {
   en: string;
   th: string;
 };
+
+export const ATTRIBUTE_LABELS: Record<keyof Attributes | 'energy', TranslationPair> = {
+  acceleration: { en: 'Acceleration', th: 'อัตราเร่ง' },
+  sprintSpeed: { en: 'Sprint Speed', th: 'ความเร็วสูงสุด' },
+  finishing: { en: 'Finishing', th: 'การจบสกอร์' },
+  shotPower: { en: 'Shot Power', th: 'พลังการยิง' },
+  longShots: { en: 'Long Shots', th: 'การยิงไกล' },
+  shortPassing: { en: 'Short Passing', th: 'จ่ายบอลสั้น' },
+  vision: { en: 'Vision', th: 'วิสัยทัศน์' },
+  crossing: { en: 'Crossing', th: 'การครอสบอล' },
+  dribbling: { en: 'Dribbling', th: 'การเลี้ยงบอล' },
+  ballControl: { en: 'Ball Control', th: 'การควบคุมบอล' },
+  tackling: { en: 'Tackling', th: 'การเข้าสกัด' },
+  marking: { en: 'Marking', th: 'การประกบตัว' },
+  heading: { en: 'Heading', th: 'ลูกโหม่ง' },
+  stamina: { en: 'Stamina', th: 'ความอึด' },
+  strength: { en: 'Strength', th: 'ความแข็งแกร่ง' },
+  agility: { en: 'Agility', th: 'ความคล่องตัว' },
+  composure: { en: 'Composure', th: 'ความนิ่ง' },
+  workRate: { en: 'Work Rate', th: 'ความขยัน' },
+  positioning: { en: 'Positioning', th: 'การยืนตำแหน่ง' },
+  reflexes: { en: 'Reflexes', th: 'ปฏิกิริยาเซฟ' },
+  handling: { en: 'Handling', th: 'การรับบอล' },
+  distribution: { en: 'Distribution', th: 'การเปิดบอลโกล์' },
+  energy: { en: 'Energy', th: 'พลังงาน' },
+};
+
+export function getAttributeLabel(key: string, lang: Language): string {
+  const entry = ATTRIBUTE_LABELS[key as keyof typeof ATTRIBUTE_LABELS];
+  if (!entry) return key;
+  return tr(lang, entry.en, entry.th);
+}
+
+export const TACTICAL_STYLE_LABELS: Record<TacticalStyle, TranslationPair> = {
+  gegenpress: { en: 'Gegenpress', th: 'เพรสซิ่งหนักแดนบน' },
+  counter: { en: 'Counter-Attack', th: 'รับแล้วโต้กลับเร็ว' },
+  tiki_taka: { en: 'Tiki-Taka', th: 'ต่อบอลสั้นครองเกม' },
+  low_block: { en: 'Low Block', th: 'ตั้งรับลึกเหนียวแน่น' },
+  wing_play: { en: 'Wing Play', th: 'โจมตีทางริมเส้น' },
+};
+
+export function getTacticalStyleLabel(style: TacticalStyle, lang: Language): string {
+  const entry = TACTICAL_STYLE_LABELS[style];
+  if (!entry) return style;
+  return tr(lang, entry.en, entry.th);
+}
+
+export const SQUAD_ROLE_LABELS: Record<SquadRole, TranslationPair> = {
+  prospect: { en: 'Prospect', th: 'ดาวรุ่งฝึกหัด' },
+  rotation: { en: 'Rotation', th: 'ตัวหมุนเวียน' },
+  starter: { en: 'First-Team Starter', th: 'ตัวจริงสโมสร' },
+  key_star: { en: 'Key Star', th: 'ซูเปอร์สตาร์หลัก' },
+  captain: { en: 'Club Captain', th: 'กัปตันทีม' },
+};
+
+export function getSquadRoleLabel(role: SquadRole, lang: Language): string {
+  const entry = SQUAD_ROLE_LABELS[role];
+  if (!entry) return role;
+  return tr(lang, entry.en, entry.th);
+}
 
 export const I18N = {
   appTitle: {
@@ -422,6 +482,38 @@ export const I18N = {
     en: 'Paused',
     th: 'พักเกมชั่วคราว',
   },
+  firstHalf: {
+    en: 'First Half',
+    th: 'ครึ่งแรก',
+  },
+  secondHalfLabel: {
+    en: 'Second Half',
+    th: 'ครึ่งหลัง',
+  },
+  halftimeLabel: {
+    en: 'Half-Time',
+    th: 'พักครึ่ง',
+  },
+  preMatchLabel: {
+    en: 'Pre-Match',
+    th: 'ก่อนเริ่มแข่ง',
+  },
+  fulltimeLabel: {
+    en: 'Full Time',
+    th: 'จบเกม',
+  },
+  broadcastCam: {
+    en: 'Broadcast Cam',
+    th: 'กล้องติดตามบอล',
+  },
+  fullPitchCam: {
+    en: 'Full Pitch',
+    th: 'มุมกว้างทั้งสนาม',
+  },
+  tapToContinue: {
+    en: 'Tap anywhere to continue',
+    th: 'แตะที่ใดก็ได้เพื่อเล่นต่อ',
+  },
   noEmptySaveSlots: {
     en: 'No saved careers found yet.',
     th: 'ยังไม่มีข้อมูลเซฟอาชีพที่บันทึกไว้',
@@ -429,5 +521,89 @@ export const I18N = {
   emptyHallOfFame: {
     en: 'No legends inducted into the Hall of Fame yet.',
     th: 'ยังไม่มีนักเตะระดับตำนานในหอเกียรติยศ',
+  },
+  derbyMatch: {
+    en: 'DERBY CLASH',
+    th: 'ดาร์บีแมตช์',
+  },
+  nationalTeamFixture: {
+    en: 'NATIONAL XI',
+    th: 'ทีมชาติ',
+  },
+  stadiumCapacity: {
+    en: 'Capacity',
+    th: 'ความจุ',
+  },
+  promoteZone: {
+    en: 'Promotion Zone',
+    th: 'พื้นที่เลื่อนชั้น',
+  },
+  relegateZone: {
+    en: 'Relegation Zone',
+    th: 'พื้นที่ตกชั้น',
+  },
+  championZone: {
+    en: 'Champion',
+    th: 'แชมป์ลีก',
+  },
+  allContinents: {
+    en: 'All Continents',
+    th: 'ทุกทวีป',
+  },
+  continent_europe: {
+    en: 'Europe',
+    th: 'ยุโรป',
+  },
+  continent_south_america: {
+    en: 'South America',
+    th: 'อเมริกาใต้',
+  },
+  continent_asia: {
+    en: 'Asia',
+    th: 'เอเชีย',
+  },
+  continent_north_america: {
+    en: 'North America',
+    th: 'อเมริกาเหนือ',
+  },
+  continent_africa: {
+    en: 'Africa',
+    th: 'แอฟริกา',
+  },
+  continent_oceania: {
+    en: 'Oceania',
+    th: 'โอเชียเนีย',
+  },
+  weeklyActionsLabel: {
+    en: 'Weekly Actions',
+    th: 'แต้มกิจกรรมสัปดาห์นี้',
+  },
+  weeklyActionsExhausted: {
+    en: 'Weekly action limit reached (0/3). Play match or advance week.',
+    th: 'ใช้แต้มกิจกรรมครบ 3/3 แล้ว กรุณาลงแข่งหรือดำเนินสัปดาห์ถัดไป',
+  },
+  freeRestUsedLabel: {
+    en: 'Free rest used (1/1) — use Physio Clinic if needed.',
+    th: 'ใช้สิทธิ์พักผ่อนฟรีครบ 1/1 แล้ว สามารถเข้าคลินิกกายภาพบำบัดได้',
+  },
+  physioUsedLabel: {
+    en: 'Recovery limit reached for this week.',
+    th: 'ใช้สิทธิ์ฟื้นฟูร่างกายครบโควตาประจำสัปดาห์แล้ว',
+  },
+  overtrainingWarning: {
+    en: 'OVERTRAINING RISK: Energy below 30% risks muscular injury!',
+    th: 'คำเตือนฝึกหนักเกินพิกัด: พลังงานต่ำกว่า 30% เสี่ยงกล้ามเนื้อฉีก!',
+  },
+  bootDurabilityLabel: {
+    en: 'Match Boots Condition',
+    th: 'สภาพรองเท้าสตั๊ดแข่ง',
+  },
+  repairBootsLabel: {
+    en: 'Re-stud & Maintain Boots',
+    th: 'ซ่อมบำรุงปุ่มสตั๊ด',
+  },
+  squadHierarchyLabel: {
+    en: 'Squad Role',
+    th: 'สถานะในทีม',
   },
 } as const;
