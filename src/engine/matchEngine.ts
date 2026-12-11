@@ -243,13 +243,14 @@ export function createManagerMatchSession(params: {
   const { fixture, homeClub, awayClub, manager, seed } = params;
   const rng = createRng(`MGR_MATCH::${seed}::${fixture.id}`);
   const isHomeUser = fixture.homeClubId === manager.clubId;
-  const weathers: MatchWeather[] = ['clear', 'rain', 'wind', 'night', 'snow'];
+  const weathers: MatchWeather[] = ['clear', 'sunset', 'rain', 'wind', 'night', 'snow'];
   const weather = rng.weightedPick([
-    { item: weathers[0]!, weight: 48 },
-    { item: weathers[1]!, weight: 22 },
-    { item: weathers[2]!, weight: 14 },
+    { item: weathers[0]!, weight: 36 },
+    { item: weathers[1]!, weight: 16 },
+    { item: weathers[2]!, weight: 18 },
     { item: weathers[3]!, weight: 12 },
-    { item: weathers[4]!, weight: 4 },
+    { item: weathers[4]!, weight: 14 },
+    { item: weathers[5]!, weight: 4 },
   ]);
 
   const formation: ManagerFormation = manager.tactics?.formation ?? '4-3-3';
@@ -380,6 +381,7 @@ export function createManagerMatchSession(params: {
     managerTacticStyle: tacticStyle,
     managerSubsUsed: 0,
     managerMaxSubs: 5,
+    momentumHome: 50,
     teamTalkType: manager.lastTeamTalk?.type ?? 'tactical_focus',
     halftimeTalkDone: false,
     managerBench,
@@ -480,9 +482,17 @@ export function applyManagerTouchlineShout(
       targetY: ty,
     };
   });
+  const curMom = session.momentumHome ?? 50;
+  const momNudge = session.isHomeUser ? 5 : -5;
   return {
     ...session,
     activeTouchlineShout: shout,
+    touchlineBanner: {
+      en: `SHOUT: ${lbl.en}`,
+      th: enforceThaiBilateralSpacing(`สั่งการ: ${lbl.th}`),
+      minute: session.minute,
+    },
+    momentumHome: Math.min(90, Math.max(10, curMom + momNudge)),
     mentality: nextMentality,
     entities: nextEntities,
     matchMoraleShift: (session.matchMoraleShift ?? 0) + 2,
@@ -528,12 +538,20 @@ export function makeManagerSubstitution(
       : e,
   );
 
+  const curMom = session.momentumHome ?? 50;
+  const momNudge = session.isHomeUser ? 6 : -6;
   return {
     ...session,
     entities: nextEntities,
     managerSubsUsed: used + 1,
     managerBench: bench.filter((b) => b.id !== benchCandidateId),
     subbedInIds: [...(session.subbedInIds ?? []), candidate.id],
+    momentumHome: Math.min(90, Math.max(10, curMom + momNudge)),
+    touchlineBanner: {
+      en: `SUB ON: ${candidate.name} (${candidate.role})`,
+      th: enforceThaiBilateralSpacing(`เปลี่ยนตัว: ${candidate.name} (${candidate.role})`),
+      minute: session.minute,
+    },
     playerStamina: Math.min(100, Number((session.playerStamina + 6).toFixed(1))),
     playerRating: Number(Math.min(10, session.playerRating + 0.15).toFixed(1)),
     commentary: [
@@ -591,13 +609,14 @@ export function createMatchSession(params: {
   const isHomeUser = fixture.isNationalTeam
     ? fixture.homeClubId === `nat_${player.birth.nationId}`
     : fixture.homeClubId === player.contract.clubId;
-  const weathers: MatchWeather[] = ['clear', 'rain', 'wind', 'night', 'snow'];
+  const weathers: MatchWeather[] = ['clear', 'sunset', 'rain', 'wind', 'night', 'snow'];
   const weather = rng.weightedPick([
-    { item: weathers[0]!, weight: 46 },
-    { item: weathers[1]!, weight: 22 },
-    { item: weathers[2]!, weight: 14 },
-    { item: weathers[3]!, weight: 14 },
-    { item: weathers[4]!, weight: 4 },
+    { item: weathers[0]!, weight: 36 },
+    { item: weathers[1]!, weight: 16 },
+    { item: weathers[2]!, weight: 18 },
+    { item: weathers[3]!, weight: 12 },
+    { item: weathers[4]!, weight: 14 },
+    { item: weathers[5]!, weight: 4 },
   ]);
 
   const highlightCount = rng.int(3, 5);
@@ -691,6 +710,7 @@ export function createMatchSession(params: {
     managerFeedbackTh: '',
     activeHighlight: null,
     lastAnimation: null,
+    momentumHome: 50,
     matchMoraleShift: 0,
     teammatePassBoost,
     touchesWithoutBallStreak: 0,
@@ -740,15 +760,15 @@ function createHighlightMoment(
   minute: number,
 ): HighlightMoment {
   const rng = createRng(`HL::${session.fixture.id}::${minute}::${player.ovr}`);
-  const group = ROLE_TO_GROUP[player.primaryRole];
+  const group = ROLE_TO_GROUP[player.primaryRole] ?? 'CM';
   const attrs = player.attributes;
   const traits = new Set(player.equippedTraits);
   const pressure = rng.int(12, 48);
 
   const scenariosByGroup: Record<typeof group, HighlightScenarioType[]> = {
-    FWD: ['one_on_one', 'edge_of_box', 'wing_cross', 'free_kick', 'penalty_kick', 'ball_starvation', 'trash_talk_duel'],
-    AM: ['edge_of_box', 'midfield_break', 'one_on_one', 'free_kick', 'wing_cross', 'ball_starvation', 'trash_talk_duel'],
-    CM: ['midfield_break', 'edge_of_box', 'def_build_up_press', 'free_kick', 'last_man_defense', 'ball_starvation', 'referee_controversy'],
+    FWD: ['one_on_one', 'edge_of_box', 'wing_cross', 'free_kick', 'penalty_kick', 'corner_kick', 'ball_starvation', 'trash_talk_duel'],
+    AM: ['edge_of_box', 'midfield_break', 'one_on_one', 'free_kick', 'corner_kick', 'wing_cross', 'ball_starvation', 'trash_talk_duel'],
+    CM: ['midfield_break', 'edge_of_box', 'def_build_up_press', 'free_kick', 'corner_kick', 'last_man_defense', 'ball_starvation', 'referee_controversy'],
     DM: ['midfield_break', 'def_tactical_duel', 'def_build_up_press', 'last_man_defense', 'aerial_corner', 'defensive_tactical_foul', 'referee_controversy'],
     DEF: ['def_recovery_channel', 'def_tactical_duel', 'def_build_up_press', 'def_set_piece_marking', 'last_man_defense', 'aerial_corner', 'defensive_tactical_foul', 'trash_talk_duel'],
     GK: ['gk_sweeper_rush', 'gk_distribution_launch', 'gk_corner_command', 'gk_one_on_one', 'gk_penalty_faceoff', 'gk_wall_command', 'referee_controversy'],
@@ -758,11 +778,11 @@ function createHighlightMoment(
     CB: ['def_tactical_duel', 'def_recovery_channel', 'def_build_up_press', 'def_set_piece_marking', 'last_man_defense', 'aerial_corner', 'defensive_tactical_foul', 'trash_talk_duel', 'referee_controversy'],
     LB: ['def_recovery_channel', 'def_tactical_duel', 'def_build_up_press', 'wing_cross', 'last_man_defense', 'defensive_tactical_foul', 'midfield_break'],
     RB: ['def_recovery_channel', 'def_tactical_duel', 'def_build_up_press', 'wing_cross', 'last_man_defense', 'defensive_tactical_foul', 'midfield_break'],
-    LW: ['wing_cross', 'one_on_one', 'edge_of_box', 'midfield_break', 'free_kick', 'ball_starvation', 'trash_talk_duel'],
-    RW: ['wing_cross', 'one_on_one', 'edge_of_box', 'midfield_break', 'free_kick', 'ball_starvation', 'trash_talk_duel'],
+    LW: ['wing_cross', 'one_on_one', 'edge_of_box', 'midfield_break', 'free_kick', 'corner_kick', 'ball_starvation', 'trash_talk_duel'],
+    RW: ['wing_cross', 'one_on_one', 'edge_of_box', 'midfield_break', 'free_kick', 'corner_kick', 'ball_starvation', 'trash_talk_duel'],
   };
 
-  const rolePool = scenariosByRole[player.primaryRole] ?? scenariosByGroup[group];
+  const rolePool = scenariosByRole[player.primaryRole] ?? scenariosByGroup[group] ?? scenariosByGroup.CM;
   let scenario = rng.pick(rolePool);
   if (group !== 'GK' && group !== 'DEF' && (session.touchesWithoutBallStreak ?? 0) >= 8 && rng.chance(0.45)) {
     scenario = 'ball_starvation';
@@ -812,8 +832,16 @@ function createHighlightMoment(
     const cueBonus = tacticalCue.bonusActions.includes(action) ? tacticalCue.oddsBonus : 0;
     const isDeadBallAction =
       action === 'knuckle_free_kick' ||
+      action === 'top_corner_curl' ||
+      action === 'low_under_wall' ||
+      action === 'placed_corner_pen' ||
+      action === 'panenka_chip' ||
+      action === 'far_post_whip' ||
+      action === 'near_post_flick' ||
+      action === 'short_corner_play' ||
       scenario === 'free_kick' ||
       scenario === 'penalty_kick' ||
+      scenario === 'corner_kick' ||
       scenario === 'aerial_corner' ||
       scenario === 'gk_penalty_faceoff' ||
       scenario === 'gk_corner_command' ||
@@ -921,40 +949,282 @@ function createHighlightMoment(
     };
   }
 
-  if (scenario === 'edge_of_box' || scenario === 'free_kick' || scenario === 'penalty_kick') {
-    const isSetPiece = scenario === 'free_kick' || scenario === 'penalty_kick';
+  if (scenario === 'free_kick') {
     return {
       id: `hl_${minute}`,
       minute,
       scenario,
-      titleEn:
-        scenario === 'penalty_kick'
-          ? 'Penalty Spot Showdown!'
-          : scenario === 'free_kick'
-            ? 'Dangerous Free Kick (22m)'
-            : 'Window at the Edge of the Box',
-      titleTh: enforceThaiBilateralSpacing(
-        scenario === 'penalty_kick'
-          ? 'ดวลจุดโทษชี้เป็นชี้ตาย!'
-          : scenario === 'free_kick'
-            ? 'ฟรีคิกอันตรายระยะ 22 เมตร'
-            : 'โอกาสทองหน้ากรอบเขตโทษ',
-      ),
-      promptEn: isSetPiece
-        ? `The stadium holds its breath as you step over the ball against ${oppName}.`
-        : `Space opens up 20 yards from ${oppName}'s goal with defenders closing fast.`,
+      titleEn: 'Set-Piece Free Kick (22m)',
+      titleTh: enforceThaiBilateralSpacing('ฟรีคิกอันตรายระยะ 22 เมตร!'),
+      promptEn: `The stadium holds its breath as you pick your target zone over ${oppName}'s four-man wall.`,
       promptTh: enforceThaiBilateralSpacing(
-        isSetPiece
-          ? `ทั้งสนามเงียบกริบขณะคุณวางบอลเตรียมสังหารลูกนิ่งใส่ ${oppName}`
-          : `ช่องยิงเปิดกว้างระยะ 20 หลาหน้าประตู ${oppName} ขณะกองหลังกำลังบีบเข้ามา`,
+        `ทั้งสนามจับจ้องขณะคุณเล็งมุมสังหารฟรีคิกข้ามกำแพง 4 คนของ ${oppName}`,
       ),
       defenderPressure: pressure,
       tacticalCue,
       options: [
         opt(
-          isSetPiece ? 'knuckle_free_kick' : 'long_strike',
-          isSetPiece ? 'Knuckleball Dip Over the Wall' : 'Curled Long-Range Strike',
-          isSetPiece ? 'ปั่นฟรีคิกลูกส่ายข้ามกำแพง' : 'ส่องไกลนอกกรอบสุดแรง',
+          'top_corner_curl',
+          'Top-Corner Whipped Curl',
+          'ปั่นโค้งเสียบสามเหลี่ยมมุมบน',
+          'Bend the ball gracefully over the wall into the top postage stamp.',
+          'บรรจงปั่นไซด์โค้งอ้อมกำแพงพุ่งเสียบสามเหลี่ยมบนอย่างงดงาม',
+          calcOptionOdds(
+            48,
+            (attrs.longShots + attrs.crossing) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.68,
+            session.weather,
+            traits.has('dead_ball'),
+          ),
+          'medium',
+        ),
+        opt(
+          'low_under_wall',
+          'Low Drive Under Jumping Wall',
+          'ซัดเลียดลอดใต้กำแพงที่กระโดด',
+          'Caught the defenders leaping? Drill a disguised daisy-cutter underneath!',
+          'คาดการณ์ว่ากำแพงจะกระโดด หวดบอลพุ่งเรียดลอดใต้สตั๊ดเข้าเสาแรก',
+          calcOptionOdds(
+            44,
+            (attrs.finishing + attrs.composure) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.72,
+            session.weather,
+            traits.has('dead_ball'),
+          ),
+          'high',
+        ),
+        opt(
+          'knuckle_free_kick',
+          'Violent Knuckleball Dip',
+          'ซัดลูกส่ายมุดลงใต้คาน',
+          'Strike cleanly through the valve for unpredictable mid-air swerve.',
+          'อัดหลังเท้าเต็มแรงให้ลูกส่ายกลางอากาศก่อนมุดลงใต้คาน',
+          calcOptionOdds(
+            42,
+            (attrs.shotPower + attrs.longShots) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.75,
+            session.weather,
+            traits.has('dead_ball'),
+          ),
+          'high',
+        ),
+        opt(
+          'layoff_pass',
+          'Disguised Layoff Routine',
+          'เขี่ยเปลี่ยนจุดยิงหลอกกำแพง',
+          'Tap sideways to shift the wall angle for a teammate thunderbolt.',
+          'แตะเปลี่ยนมุมให้เพื่อนร่วมทีมวิ่งเข้ามาซัดเต็มข้อทำลายจังหวะกำแพง',
+          calcOptionOdds(
+            64,
+            (attrs.shortPassing + attrs.vision) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.6,
+            session.weather,
+            traits.has('orchestrator'),
+          ),
+          'low',
+        ),
+      ],
+    };
+  }
+
+  if (scenario === 'penalty_kick') {
+    return {
+      id: `hl_${minute}`,
+      minute,
+      scenario,
+      titleEn: 'Penalty Spot Showdown (12 Yards)!',
+      titleTh: enforceThaiBilateralSpacing('ดวลจุดโทษชี้ชะตา 12 หลา!'),
+      promptEn: `${oppName}'s goalkeeper bounces on the line. Pick your target zone and strike cleanly!`,
+      promptTh: enforceThaiBilateralSpacing(
+        `ผู้รักษาประตูของ ${oppName} โยกตัวข่มอยู่บนเส้นประตู เลือกมุมสังหารจุดโทษเด็ดขาดทันที`,
+      ),
+      defenderPressure: pressure,
+      tacticalCue,
+      options: [
+        opt(
+          'placed_corner_pen',
+          'Placed Low Into Side-Netting',
+          'แปเน้นมุมล่างเสียบข้างตาข่าย',
+          'Clinical inside-foot finish kissed right inside the bottom upright.',
+          'แปด้วยข้างเท้าด้านในส่งบอลเรียดเฉียบคมเสียบโคนเสาข้างตาข่าย',
+          calcOptionOdds(
+            74,
+            (attrs.finishing + attrs.composure) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.55,
+            session.weather,
+            traits.has('dead_ball'),
+          ),
+          'low',
+        ),
+        opt(
+          'power_shot',
+          'Unstoppable Top-Corner Rocket',
+          'ซัดเต็มข้อพุ่งเสียบสามเหลี่ยม',
+          'Smack it high into the roof of the net—even guessing right cannot stop it.',
+          'หวดเต็มหลังเท้าพุ่งเสียบเพดานตาข่ายด้วยความแรงระดับไร้เทียมทาน',
+          calcOptionOdds(
+            68,
+            (attrs.shotPower + attrs.finishing) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.6,
+            session.weather,
+            traits.has('poacher'),
+          ),
+          'medium',
+        ),
+        opt(
+          'panenka_chip',
+          'Audacious Panenka Chip',
+          'ชิพปาเนนก้าสุดเหนือชั้นกลางประตู',
+          'Ice-cold dink down the center as the keeper dives into thin air.',
+          'ตักบอลเบา ๆ กลางประตูอย่างเลือดเย็นปล่อยให้โกล์พุ่งหลงไปอีกทาง',
+          calcOptionOdds(
+            52,
+            (attrs.composure + attrs.dribbling) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.72,
+            session.weather,
+            traits.has('flair_wizard'),
+          ),
+          'high',
+        ),
+        opt(
+          'finesse_shot',
+          'Calm Stutter-Step Slot',
+          'ชะงักหลอกจังหวะแล้วแปหนีมือ',
+          'Wait for the keeper twitch on your run-up before rolling into open space.',
+          'ชะงักจังหวะก้าววิ่งเพื่ออ่านปฏิกิริยาโกล์ก่อนแปสวนทางอย่างเยือกเย็น',
+          calcOptionOdds(
+            72,
+            (attrs.composure + attrs.ballControl) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.52,
+            session.weather,
+            traits.has('dead_ball'),
+          ),
+          'low',
+        ),
+      ],
+    };
+  }
+
+  if (scenario === 'corner_kick') {
+    return {
+      id: `hl_${minute}`,
+      minute,
+      scenario,
+      titleEn: 'Attacking Corner Routine!',
+      titleTh: enforceThaiBilateralSpacing('ลูกเตะมุมลุ้นทำประตู!'),
+      promptEn: `Takers raise their arm at the flag against ${oppName}. Attack a target zone or work it short!`,
+      promptTh: enforceThaiBilateralSpacing(
+        `เพื่อนร่วมทีมยกมือส่งสัญญาณที่มุมธงพบ ${oppName} เลือกจุดเข้าทำหรือต่อบอลสั้นทันที`,
+      ),
+      defenderPressure: pressure,
+      tacticalCue,
+      options: [
+        opt(
+          'far_post_whip',
+          'Attack Curled Far-Post Zone',
+          'วิ่งโฉบเข้าชาร์จเสาไกล',
+          'Peel off your marker at the back post to crash a towering header or volley.',
+          'ฉีกตัวประกบไปเสาไกลเพื่อเทคตัวโหม่งหรือวอลเลย์เข้ามุมเปิด',
+          calcOptionOdds(
+            54,
+            (attrs.heading + attrs.positioning) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.7,
+            session.weather,
+            traits.has('poacher'),
+          ),
+          'medium',
+        ),
+        opt(
+          'near_post_flick',
+          'Near-Post Glance Flick',
+          'โฉบเช็ดเปลี่ยนทางที่เสาแรก',
+          'Sprint across the front defender to flick an unstoppable header across goal.',
+          'พุ่งตัดหน้ากองหลังที่เสาแรกแล้วโหม่งเช็ดเปลี่ยนทางเข้าเสาไกล',
+          calcOptionOdds(
+            52,
+            (attrs.acceleration + attrs.heading) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.72,
+            session.weather,
+            traits.has('dead_ball'),
+          ),
+          'medium',
+        ),
+        opt(
+          'first_time_volley',
+          'Edge-of-Box Volley Smash',
+          'ดักซัดวอลเลย์แถวสองนอกกรอบ',
+          'Lurk at the D-arc for a cleared clearance and unleash a thunderous volley!',
+          'ดักรอจังหวะบอลเคลียร์หน้าหัวกะโหลกแล้วซัดวอลเลย์ไม่จับเต็มแรง',
+          calcOptionOdds(
+            45,
+            (attrs.longShots + attrs.shotPower) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.78,
+            session.weather,
+            traits.has('flair_wizard'),
+          ),
+          'high',
+        ),
+        opt(
+          'short_corner_play',
+          'Clever Short-Corner Combination',
+          'เล่นลูกเตะมุมสั้นต่อบอลเจาะมุม',
+          'Work a crisp 1-2 around the corner quadrant to create a high-percentage cutback.',
+          'ต่อบอลสั้นทำชิ่งหนึ่งสองริมกรอบเขตโทษเพื่อเปิดมุมครอสหรือจ่ายยัดสุดคม',
+          calcOptionOdds(
+            65,
+            (attrs.shortPassing + attrs.dribbling) / 2,
+            session.playerStamina,
+            player.morale,
+            pressure * 0.6,
+            session.weather,
+            traits.has('orchestrator'),
+          ),
+          'low',
+        ),
+      ],
+    };
+  }
+
+  if (scenario === 'edge_of_box') {
+    return {
+      id: `hl_${minute}`,
+      minute,
+      scenario,
+      titleEn: 'Window at the Edge of the Box',
+      titleTh: enforceThaiBilateralSpacing('โอกาสทองหน้ากรอบเขตโทษ'),
+      promptEn: `Space opens up 20 yards from ${oppName}'s goal with defenders closing fast.`,
+      promptTh: enforceThaiBilateralSpacing(
+        `ช่องยิงเปิดกว้างระยะ 20 หลาหน้าประตู ${oppName} ขณะกองหลังกำลังบีบเข้ามา`,
+      ),
+      defenderPressure: pressure,
+      tacticalCue,
+      options: [
+        opt(
+          'long_strike',
+          'Curled Long-Range Strike',
+          'ส่องไกลนอกกรอบสุดแรง',
           'Dip the ball sharply under the crossbar.',
           'ส่งบอลพุ่งมุดใต้คานด้วยเทคนิคขั้นสูง',
           calcOptionOdds(
@@ -2440,6 +2710,10 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
       session.lastAnimation && session.lastAnimation.timer > 1
         ? { ...session.lastAnimation, timer: session.lastAnimation.timer - 1 }
         : null,
+    touchlineBanner:
+      session.touchlineBanner && nextMinute - session.touchlineBanner.minute < 5
+        ? session.touchlineBanner
+        : null,
   };
 
   const prevSeq = session.ballPhysics?.seq ?? 0;
@@ -2578,6 +2852,16 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
   );
   const basePoss = Number.isFinite(next.possessionHome) ? next.possessionHome : 50;
   next.possessionHome = Math.min(85, Math.max(15, Math.round((basePoss * 3 + homeShare) / 4)));
+  const zonePush = (next.ballX - 50) * 0.35;
+  const tacDelta =
+    next.isHomeUser
+      ? (next.mentality === 'attacking' ? 4 : next.mentality === 'defensive' ? -3 : 0) +
+        (next.activeTouchlineShout === 'push_forward' ? 4 : next.activeTouchlineShout === 'park_the_bus' ? -4 : 0)
+      : (next.mentality === 'attacking' ? -4 : next.mentality === 'defensive' ? 3 : 0) +
+        (next.activeTouchlineShout === 'push_forward' ? -4 : next.activeTouchlineShout === 'park_the_bus' ? 4 : 0);
+  const targetMom = Math.min(88, Math.max(12, 50 + (homeShare - 50) * 0.75 + zonePush + tacDelta));
+  const curMom = Number.isFinite(next.momentumHome) ? (next.momentumHome ?? 50) : 50;
+  next.momentumHome = Math.round(Math.min(90, Math.max(10, curMom * 0.72 + targetMom * 0.28)));
 
   const managedSlots =
     next.isManagerMatch && next.managerFormation
@@ -3098,6 +3382,7 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
         const sy = shooter ? shooter.y : next.ballY;
         const goalY = 47 + rng.float(0, 6);
         next.homeGoals += 1;
+        next.momentumHome = Math.min(90, Math.max(10, (next.momentumHome ?? 50) + 12));
         next.ballX = 95;
         next.ballY = goalY;
         next.ballTargetX = 95;
@@ -3143,6 +3428,7 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
         const sy = shooter ? shooter.y : next.ballY;
         const goalY = 47 + rng.float(0, 6);
         next.awayGoals += 1;
+        next.momentumHome = Math.min(90, Math.max(10, (next.momentumHome ?? 50) - 12));
         next.ballX = 5;
         next.ballY = goalY;
         next.ballTargetX = 5;
@@ -3392,11 +3678,19 @@ export function resolveHighlightChoice(
   const prevSeq = session.ballPhysics?.seq ?? 0;
 
   const actionKind: 'power' | 'finesse' | 'chip' | 'pass' | 'tackle' | 'save' | 'foul' =
-    action === 'chip_shot'
+    action === 'chip_shot' || action === 'panenka_chip'
       ? 'chip'
-      : action === 'finesse_shot' || action === 'knuckle_free_kick'
+      : action === 'finesse_shot' ||
+          action === 'knuckle_free_kick' ||
+          action === 'top_corner_curl' ||
+          action === 'placed_corner_pen' ||
+          action === 'far_post_whip'
         ? 'finesse'
-        : action === 'power_shot' || action === 'long_strike' || action === 'first_time_volley'
+        : action === 'power_shot' ||
+            action === 'long_strike' ||
+            action === 'first_time_volley' ||
+            action === 'low_under_wall' ||
+            action === 'near_post_flick'
           ? 'power'
           : action === 'gk_dive_left' ||
               action === 'gk_dive_right' ||
@@ -3443,6 +3737,12 @@ export function resolveHighlightChoice(
     action === 'finesse_shot' ||
     action === 'chip_shot' ||
     action === 'knuckle_free_kick' ||
+    action === 'top_corner_curl' ||
+    action === 'low_under_wall' ||
+    action === 'placed_corner_pen' ||
+    action === 'panenka_chip' ||
+    action === 'far_post_whip' ||
+    action === 'near_post_flick' ||
     action === 'first_time_volley' ||
     action === 'long_strike';
 
@@ -3450,6 +3750,7 @@ export function resolveHighlightChoice(
     action === 'layoff_pass' ||
     action === 'through_ball' ||
     action === 'switch_flank' ||
+    action === 'short_corner_play' ||
     action === 'skill_dribble' ||
     action === 'draw_foul' ||
     action === 'def_progressive_pass' ||
@@ -3518,7 +3819,10 @@ export function resolveHighlightChoice(
         kind: actionKind === 'chip' ? 'chip' : actionKind === 'finesse' ? 'shot_finesse' : 'goal_net',
         spin: actionKind === 'finesse' ? (startY > 50 ? -2.2 : 2.2) : 0,
       });
-      setUserAndGkPose('shoot', 'dive');
+      setUserAndGkPose(
+        action === 'far_post_whip' || action === 'near_post_flick' ? 'header' : 'shoot',
+        'dive',
+      );
       next.lastAnimation = {
         type: 'goal',
         actionKind,
@@ -4470,6 +4774,35 @@ export function resolveHighlightChoice(
       });
     }
   }
+
+  // Update live Match Momentum Tug-of-War based on highlight outcome
+  const userMomSign = next.isHomeUser ? 1 : -1;
+  const userScored =
+    outcome === 'goal' &&
+    ((next.isHomeUser && next.homeGoals > session.homeGoals) ||
+      (!next.isHomeUser && next.awayGoals > session.awayGoals));
+  const oppScored =
+    outcome === 'goal' ||
+    next.homeGoals !== session.homeGoals ||
+    next.awayGoals !== session.awayGoals
+      ? !userScored &&
+        (next.homeGoals > session.homeGoals || next.awayGoals > session.awayGoals)
+      : false;
+  const momDelta = userScored
+    ? 14 * userMomSign
+    : oppScored
+      ? -14 * userMomSign
+      : outcome === 'saved'
+        ? (isGkAction ? 10 : 3) * userMomSign
+        : outcome === 'tackle_won'
+          ? 7 * userMomSign
+          : outcome === 'pass_success'
+            ? 5 * userMomSign
+            : outcome === 'foul_card'
+              ? -6 * userMomSign
+              : -4 * userMomSign;
+  const prevMom = Number.isFinite(next.momentumHome) ? (next.momentumHome ?? 50) : 50;
+  next.momentumHome = Math.round(Math.min(90, Math.max(10, prevMom + momDelta)));
 
   return { nextSession: next, outcome, heroicCutIn };
 }

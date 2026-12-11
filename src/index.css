@@ -3,11 +3,15 @@
 :root {
   --ui-scale: 1;
   --thai-font: 'Chakra Petch', sans-serif;
-  --stadium-navy: #09152b;
+  --stadium-navy: #0b101b;
+  --stadium-slate: #111827;
+  --stadium-elevated: #182234;
   --stadium-royal: #12264d;
   --turf-emerald: #10b981;
   --floodlight-cyan: #38bdf8;
   --trophy-gold: #fbbf24;
+  --trophy-amber: #f59e0b;
+  --platinum-text: #f8fafc;
   --ivory-card: #fef9e7;
 }
 
@@ -21,7 +25,7 @@ body,
   margin: 0;
   padding: 0;
   min-height: 100%;
-  background-color: #081329;
+  background-color: #0b101b;
   color: #f8fafc;
   font-family: var(--thai-font);
   -webkit-font-smoothing: antialiased;
@@ -52,50 +56,77 @@ body,
   image-rendering: crisp-edges;
 }
 
-/* Modern Refined 16-Bit Broadcast Panels & Hairline Layered Surfaces */
+/* AAA 16-Bit Neo-Retro Broadcast Panels, Metallic Trims & Corner Rivets */
 .pixel-panel {
   position: relative;
   background:
+    radial-gradient(circle at top left, rgba(56, 189, 248, 0.08), transparent 42%),
     repeating-linear-gradient(
       0deg,
-      rgba(148, 163, 184, 0.02) 0px,
-      rgba(148, 163, 184, 0.02) 2px,
+      rgba(148, 163, 184, 0.024) 0px,
+      rgba(148, 163, 184, 0.024) 2px,
       transparent 2px,
       transparent 4px
     ),
-    linear-gradient(180deg, #162b52 0%, #10203e 56%, #0c1933 100%);
-  border: 2px solid #3f67a3;
+    linear-gradient(180deg, #182234 0%, #111827 56%, #0b101b 100%);
+  border: 2px solid #476ea8;
   box-shadow:
-    inset 0 1px 0 rgba(191, 219, 254, 0.35),
-    inset 0 -2px 0 rgba(6, 12, 28, 0.8),
-    0 0 0 1px #050a18,
-    0 6px 16px rgba(3, 8, 22, 0.42);
+    inset 0 1px 0 rgba(224, 242, 254, 0.32),
+    inset 0 -3px 0 rgba(4, 8, 18, 0.9),
+    inset 2px 0 0 rgba(148, 163, 184, 0.08),
+    inset -2px 0 0 rgba(148, 163, 184, 0.08),
+    0 0 0 1px #050811,
+    0 8px 22px rgba(2, 6, 16, 0.55);
 }
 
 .pixel-panel::before {
   content: '';
   position: absolute;
   inset: 2px;
-  border: 1px solid rgba(186, 230, 253, 0.1);
+  border: 1px solid rgba(186, 230, 253, 0.13);
+  background:
+    linear-gradient(#7dd3fc, #7dd3fc) 2px 2px / 3px 3px no-repeat,
+    linear-gradient(#7dd3fc, #7dd3fc) calc(100% - 2px) 2px / 3px 3px no-repeat,
+    linear-gradient(#475569, #475569) 2px calc(100% - 2px) / 3px 3px no-repeat,
+    linear-gradient(#475569, #475569) calc(100% - 2px) calc(100% - 2px) / 3px 3px no-repeat;
   pointer-events: none;
 }
 
-.pixel-panel-dark {
+.pixel-panel-dark,
+.pixel-well {
   position: relative;
-  background: linear-gradient(180deg, #0f1e3b 0%, #0a152b 100%);
-  border: 1.5px solid #2b4878;
+  background:
+    linear-gradient(180deg, #0d1525 0%, #09101d 60%, #070b16 100%);
+  border: 1.5px solid #2b4570;
   box-shadow:
-    inset 0 1px 0 rgba(125, 211, 252, 0.14),
-    inset 0 -1px 0 rgba(4, 9, 22, 0.9),
-    0 2px 6px rgba(4, 9, 22, 0.35);
+    inset 0 2px 4px rgba(2, 6, 16, 0.72),
+    inset 0 1px 0 rgba(125, 211, 252, 0.12),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.08),
+    0 2px 6px rgba(4, 9, 22, 0.42);
   transition:
     border-color 140ms ease,
     background 140ms ease,
+    box-shadow 140ms ease,
     transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .pixel-panel-dark:hover {
-  border-color: #4b79bd;
+  border-color: #5483c9;
+}
+
+.pixel-card-interactive {
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pixel-card-interactive:hover {
+  transform: translateY(-1.5px);
+  border-color: #f59e0b;
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 138, 0.25),
+    0 4px 12px rgba(245, 158, 11, 0.16);
 }
 
 .pixel-panel-emerald {
@@ -103,23 +134,37 @@ body,
   background:
     repeating-linear-gradient(
       90deg,
-      rgba(52, 211, 153, 0.03) 0px,
-      rgba(52, 211, 153, 0.03) 4px,
+      rgba(52, 211, 153, 0.04) 0px,
+      rgba(52, 211, 153, 0.04) 4px,
       transparent 4px,
       transparent 8px
     ),
-    linear-gradient(180deg, #104938 0%, #093025 100%);
+    linear-gradient(180deg, #0f4635 0%, #0a2e23 58%, #061f18 100%);
   border: 2px solid #10b981;
   box-shadow:
-    inset 0 1px 0 rgba(167, 243, 208, 0.45),
-    inset 0 -2px 0 #064e3b,
+    inset 0 1px 0 rgba(167, 243, 208, 0.48),
+    inset 0 -3px 0 #053e2f,
     0 0 0 1px #04130f,
-    0 6px 18px rgba(16, 185, 129, 0.18);
+    0 8px 22px rgba(16, 185, 129, 0.2);
+}
+
+.pixel-panel-emerald::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border: 1px solid rgba(110, 231, 183, 0.16);
+  background:
+    linear-gradient(#6ee7b7, #6ee7b7) 2px 2px / 3px 3px no-repeat,
+    linear-gradient(#6ee7b7, #6ee7b7) calc(100% - 2px) 2px / 3px 3px no-repeat,
+    linear-gradient(#047857, #047857) 2px calc(100% - 2px) / 3px 3px no-repeat,
+    linear-gradient(#047857, #047857) calc(100% - 2px) calc(100% - 2px) / 3px 3px no-repeat;
+  pointer-events: none;
 }
 
 .pixel-panel-gold {
   position: relative;
   background:
+    radial-gradient(circle at top center, rgba(251, 191, 36, 0.14), transparent 60%),
     repeating-linear-gradient(
       90deg,
       rgba(253, 224, 71, 0.035) 0px,
@@ -127,21 +172,36 @@ body,
       transparent 4px,
       transparent 8px
     ),
-    linear-gradient(180deg, #52370d 0%, #312007 62%, #221504 100%);
+    linear-gradient(180deg, #4b310a 0%, #2d1d06 60%, #1d1204 100%);
   border: 2px solid #f59e0b;
   box-shadow:
-    inset 0 1px 0 rgba(254, 240, 138, 0.55),
-    inset 0 -2px 0 #78350f,
+    inset 0 1px 0 rgba(254, 240, 138, 0.58),
+    inset 0 -3px 0 #662d0c,
     0 0 0 1px #070914,
-    0 6px 20px rgba(245, 158, 11, 0.2);
+    0 8px 24px rgba(245, 158, 11, 0.24);
 }
 
 .pixel-panel-gold::before {
   content: '';
   position: absolute;
   inset: 2px;
-  border: 1px solid rgba(254, 240, 138, 0.22);
+  border: 1px solid rgba(254, 240, 138, 0.26);
+  background:
+    linear-gradient(#fef08a, #fef08a) 2px 2px / 3px 3px no-repeat,
+    linear-gradient(#fef08a, #fef08a) calc(100% - 2px) 2px / 3px 3px no-repeat,
+    linear-gradient(#b45309, #b45309) 2px calc(100% - 2px) / 3px 3px no-repeat,
+    linear-gradient(#b45309, #b45309) calc(100% - 2px) calc(100% - 2px) / 3px 3px no-repeat;
   pointer-events: none;
+}
+
+/* Shimmering Mythic / Legendary Accent Frame */
+.pixel-mythic-frame {
+  position: relative;
+  border: 2px solid #fbbf24;
+  box-shadow:
+    inset 0 1px 0 #fef08a,
+    0 0 0 1px #050811,
+    0 0 18px rgba(251, 191, 36, 0.34);
 }
 
 /* Crisp Warm Ivory Card Surface for High-Contrast Editorial / Scout Plaques */
@@ -175,13 +235,38 @@ body,
     0 4px 12px rgba(5, 9, 17, 0.45);
 }
 
+/* Extruded Arcade Hero Typography & OVR Shield */
+.pixel-title-extrude {
+  text-shadow:
+    0 2px 0 #b45309,
+    0 4px 0 #050a18,
+    0 0 22px rgba(251, 191, 36, 0.28);
+}
+
+.pixel-ovr-shield {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #fde68a 0%, #f59e0b 52%, #b45309 100%);
+  color: #09101d;
+  border: 2px solid #fffbeb;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    inset 0 -2px 0 #78350f,
+    0 3px 0 #050811,
+    0 6px 14px rgba(245, 158, 11, 0.35);
+  clip-path: polygon(0 0, 100% 0, 100% 76%, 50% 100%, 0 76%);
+}
+
 /* Animated Gradient Championship Header Strip */
 .pixel-header-gradient {
   background: linear-gradient(
     90deg,
-    rgba(16, 185, 129, 0.2) 0%,
-    rgba(56, 189, 248, 0.2) 50%,
-    rgba(251, 191, 36, 0.2) 100%
+    rgba(16, 185, 129, 0.24) 0%,
+    rgba(56, 189, 248, 0.24) 50%,
+    rgba(251, 191, 36, 0.26) 100%
   );
   background-size: 200% 100%;
   animation: pixel-header-shimmer 7s linear infinite;

@@ -38,6 +38,7 @@ import type {
   MatchMentality,
   MatchSession,
   OffBallCommand,
+  PixelIconId,
   PlayerState,
   PreMatchInstruction,
   TeamTalkType,
@@ -342,7 +343,7 @@ export function MatchPage({
     commitSession({ ...cur, pendingHeroicCutIn: null });
   };
 
-  const weatherIcon =
+  const weatherIcon: PixelIconId =
     session.weather === 'rain'
       ? 'rain'
       : session.weather === 'snow'
@@ -351,8 +352,24 @@ export function MatchPage({
           ? 'night'
           : session.weather === 'wind'
             ? 'wind'
-            : 'sun';
+            : session.weather === 'sunset'
+              ? 'sunset'
+              : 'sun';
 
+  const weatherLabel =
+    session.weather === 'rain'
+      ? tr(language, 'Rainy', 'ฝนตก')
+      : session.weather === 'snow'
+        ? tr(language, 'Snow', 'หิมะตก')
+        : session.weather === 'night'
+          ? tr(language, 'Floodlit Night', 'ไฟสนามค่ำ')
+          : session.weather === 'wind'
+            ? tr(language, 'Windy', 'ลมแรง')
+            : session.weather === 'sunset'
+              ? tr(language, 'Sunset', 'พลบค่ำ')
+              : tr(language, 'Sunny', 'แดดจ้า');
+
+  const momentumHome = Math.max(10, Math.min(90, Math.round(session.momentumHome ?? 50)));
   const halfBadge = getMatchHalfBadge(session.minute, session.phase);
   const displayMinute = session.minute > 90 ? 90 : session.minute;
   const addedMinutes = session.minute > 90 ? session.minute - 90 : 0;
@@ -361,11 +378,19 @@ export function MatchPage({
   return (
     <div className="min-h-screen overflow-x-clip py-2.5 sm:py-4 px-2.5 sm:px-6 max-w-6xl mx-auto space-y-3 sm:space-y-4">
       {/* Pinned Top Broadcast Live Scoreboard HUD */}
-      <header className="sticky top-1 sm:top-2 z-40 pixel-panel overflow-hidden shadow-[0_10px_28px_rgba(2,6,23,0.82)]">
-        <div className="pixel-header-gradient p-2 sm:p-3.5 pr-14 sm:pr-36 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+      <header className="sticky top-1 sm:top-2 z-40 pixel-panel overflow-hidden shadow-[0_12px_32px_rgba(2,6,23,0.88)]">
+        <div className="flex h-1.5 w-full">
+          <div className="flex-1" style={{ backgroundColor: session.homeClub.primaryColor }} />
+          <div className="w-8 bg-amber-400" />
+          <div className="flex-1" style={{ backgroundColor: session.awayClub.primaryColor }} />
+        </div>
+        <div className="pixel-header-gradient p-2 sm:p-3 pr-14 sm:pr-36 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="flex flex-col gap-0.5 min-w-0">
             <div className="flex items-center gap-2 text-xs text-sky-200 flex-wrap">
-              <PixelIcon id={weatherIcon} size={18} />
+              <span className="inline-flex items-center gap-1 bg-slate-950/70 border border-slate-700/80 px-1.5 py-0.5 text-[10px] font-bold text-amber-100">
+                <PixelIcon id={weatherIcon} size={15} />
+                <span className="hidden sm:inline">{weatherLabel}</span>
+              </span>
               <span className="font-bold truncate max-w-[180px] sm:max-w-none">
                 {tr(language, session.fixture.competitionNameEn, session.fixture.competitionNameTh)}
               </span>
@@ -385,33 +410,37 @@ export function MatchPage({
             </p>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-4 mx-auto">
+          <div className="flex items-center gap-2 sm:gap-3.5 mx-auto">
             <div className="flex items-center gap-1.5 sm:gap-2">
-              <PixelClubCrest club={session.homeClub} size={24} className="shrink-0" />
+              <div className="pixel-well p-1 shrink-0">
+                <PixelClubCrest club={session.homeClub} size={22} />
+              </div>
               <span
-                className="text-xs sm:text-base font-bold text-white tracking-wide"
+                className="text-xs sm:text-base font-bold text-white tracking-wide drop-shadow-[0_1px_0_#04070e]"
                 title={getClubDisplayName(session.homeClub, language)}
               >
                 {session.homeClub.shortCode}
               </span>
             </div>
 
-            <div className="pixel-panel-gold px-3 sm:px-5 py-1 sm:py-1.5 font-pixel text-sm sm:text-xl text-amber-200 tabular-nums">
+            <div className="pixel-panel-gold px-3 sm:px-5 py-1 sm:py-1.5 font-pixel text-sm sm:text-xl text-amber-200 tabular-nums shadow-[0_3px_0_#04070e]">
               <AnimatedNumber value={session.homeGoals} /> - <AnimatedNumber value={session.awayGoals} />
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2">
               <span
-                className="text-xs sm:text-base font-bold text-white tracking-wide"
+                className="text-xs sm:text-base font-bold text-white tracking-wide drop-shadow-[0_1px_0_#04070e]"
                 title={getClubDisplayName(session.awayClub, language)}
               >
                 {session.awayClub.shortCode}
               </span>
-              <PixelClubCrest club={session.awayClub} size={24} className="shrink-0" />
+              <div className="pixel-well p-1 shrink-0">
+                <PixelClubCrest club={session.awayClub} size={22} />
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 font-pixel text-xs text-emerald-300 tabular-nums">
+          <div className="flex items-center gap-1.5 sm:gap-2 font-pixel text-xs text-emerald-300 tabular-nums">
             <span className="pixel-panel-emerald px-2 py-1 text-[10px] font-sans font-bold text-emerald-200 whitespace-nowrap">
               {halfBadge.code} · {tr(language, halfBadge.en, halfBadge.th)}
             </span>
@@ -420,7 +449,7 @@ export function MatchPage({
                 {tr(language, I18N.pausedStatus.en, I18N.pausedStatus.th)}
               </span>
             )}
-            <span className="pixel-panel-dark px-2.5 py-1">
+            <span className="pixel-well px-2.5 py-1 text-emerald-300">
               <AnimatedNumber value={displayMinute} />&apos;
             </span>
             {addedMinutes > 0 && (
@@ -429,8 +458,8 @@ export function MatchPage({
           </div>
         </div>
 
-        {/* Live Possession Momentum Strip */}
-        <div className="h-1.5 w-full bg-slate-950 flex">
+        {/* Live Possession & Match Momentum Tug-of-War Strips */}
+        <div className="relative h-1.5 w-full bg-[#060a14] flex">
           <div
             className="h-full transition-[width] duration-300"
             style={{
@@ -445,19 +474,49 @@ export function MatchPage({
               backgroundColor: session.awayClub.primaryColor,
             }}
           />
+          <div className="absolute left-1/2 top-0 bottom-0 w-px bg-slate-950/90" />
+        </div>
+
+        <div className="bg-[#060a15] border-t border-slate-800/80 px-3 py-1 flex items-center gap-2 text-[10px] font-bold">
+          <span className="text-slate-300 tabular-nums shrink-0">
+            {session.homeClub.shortCode} {momentumHome}%
+          </span>
+          <div className="relative flex-1 h-2 bg-slate-950 border border-slate-700/80 overflow-hidden flex">
+            <div
+              className="h-full transition-[width] duration-300"
+              style={{
+                width: `${momentumHome}%`,
+                backgroundColor: session.homeClub.accentColor || session.homeClub.primaryColor,
+              }}
+            />
+            <div
+              className="h-full transition-[width] duration-300"
+              style={{
+                width: `${100 - momentumHome}%`,
+                backgroundColor: session.awayClub.accentColor || session.awayClub.primaryColor,
+              }}
+            />
+            <div className="absolute left-1/2 top-0 bottom-0 w-[2px] -translate-x-1/2 bg-white/85" />
+          </div>
+          <span className="text-amber-300 uppercase tracking-wider shrink-0 hidden sm:inline">
+            {tr(language, 'MOMENTUM', 'โมเมนตัมเกม')}
+          </span>
+          <span className="text-slate-300 tabular-nums shrink-0">
+            {100 - momentumHome}% {session.awayClub.shortCode}
+          </span>
         </div>
 
         {/* Opponent AI Tactical Adaptation & Psychological State Strip */}
         {(session.aiTacticalState || session.psychologicalTagEn) && (
-          <div className="bg-slate-950/90 border-t border-slate-800 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="bg-[#070b14] border-t border-slate-800 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
             {session.aiTacticalState && (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="bg-slate-800 text-sky-200 border border-sky-500/40 px-1.5 py-0.5 font-bold tabular-nums">
+                <span className="bg-slate-900 text-sky-200 border border-sky-500/45 px-1.5 py-0.5 font-bold tabular-nums">
                   AI: {session.aiTacticalState.formationLabel} ({session.aiTacticalState.mentality}) ·{' '}
                   {tr(language, 'Subs', 'เปลี่ยนตัว')} {session.aiTacticalState.subsUsed}/3
                 </span>
                 {session.aiTacticalState.doubleMarkingUser && (
-                  <span className="bg-rose-800 text-amber-200 border border-amber-400/70 px-1.5 py-0.5 font-bold animate-pulse">
+                  <span className="bg-rose-800 text-amber-200 border border-amber-400/75 px-1.5 py-0.5 font-bold">
                     {tr(language, '2X DOUBLE-MARKED', '2X โดนรุมประกบสอง')}
                   </span>
                 )}
@@ -474,7 +533,7 @@ export function MatchPage({
               </div>
             )}
             {session.psychologicalTagEn && (
-              <span className="bg-emerald-950 text-emerald-200 border border-emerald-500/40 px-2 py-0.5 font-bold">
+              <span className="bg-emerald-950 text-emerald-200 border border-emerald-500/45 px-2 py-0.5 font-bold">
                 {tr(
                   language,
                   session.psychologicalTagEn,
@@ -489,6 +548,20 @@ export function MatchPage({
       {/* Live 2D Pixel Pitch, Broadcast Controls & HUD */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
         <div className="lg:col-span-8 min-w-0 space-y-3">
+          {session.touchlineBanner && session.phase !== 'fulltime' && (
+            <div className="pixel-panel-emerald px-3 py-1.5 flex items-center justify-between gap-2 text-xs font-bold text-emerald-100 animate-stagger-in">
+              <div className="flex items-center gap-2 min-w-0">
+                <PixelIcon id="mic" size={14} className="shrink-0" />
+                <span className="truncate">
+                  {tr(language, session.touchlineBanner.en, session.touchlineBanner.th)}
+                </span>
+              </div>
+              <span className="font-pixel text-[10px] text-amber-300 shrink-0 tabular-nums">
+                {session.touchlineBanner.minute}&apos;
+              </span>
+            </div>
+          )}
+
           <PitchCanvas
             session={session}
             player={player}
@@ -557,9 +630,9 @@ export function MatchPage({
             </div>
           )}
 
-          {/* Match Controls Bar: Kickoff / Pause-Resume / Speed / Camera / Skip-to-End / Mentalities */}
-          <div className="pixel-panel p-3 flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2 flex-wrap">
+          {/* Match Controls Console Deck: Kickoff / Pause-Resume / Speed / Camera / Skip-to-End / Mentalities */}
+          <div className="pixel-panel p-2.5 sm:p-3 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
               {session.phase === 'pre_match' && (
                 <button
                   type="button"
@@ -608,7 +681,7 @@ export function MatchPage({
                     </span>
                   </button>
 
-                  <div className="flex items-center gap-1">
+                  <div className="pixel-well p-1 flex items-center gap-1">
                     {([1, 2, 3, 4, 5] as const).map((spd) => (
                       <button
                         key={spd}
@@ -617,7 +690,7 @@ export function MatchPage({
                           pixelAudio.playSfx('click');
                           onChangeSpeed(spd);
                         }}
-                        className={`pixel-btn px-2 py-1.5 text-[11px] sm:text-xs font-bold whitespace-nowrap shrink-0 tabular-nums ${
+                        className={`pixel-btn px-2 py-1 text-[11px] font-bold whitespace-nowrap shrink-0 tabular-nums ${
                           matchSpeed === spd
                             ? 'pixel-btn-sapphire animate-tab-glow'
                             : 'pixel-btn-slate'
@@ -637,7 +710,7 @@ export function MatchPage({
                   pixelAudio.playSfx('click');
                   setCameraMode((prev) => (prev === 'broadcast' ? 'full' : 'broadcast'));
                 }}
-                className={`pixel-btn px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                className={`pixel-btn px-2.5 py-1.5 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                   cameraMode === 'broadcast' ? 'pixel-btn-teal' : 'pixel-btn-slate'
                 }`}
               >
@@ -653,7 +726,7 @@ export function MatchPage({
                 <button
                   type="button"
                   onClick={handleSkipToEnd}
-                  className="pixel-btn pixel-btn-indigo px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  className="pixel-btn pixel-btn-indigo px-2.5 py-1.5 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0"
                 >
                   <PixelIcon id="fast_forward" size={14} />
                   <span>{tr(language, I18N.skipToEnd.en, I18N.skipToEnd.th)}</span>
@@ -662,7 +735,7 @@ export function MatchPage({
             </div>
 
             {/* Tactical Mentality Toggle */}
-            <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="pixel-well p-1 flex items-center gap-1 flex-wrap">
               {(['defensive', 'balanced', 'attacking'] as MatchMentality[]).map((m) => (
                 <button
                   key={m}
@@ -671,7 +744,7 @@ export function MatchPage({
                     pixelAudio.playSfx('click');
                     commitSession((cur) => ({ ...cur, mentality: m }));
                   }}
-                  className={`pixel-btn px-3 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 ${
+                  className={`pixel-btn px-2.5 py-1 text-xs font-bold whitespace-nowrap shrink-0 ${
                     session.mentality === m
                       ? m === 'attacking'
                         ? 'pixel-btn-crimson'
@@ -1115,20 +1188,25 @@ export function MatchPage({
         {/* Right HUD: Stamina, Rating, Live Stats & Commentary */}
         <aside className="lg:col-span-4 min-w-0 space-y-3">
           <div className="pixel-panel p-3 sm:p-3.5 space-y-3 overflow-hidden">
-            <div className="flex items-center justify-between gap-2 min-w-0">
-              <span className="text-xs font-bold text-slate-200 truncate">
-                {tr(language, I18N.ratingHud.en, I18N.ratingHud.th)}
-              </span>
-              <span className="font-pixel text-sm text-amber-300 tabular-nums shrink-0">
+            <div className="flex items-center justify-between gap-2 min-w-0 border-b border-slate-700/80 pb-2">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-slate-200 truncate">
+                  {tr(language, I18N.ratingHud.en, I18N.ratingHud.th)}
+                </p>
+                <p className="text-[10px] text-sky-200/75 truncate">
+                  {player.primaryRole} · {getClubDisplayName(userClub, language)}
+                </p>
+              </div>
+              <div className="pixel-ovr-shield bg-amber-400 text-slate-950 px-2.5 py-1 font-pixel text-sm tabular-nums shrink-0 shadow-[0_2px_0_#04070e]">
                 <AnimatedNumber
                   value={session.playerRating}
                   decimals={1}
                   formatter={(n) => n.toFixed(1)}
                 />
-              </span>
+              </div>
             </div>
 
-            <div className="space-y-1 min-w-0">
+            <div className="pixel-well p-2.5 space-y-1.5 min-w-0">
               <div className="flex items-center justify-between gap-2 text-xs min-w-0">
                 <span className="font-bold text-slate-200 truncate">
                   {tr(language, I18N.staminaHud.en, I18N.staminaHud.th)}
@@ -1150,18 +1228,18 @@ export function MatchPage({
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-center pt-1 min-w-0">
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-center pt-0.5 min-w-0">
               {player.primaryRole === 'GK' ? (
                 <>
-                  <div className="pixel-panel-dark p-1.5 sm:p-2 min-w-0">
+                  <div className="pixel-well p-1.5 sm:p-2 min-w-0">
                     <p className="text-[11px] text-slate-300 truncate">{tr(language, 'Saves', 'เซฟ')}</p>
-                    <p className="font-bold text-cyan-300 tabular-nums">
+                    <p className="font-pixel text-xs text-cyan-300 tabular-nums mt-0.5">
                       <AnimatedNumber value={session.playerSaves} />
                     </p>
                   </div>
-                  <div className="pixel-panel-dark p-1.5 sm:p-2 min-w-0">
+                  <div className="pixel-well p-1.5 sm:p-2 min-w-0">
                     <p className="text-[11px] text-slate-300 truncate">{tr(language, 'Key Pass', 'เปิดเกม')}</p>
-                    <p className="font-bold text-amber-300 tabular-nums">
+                    <p className="font-pixel text-xs text-amber-300 tabular-nums mt-0.5">
                       <AnimatedNumber value={session.playerKeyPasses} />
                     </p>
                   </div>
@@ -1171,38 +1249,38 @@ export function MatchPage({
                 player.primaryRole === 'RB' ||
                 player.primaryRole === 'CDM' ? (
                 <>
-                  <div className="pixel-panel-dark p-1.5 sm:p-2 min-w-0">
+                  <div className="pixel-well p-1.5 sm:p-2 min-w-0">
                     <p className="text-[11px] text-slate-300 truncate">{tr(language, 'Tackles', 'สกัดบอล')}</p>
-                    <p className="font-bold text-emerald-300 tabular-nums">
+                    <p className="font-pixel text-xs text-emerald-300 tabular-nums mt-0.5">
                       <AnimatedNumber value={session.playerTacklesWon} />
                     </p>
                   </div>
-                  <div className="pixel-panel-dark p-1.5 sm:p-2 min-w-0">
+                  <div className="pixel-well p-1.5 sm:p-2 min-w-0">
                     <p className="text-[11px] text-slate-300 truncate">{tr(language, 'Key Pass', 'จ่ายสำคัญ')}</p>
-                    <p className="font-bold text-amber-300 tabular-nums">
+                    <p className="font-pixel text-xs text-amber-300 tabular-nums mt-0.5">
                       <AnimatedNumber value={session.playerKeyPasses} />
                     </p>
                   </div>
                 </>
               ) : (
                 <>
-                  <div className="pixel-panel-dark p-1.5 sm:p-2 min-w-0">
+                  <div className="pixel-well p-1.5 sm:p-2 min-w-0">
                     <p className="text-[11px] text-slate-300 truncate">{tr(language, 'Goals', 'ประตู')}</p>
-                    <p className="font-bold text-emerald-300 tabular-nums">
+                    <p className="font-pixel text-xs text-emerald-300 tabular-nums mt-0.5">
                       <AnimatedNumber value={session.playerGoals} />
                     </p>
                   </div>
-                  <div className="pixel-panel-dark p-1.5 sm:p-2 min-w-0">
+                  <div className="pixel-well p-1.5 sm:p-2 min-w-0">
                     <p className="text-[11px] text-slate-300 truncate">{tr(language, 'Assists', 'แอสซิสต์')}</p>
-                    <p className="font-bold text-amber-300 tabular-nums">
+                    <p className="font-pixel text-xs text-amber-300 tabular-nums mt-0.5">
                       <AnimatedNumber value={session.playerAssists} />
                     </p>
                   </div>
                 </>
               )}
-              <div className="pixel-panel-dark p-1.5 sm:p-2 min-w-0">
+              <div className="pixel-well p-1.5 sm:p-2 min-w-0">
                 <p className="text-[11px] text-slate-300 truncate">{tr(language, 'Poss.', 'ครองบอล')}</p>
-                <p className="font-bold text-sky-300 tabular-nums">
+                <p className="font-pixel text-xs text-sky-300 tabular-nums mt-0.5">
                   <AnimatedNumber
                     value={session.isHomeUser ? session.possessionHome : 100 - session.possessionHome}
                   />
@@ -1214,7 +1292,7 @@ export function MatchPage({
 
           {/* Scrolling Play-by-Play Commentary */}
           <div className="pixel-panel p-3.5 space-y-2">
-            <h3 className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+            <h3 className="text-xs font-bold text-amber-300 flex items-center gap-1.5 border-b border-slate-700/80 pb-1.5">
               <PixelIcon id="mic" size={14} />
               <span>{tr(language, 'Live Commentary', 'เสียงบรรยายสด')}</span>
             </h3>
@@ -1224,15 +1302,15 @@ export function MatchPage({
                   key={line.id}
                   className={`text-xs p-2 border-2 ${
                     line.type === 'goal'
-                      ? 'bg-emerald-950/80 border-emerald-500 text-emerald-100 font-bold'
+                      ? 'bg-emerald-950/85 border-emerald-400 text-emerald-100 font-bold'
                       : line.type === 'card'
-                        ? 'bg-amber-950/80 border-amber-500 text-amber-100'
+                        ? 'bg-amber-950/85 border-amber-400 text-amber-100'
                         : line.type === 'save'
-                          ? 'bg-sky-950/80 border-sky-500 text-sky-100'
-                          : 'bg-slate-900/90 border-slate-700 text-slate-100'
+                          ? 'bg-sky-950/85 border-sky-400 text-sky-100'
+                          : 'bg-[#070b14] border-slate-700/80 text-slate-100'
                   }`}
                 >
-                  <span className="font-pixel text-[10px] text-amber-300 mr-2">
+                  <span className="font-pixel text-[10px] text-amber-300 mr-2 tabular-nums">
                     {line.minute}&apos;
                   </span>
                   <span>{tr(language, line.textEn, line.textTh)}</span>
@@ -1265,6 +1343,12 @@ export function MatchPage({
                 {session.activeHighlight.minute}&apos;
               </h2>
               {(
+                ['free_kick', 'penalty_kick', 'corner_kick'] as const
+              ).includes(session.activeHighlight.scenario as never) ? (
+                <span className="bg-amber-800 border border-amber-400/75 px-1.5 py-0.5 text-[10px] font-bold text-amber-100 whitespace-nowrap">
+                  {tr(language, 'SET PIECE TARGET', 'เล็งจุดลูกตั้งเตะ')}
+                </span>
+              ) : (
                 [
                   'ball_starvation',
                   'trash_talk_duel',
@@ -1400,7 +1484,7 @@ export function MatchPage({
               </div>
             </div>
 
-            <div className="relative h-3 bg-slate-950 border-2 border-slate-600 overflow-hidden">
+            <div className="relative h-3.5 bg-[#060a14] border-2 border-slate-600 overflow-hidden shadow-[inset_0_2px_4px_rgba(0,0,0,0.85)]">
               <div
                 className="absolute top-0 bottom-0 bg-amber-500/30"
                 style={{ left: '21%', width: '58%' }}
@@ -1409,6 +1493,13 @@ export function MatchPage({
                 className="absolute top-0 bottom-0 bg-emerald-400/75 border-x border-emerald-200"
                 style={{ left: '37%', width: '26%' }}
               />
+              {[25, 50, 75].map((pct) => (
+                <div
+                  key={pct}
+                  className="pointer-events-none absolute top-0 bottom-0 w-px bg-slate-950/60"
+                  style={{ left: `${pct}%` }}
+                />
+              ))}
               <div
                 className="absolute top-0 bottom-0 w-1.5 bg-white shadow-[0_0_8px_#fde047]"
                 style={{
@@ -1550,9 +1641,9 @@ export function MatchPage({
 
             {session.isManagerMatch ? (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                <div className="pixel-panel-dark p-2.5">
+                <div className="pixel-well p-2.5">
                   <p className="text-[11px] text-slate-300">{tr(language, 'Mgr Rating', 'คะแนนกุนซือ')}</p>
-                  <p className="font-pixel text-sm text-amber-300">
+                  <p className="font-pixel text-sm text-amber-300 mt-1">
                     <AnimatedNumber
                       value={session.playerRating}
                       decimals={1}
@@ -1560,28 +1651,28 @@ export function MatchPage({
                     />
                   </p>
                 </div>
-                <div className="pixel-panel-dark p-2.5">
+                <div className="pixel-well p-2.5">
                   <p className="text-[11px] text-slate-300">{tr(language, 'Formation', 'ระบบแผน')}</p>
-                  <p className="font-bold text-emerald-300">{session.managerFormation ?? '4-3-3'}</p>
+                  <p className="font-bold text-emerald-300 mt-1">{session.managerFormation ?? '4-3-3'}</p>
                 </div>
-                <div className="pixel-panel-dark p-2.5">
+                <div className="pixel-well p-2.5">
                   <p className="text-[11px] text-slate-300">{tr(language, 'Possession', 'ครองบอล')}</p>
-                  <p className="font-bold text-sky-300 tabular-nums">
+                  <p className="font-bold text-sky-300 tabular-nums mt-1">
                     {session.isHomeUser ? session.possessionHome : 100 - session.possessionHome}%
                   </p>
                 </div>
-                <div className="pixel-panel-dark p-2.5">
+                <div className="pixel-well p-2.5">
                   <p className="text-[11px] text-slate-300">{tr(language, 'Subs Used', 'เปลี่ยนตัว')}</p>
-                  <p className="font-bold text-amber-300 tabular-nums">
+                  <p className="font-bold text-amber-300 tabular-nums mt-1">
                     {session.managerSubsUsed ?? 0}/{session.managerMaxSubs ?? 5}
                   </p>
                 </div>
               </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
-                <div className="pixel-panel-dark p-2.5">
+                <div className="pixel-well p-2.5">
                   <p className="text-[11px] text-slate-300">{tr(language, 'Rating', 'เรตติ้ง')}</p>
-                  <p className="font-pixel text-sm text-amber-300">
+                  <p className="font-pixel text-sm text-amber-300 mt-1">
                     <AnimatedNumber
                       value={session.playerRating}
                       decimals={1}
@@ -1589,22 +1680,22 @@ export function MatchPage({
                     />
                   </p>
                 </div>
-                <div className="pixel-panel-dark p-2.5">
+                <div className="pixel-well p-2.5">
                   <p className="text-[11px] text-slate-300">{tr(language, 'Goals / Ast', 'ยิง / จ่าย')}</p>
-                  <p className="font-bold text-emerald-300">
+                  <p className="font-bold text-emerald-300 mt-1">
                     <AnimatedNumber value={session.playerGoals} /> /{' '}
                     <AnimatedNumber value={session.playerAssists} />
                   </p>
                 </div>
-                <div className="pixel-panel-dark p-2.5">
+                <div className="pixel-well p-2.5">
                   <p className="text-[11px] text-slate-300">{tr(language, 'Key Passes', 'จ่ายสำคัญ')}</p>
-                  <p className="font-bold text-sky-300">
+                  <p className="font-bold text-sky-300 mt-1">
                     <AnimatedNumber value={session.playerKeyPasses} />
                   </p>
                 </div>
-                <div className="pixel-panel-dark p-2.5">
+                <div className="pixel-well p-2.5">
                   <p className="text-[11px] text-slate-300">{tr(language, 'Tackles / Saves', 'สกัด / เซฟ')}</p>
-                  <p className="font-bold text-emerald-300">
+                  <p className="font-bold text-emerald-300 mt-1">
                     <AnimatedNumber value={session.playerTacklesWon} /> /{' '}
                     <AnimatedNumber value={session.playerSaves} />
                   </p>

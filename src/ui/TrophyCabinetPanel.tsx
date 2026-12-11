@@ -184,6 +184,7 @@ export function TrophyCabinetPanel({
             {Array.from(earnedCounts.entries()).map(([id, info]) => {
               const entry = TROPHY_BY_ID[id];
               if (!entry) return null;
+              const isSelected = selectedEntryId === id;
               return (
                 <button
                   key={id}
@@ -192,15 +193,21 @@ export function TrophyCabinetPanel({
                     pixelAudio.playSfx('click');
                     setSelectedEntryId(id);
                   }}
-                  className={`pixel-btn p-2.5 flex flex-col items-center text-center gap-1.5 ${
-                    selectedEntryId === id ? 'pixel-btn-gold text-slate-950' : 'pixel-btn-slate'
+                  className={`pixel-btn pixel-card-interactive p-2.5 flex flex-col items-center text-center gap-1.5 relative overflow-hidden ${
+                    isSelected ? 'pixel-btn-gold text-slate-950' : 'pixel-btn-slate'
                   }`}
                 >
-                  <div className="relative">
+                  <div
+                    className={`w-full py-2 flex items-center justify-center relative border ${
+                      isSelected
+                        ? 'bg-slate-950/20 border-slate-900/35'
+                        : 'bg-[#070b14] border-slate-700/80 shadow-[inset_0_2px_6px_rgba(0,0,0,0.75)]'
+                    }`}
+                  >
                     <PixelTrophy trophyId={id} size={compact ? 44 : 52} />
                     {info.count > 1 && (
                       <span
-                        className="absolute -top-1 -right-2 bg-amber-400 text-slate-950 border border-slate-900 font-pixel text-[9px] px-1 py-0.5"
+                        className="absolute top-1 right-1 bg-amber-400 text-slate-950 border border-slate-900 font-pixel text-[8px] px-1 py-0.5 leading-none"
                       >
                         x{info.count}
                       </span>
@@ -208,7 +215,7 @@ export function TrophyCabinetPanel({
                   </div>
                   <span
                     className={`text-[11px] font-bold leading-tight line-clamp-2 ${
-                      selectedEntryId === id ? 'text-slate-950' : 'text-amber-200'
+                      isSelected ? 'text-slate-950' : 'text-amber-200'
                     }`}
                   >
                     {tr(
@@ -219,7 +226,7 @@ export function TrophyCabinetPanel({
                   </span>
                   <span
                     className={`text-[10px] tabular-nums ${
-                      selectedEntryId === id ? 'text-slate-800' : 'text-sky-200'
+                      isSelected ? 'text-slate-800' : 'text-sky-200'
                     }`}
                   >
                     S{info.seasons.join(', S')}
@@ -298,9 +305,13 @@ export function TrophyCabinetPanel({
               })}
             </div>
 
-            <div className="lg:col-span-5 pixel-panel-dark p-3.5 space-y-3">
+            <div className="lg:col-span-5 pixel-well p-3.5 space-y-3">
               <div className="flex items-center gap-3">
-                <div className="pixel-panel-gold p-2 shrink-0">
+                <div
+                  className={`p-2.5 shrink-0 ${
+                    inspectedEarned ? 'pixel-mythic-frame' : 'pixel-panel-dark'
+                  }`}
+                >
                   <PixelTrophy trophyId={inspectedEntry.id} size={64} locked={!inspectedEarned} />
                 </div>
                 <div className="min-w-0 space-y-1">
@@ -329,7 +340,7 @@ export function TrophyCabinetPanel({
               </div>
 
               <div className="space-y-1.5 text-xs">
-                <div className="bg-slate-900/90 border border-slate-700 p-2">
+                <div className="bg-[#070b14] border border-slate-700/80 p-2.5">
                   <p className="text-[10px] font-bold text-amber-300">
                     {tr(language, 'Competition Format', 'รูปแบบการแข่งขัน')}
                   </p>
@@ -337,7 +348,7 @@ export function TrophyCabinetPanel({
                     {tr(language, inspectedEntry.formatEn, inspectedEntry.formatTh)}
                   </p>
                 </div>
-                <div className="bg-slate-900/90 border border-slate-700 p-2">
+                <div className="bg-[#070b14] border border-slate-700/80 p-2.5">
                   <p className="text-[10px] font-bold text-sky-300">
                     {tr(language, '16-Bit Trophy Craftsmanship', 'ดีไซน์ถ้วยรางวัล 16 บิต')}
                   </p>

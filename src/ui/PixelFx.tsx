@@ -441,41 +441,46 @@ export function StadiumAtmosphere({ reducedMotion }: { reducedMotion: boolean })
           />
         ))}
 
-      {/* Subtle 16-Bit Pixel Stadium Horizon Silhouette & Floodlight Gantries */}
+      {/* Subtle 16-Bit Pixel Stadium Horizon Silhouette, Stands & Floodlight Gantries */}
       <svg
-        viewBox="0 0 320 48"
+        viewBox="0 0 320 56"
         preserveAspectRatio="none"
         shapeRendering="crispEdges"
-        className="absolute bottom-0 inset-x-0 w-full h-24 opacity-60 pixelated"
+        className="absolute bottom-0 inset-x-0 w-full h-28 opacity-70 pixelated"
       >
         {/* Left & Right Floodlight Pylons */}
-        <rect x={16} y={2} width={3} height={32} fill="#0f172a" />
-        <rect x={12} y={0} width={11} height={5} fill="#1e293b" />
-        <rect x={13} y={1} width={2} height={1} fill="#bae6fd" />
-        <rect x={17} y={1} width={2} height={1} fill="#ffffff" />
-        <rect x={20} y={1} width={2} height={1} fill="#bae6fd" />
-        <rect x={13} y={3} width={2} height={1} fill="#7dd3fc" />
-        <rect x={20} y={3} width={2} height={1} fill="#7dd3fc" />
+        <rect x={14} y={2} width={3} height={38} fill="#0b1222" />
+        <rect x={9} y={0} width={13} height={6} fill="#182234" />
+        <rect x={11} y={1} width={2} height={1} fill="#bae6fd" />
+        <rect x={15} y={1} width={2} height={1} fill="#ffffff" />
+        <rect x={19} y={1} width={2} height={1} fill="#bae6fd" />
+        <rect x={11} y={3} width={2} height={1} fill="#7dd3fc" />
+        <rect x={15} y={3} width={2} height={1} fill="#e0f2fe" />
+        <rect x={19} y={3} width={2} height={1} fill="#7dd3fc" />
 
-        <rect x={301} y={2} width={3} height={32} fill="#0f172a" />
-        <rect x={297} y={0} width={11} height={5} fill="#1e293b" />
-        <rect x={298} y={1} width={2} height={1} fill="#fef08a" />
-        <rect x={302} y={1} width={2} height={1} fill="#ffffff" />
-        <rect x={305} y={1} width={2} height={1} fill="#fef08a" />
-        <rect x={298} y={3} width={2} height={1} fill="#fde047" />
-        <rect x={305} y={3} width={2} height={1} fill="#fde047" />
+        <rect x={303} y={2} width={3} height={38} fill="#0b1222" />
+        <rect x={298} y={0} width={13} height={6} fill="#182234" />
+        <rect x={300} y={1} width={2} height={1} fill="#fef08a" />
+        <rect x={304} y={1} width={2} height={1} fill="#ffffff" />
+        <rect x={308} y={1} width={2} height={1} fill="#fef08a" />
+        <rect x={300} y={3} width={2} height={1} fill="#fde047" />
+        <rect x={304} y={3} width={2} height={1} fill="#fef9c3" />
+        <rect x={308} y={3} width={2} height={1} fill="#fde047" />
 
-        {/* Stepped Stadium Roofline & Bowl */}
-        <rect x={28} y={16} width={264} height={4} fill="#0b1529" />
-        <rect x={24} y={20} width={272} height={8} fill="#091121" />
-        <rect x={0} y={28} width={320} height={8} fill="#062118" />
-        <rect x={0} y={36} width={320} height={12} fill="#073123" />
-        <rect x={0} y={35} width={320} height={1} fill="#10b981" opacity={0.25} />
-        <rect x={28} y={16} width={264} height={1} fill="#38bdf8" opacity={0.2} />
+        {/* Stepped Stadium Roofline, Canopy & Crowd Pixel Silhouette */}
+        <rect x={26} y={18} width={268} height={5} fill="#0b101b" />
+        <rect x={22} y={23} width={276} height={10} fill="#09101c" />
+        <rect x={34} y={26} width={252} height={2} fill="#1e293b" opacity={0.7} />
+        <rect x={0} y={33} width={320} height={10} fill="#062118" />
+        <rect x={0} y={43} width={320} height={13} fill="#063123" />
+        <rect x={0} y={42} width={320} height={1} fill="#10b981" opacity={0.35} />
+        <rect x={26} y={18} width={268} height={1} fill="#38bdf8" opacity={0.28} />
+        <rect x={130} y={14} width={60} height={4} fill="#111827" />
+        <rect x={134} y={15} width={52} height={2} fill="#fbbf24" opacity={0.32} />
       </svg>
 
       {/* Vibrant Emerald Turf Horizon Glow */}
-      <div className="absolute bottom-0 inset-x-0 h-20 bg-gradient-to-t from-emerald-950/55 via-emerald-950/15 to-transparent" />
+      <div className="absolute bottom-0 inset-x-0 h-24 bg-gradient-to-t from-emerald-950/60 via-emerald-950/20 to-transparent" />
     </div>
   );
 }
@@ -538,7 +543,7 @@ export function PixelStatBar({
 }: {
   value: number;
   max?: number;
-  color?: 'emerald' | 'sky' | 'amber' | 'rose' | 'cyan' | 'violet';
+  color?: 'emerald' | 'sky' | 'amber' | 'rose' | 'cyan' | 'violet' | 'mythic' | 'bronze';
   heightClass?: string;
 }) {
   const safeValue = Number.isFinite(value) ? value : 0;
@@ -546,31 +551,37 @@ export function PixelStatBar({
   const pct = Math.max(0, Math.min(100, (safeValue / safeMax) * 100));
   const fillClass =
     color === 'emerald'
-      ? 'bg-gradient-to-r from-emerald-500 to-green-400 shadow-[0_0_8px_rgba(16,185,129,0.55)]'
+      ? 'bg-gradient-to-r from-emerald-600 via-emerald-400 to-green-300 shadow-[0_0_8px_rgba(16,185,129,0.5)]'
       : color === 'sky' || color === 'cyan'
-        ? 'bg-gradient-to-r from-sky-500 to-cyan-300 shadow-[0_0_8px_rgba(56,189,248,0.55)]'
+        ? 'bg-gradient-to-r from-sky-600 via-sky-400 to-cyan-300 shadow-[0_0_8px_rgba(56,189,248,0.5)]'
         : color === 'amber'
-          ? 'bg-gradient-to-r from-amber-500 to-yellow-300 shadow-[0_0_8px_rgba(251,191,36,0.55)]'
+          ? 'bg-gradient-to-r from-amber-600 via-amber-400 to-yellow-300 shadow-[0_0_8px_rgba(251,191,36,0.5)]'
           : color === 'violet'
-            ? 'bg-gradient-to-r from-violet-500 to-fuchsia-400 shadow-[0_0_8px_rgba(167,139,250,0.55)]'
-            : 'bg-gradient-to-r from-rose-600 to-pink-400 shadow-[0_0_8px_rgba(244,63,94,0.55)]';
+            ? 'bg-gradient-to-r from-violet-600 via-purple-400 to-fuchsia-300 shadow-[0_0_8px_rgba(167,139,250,0.5)]'
+            : color === 'mythic'
+              ? 'bg-gradient-to-r from-amber-400 via-emerald-300 to-cyan-300 shadow-[0_0_10px_rgba(251,191,36,0.6)]'
+              : color === 'bronze'
+                ? 'bg-gradient-to-r from-slate-500 via-slate-400 to-slate-300'
+                : 'bg-gradient-to-r from-rose-700 via-rose-500 to-pink-400 shadow-[0_0_8px_rgba(244,63,94,0.5)]';
 
   return (
     <div
-      className={`w-full ${heightClass} bg-slate-950 border-2 border-slate-600 shadow-[inset_0_1px_0_rgba(0,0,0,0.65)] relative overflow-hidden`}
+      className={`w-full ${heightClass} bg-[#060a14] border-2 border-[#304973] shadow-[inset_0_2px_3px_rgba(0,0,0,0.85),0_1px_0_rgba(148,163,184,0.12)] relative overflow-hidden`}
     >
       <div
         className={`h-full ${fillClass} transition-[width] duration-300 ease-out relative`}
         style={{ width: `${pct}%` }}
       >
-        <span className="absolute inset-x-0 top-0 h-0.5 bg-white/45 animate-bar-pulse" />
-        <span className="absolute inset-x-0 bottom-0 h-0.5 bg-black/25" />
-        <span className="absolute right-0 top-0 bottom-0 w-0.5 bg-white/85" />
+        <span className="absolute inset-x-0 top-0 h-0.5 bg-white/50 animate-bar-pulse" />
+        <span className="absolute inset-x-0 bottom-0 h-0.5 bg-black/30" />
+        <span className="absolute right-0 top-0 bottom-0 w-0.5 bg-white/90" />
       </div>
-      {/* Crisp 16-bit Pixel Quarter Ticks */}
-      <span className="pointer-events-none absolute inset-y-0 left-1/4 w-px bg-slate-950/45" />
-      <span className="pointer-events-none absolute inset-y-0 left-2/4 w-px bg-slate-950/45" />
-      <span className="pointer-events-none absolute inset-y-0 left-3/4 w-px bg-slate-950/45" />
+      {/* Crisp 16-bit Pixel Segmented Gauge Ticks */}
+      <span className="pointer-events-none absolute inset-y-0 left-[20%] w-px bg-[#060a14]/55" />
+      <span className="pointer-events-none absolute inset-y-0 left-[40%] w-px bg-[#060a14]/55" />
+      <span className="pointer-events-none absolute inset-y-0 left-[50%] w-px bg-[#060a14]/75" />
+      <span className="pointer-events-none absolute inset-y-0 left-[60%] w-px bg-[#060a14]/55" />
+      <span className="pointer-events-none absolute inset-y-0 left-[80%] w-px bg-[#060a14]/55" />
     </div>
   );
 }

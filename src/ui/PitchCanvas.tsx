@@ -568,7 +568,9 @@ export function PitchCanvas({
 
       // Apply camera transform + subtle impact shake
       ctx.save();
-      ctx.fillStyle = tier === 0 ? '#241b12' : '#0b1834';
+      const stadiumBg =
+        tier === 0 ? '#241b12' : sess.weather === 'sunset' ? '#1f1632' : '#0b1834';
+      ctx.fillStyle = stadiumBg;
       ctx.fillRect(0, 0, W, H);
 
       const shakeX =
@@ -585,7 +587,7 @@ export function PitchCanvas({
       ctx.translate(-cam.cx, -cam.cy);
 
       // 1. Vibrant Stadium Stands, Floodlight Pylons & Animated Cheering Crowds
-      ctx.fillStyle = tier === 0 ? '#241b12' : '#0b1834';
+      ctx.fillStyle = stadiumBg;
       ctx.fillRect(0, 0, W, H);
 
       if (tier === 0) {
@@ -690,6 +692,22 @@ export function PitchCanvas({
               ctx.fillStyle = isDerby && sx % 32 === 0 ? '#fb7185' : sx % 2 === 0 ? sess.homeClub.accentColor : '#fef08a';
               ctx.fillRect(sx + 1, Math.max(0, flagY), 3, 2);
             }
+
+            // Sparkling 16-bit camera flashes in stadium stands during big moments
+            const inBoxMoment = pb.x > 74 || pb.x < 26 || sess.phase === 'highlight';
+            const flashRate = isGoalCelebration ? 15 : inBoxMoment ? 10 : 5;
+            const flashSeed = Math.sin(t * flashRate + sx * 1.9 + r * 3.7);
+            const flashGate = isGoalCelebration ? 0.91 : inBoxMoment ? 0.955 : 0.988;
+            if (!rm && flashSeed > flashGate) {
+              const flashTop = sx % 2 === 0;
+              const fxPos = sx + 1;
+              const fyPos = flashTop ? 2 + r * 6 + bounce : H - 8 - r * 6 + bounce;
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(fxPos - 1, fyPos, 3, 1);
+              ctx.fillRect(fxPos, fyPos - 1, 1, 3);
+              ctx.fillStyle = 'rgba(186, 230, 253, 0.85)';
+              ctx.fillRect(fxPos, fyPos, 1, 1);
+            }
           }
         }
 
@@ -740,8 +758,26 @@ export function PitchCanvas({
       // 2. Lush Mowed Emerald Turf Stripes & Hue-Shifted Grass Texture
       const stripeCount = 14;
       const stripeW = pw / stripeCount;
-      const turfA = tier === 0 ? '#3b7333' : sess.weather === 'snow' ? '#2f6e5c' : '#14874a';
-      const turfB = tier === 0 ? '#46843d' : sess.weather === 'snow' ? '#387e6a' : '#199b56';
+      const turfA =
+        tier === 0
+          ? '#3b7333'
+          : sess.weather === 'snow'
+            ? '#2f6e5c'
+            : sess.weather === 'sunset'
+              ? '#167d46'
+              : sess.weather === 'rain'
+                ? '#10723e'
+                : '#14874a';
+      const turfB =
+        tier === 0
+          ? '#46843d'
+          : sess.weather === 'snow'
+            ? '#387e6a'
+            : sess.weather === 'sunset'
+              ? '#1c9253'
+              : sess.weather === 'rain'
+                ? '#148449'
+                : '#199b56';
 
       for (let i = 0; i < stripeCount; i++) {
         ctx.fillStyle = i % 2 === 0 ? turfA : turfB;
@@ -965,6 +1001,11 @@ export function PitchCanvas({
             ctx.strokeStyle = '#ffffff';
             ctx.lineWidth = 1.5;
             ctx.strokeRect(x2 - 5, y2 - 5, 10, 10);
+            ctx.fillStyle = '#fde047';
+            ctx.fillRect(x2 - 7, y2 - 1, 2, 2);
+            ctx.fillRect(x2 + 5, y2 - 1, 2, 2);
+            ctx.fillRect(x2 - 1, y2 - 7, 2, 2);
+            ctx.fillRect(x2 - 1, y2 + 5, 2, 2);
           }
           ctx.restore();
         };
@@ -972,12 +1013,52 @@ export function PitchCanvas({
         for (const opt of sess.activeHighlight.options) {
           const isHot = hovAction === opt.action;
           const act = opt.action;
-          if (act === 'finesse_shot' || act === 'knuckle_free_kick') {
-            drawCueLane(ux, uy, attackGoalX, up.y > 50 ? goalTopY : goalBotY, -24, isHot, false);
-          } else if (act === 'power_shot' || act === 'long_strike' || act === 'first_time_volley') {
-            drawCueLane(ux, uy, attackGoalX, goalMidY, 0, isHot, false);
-          } else if (act === 'chip_shot') {
-            drawCueLane(ux, uy, attackGoalX, goalMidY, -44, isHot, true);
+          if (
+            act === 'finesse_shot' ||
+            act === 'knuckle_free_kick' ||
+            act === 'top_corner_curl' ||
+            act === 'placed_corner_pen' ||
+            act === 'far_post_whip'
+          ) {
+            const targetCornerY =
+              act === 'far_post_whip'
+                ? up.y > 50
+                  ? goalTopY
+                  : goalBotY
+                : up.y > 50
+                  ? goalTopY
+                  : goalBotY;
+            drawCueLane(ux, uy, attackGoalX, targetCornerY, -26, isHot, false);
+          } else if (
+            act === 'power_shot' ||
+            act === 'long_strike' ||
+            act === 'first_time_volley' ||
+            act === 'low_under_wall' ||
+            act === 'near_post_flick'
+          ) {
+            const targetY =
+              act === 'low_under_wall'
+                ? goalMidY
+                : act === 'near_post_flick'
+                  ? up.y < 50
+                    ? goalTopY + 5
+                    : goalBotY - 5
+                  : goalMidY;
+            drawCueLane(
+              ux,
+              uy,
+              attackGoalX,
+              targetY,
+              act === 'low_under_wall' || act === 'near_post_flick' ? 8 : 0,
+              isHot,
+              false,
+            );
+          } else if (act === 'chip_shot' || act === 'panenka_chip') {
+            drawCueLane(ux, uy, attackGoalX, goalMidY, -46, isHot, true);
+          } else if (act === 'short_corner_play') {
+            const boxEdgeX = Math.round(px + ((sess.isHomeUser ? 82 : 18) / 100) * pw);
+            const boxEdgeY = Math.round(py + ((up.y < 50 ? 22 : 78) / 100) * ph);
+            drawCueLane(ux, uy, boxEdgeX, boxEdgeY, 0, isHot, true);
           } else if (
             act === 'layoff_pass' ||
             act === 'through_ball' ||
@@ -1303,6 +1384,14 @@ export function PitchCanvas({
           ctx.ellipse(ex, ey + 8, pulse, pulse * 0.48, 0, 0, Math.PI * 2);
           ctx.stroke();
 
+          // Segmented gold/cyan tactical cardinal markers around user ring
+          ctx.fillStyle = '#38bdf8';
+          ctx.fillRect(Math.round(ex - pulse - 2), ey + 7, 2, 2);
+          ctx.fillRect(Math.round(ex + pulse), ey + 7, 2, 2);
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(ex - 1, Math.round(ey + 8 - pulse * 0.48 - 2), 2, 2);
+          ctx.fillRect(ex - 1, Math.round(ey + 8 + pulse * 0.48), 2, 2);
+
           const stamFrac = Math.max(0.05, Math.min(1, sess.playerStamina / 100));
           ctx.strokeStyle =
             sess.playerStamina > 50 ? '#34d399' : sess.playerStamina > 25 ? '#fbbf24' : '#fb7185';
@@ -1359,6 +1448,14 @@ export function PitchCanvas({
         ctx.fillRect(ex - 7, ey + 7, 14, 1);
 
         if (actionState === 'slide') {
+          if (!rm) {
+            // Turf dust kick-up trail during sliding tackle
+            const dustShift = Math.floor(t * 18) % 4;
+            ctx.fillStyle = 'rgba(226, 232, 240, 0.55)';
+            ctx.fillRect(ex - facing * (10 + dustShift), ey + 4, 3, 2);
+            ctx.fillStyle = 'rgba(52, 211, 153, 0.65)';
+            ctx.fillRect(ex - facing * (13 + dustShift), ey + 2, 2, 2);
+          }
           ctx.fillStyle = '#090e1c';
           ctx.fillRect(ex - 9, ey - 1, 18, 7);
           ctx.fillStyle = shirtColor;
@@ -1378,6 +1475,11 @@ export function PitchCanvas({
 
         if (actionState === 'dive') {
           const diveDir = pb.y < 50 ? -1 : 1;
+          if (!rm) {
+            ctx.fillStyle = 'rgba(186, 230, 253, 0.5)';
+            ctx.fillRect(ex - (isHome ? 15 : -9), ey - 1 + diveDir * 2, 4, 1);
+            ctx.fillRect(ex - (isHome ? 17 : -11), ey + 2 + diveDir * 2, 5, 1);
+          }
           ctx.fillStyle = '#090e1c';
           ctx.fillRect(ex - 10, ey - 3 + diveDir * 2, 20, 8);
           ctx.fillStyle = shirtColor;
@@ -1393,7 +1495,10 @@ export function PitchCanvas({
 
         // 24x32-Proportioned Multi-Frame 4-Direction 16-Bit Pixel Sprite
         const isMoving = speed > 1.2 || actionState === 'run' || actionState === 'dribble';
-        const strideFreq = speed > 15 ? 15 : speed > 7 ? 11 : 7;
+        const isDribbling = actionState === 'dribble';
+        const isKneeSlide =
+          !rm && actionState === 'celebrate' && (Math.floor(t * 0.65) + ent.shirtNumber) % 2 === 0;
+        const strideFreq = isDribbling ? 16 : speed > 15 ? 15 : speed > 7 ? 11 : 7;
         const strideFrame = rm ? 0 : Math.floor(t * strideFreq + ent.shirtNumber * 0.7) % 4;
         const legOffset = isMoving
           ? strideFrame === 0
@@ -1406,17 +1511,29 @@ export function PitchCanvas({
         const idleBreath = !rm && !isMoving && actionState === 'idle' ? (Math.floor(t * 2.4 + ent.shirtNumber) % 2 === 0 ? 0 : 1) : 0;
         const jumpOffset = rm
           ? 0
-          : actionState === 'celebrate'
-            ? Math.round(Math.abs(Math.sin(t * 10 + ent.shirtNumber)) * -6)
-            : actionState === 'header'
-              ? -6
-              : actionState === 'crouch'
-                ? 2
-                : strideBob + idleBreath;
+          : isKneeSlide
+            ? 2
+            : actionState === 'celebrate'
+              ? Math.round(Math.abs(Math.sin(t * 10 + ent.shirtNumber)) * -6)
+              : actionState === 'header'
+                ? -6
+                : actionState === 'crouch' || isDribbling
+                  ? 1 + (isDribbling ? strideBob : 0)
+                  : strideBob + idleBreath;
         const pySprite = ey + jumpOffset;
-        const leanX = isSideView ? facing : Math.round(hx * 1.2);
+        const leanX = isSideView ? facing : Math.round(hx * (isDribbling ? 1.8 : 1.2));
         const bodyW = isSideView ? 8 : 10;
         const halfW = Math.floor(bodyW / 2);
+
+        if (isKneeSlide && !rm) {
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.7)';
+          ctx.fillRect(ex - facing * 8, ey + 5, 3, 2);
+          ctx.fillStyle = 'rgba(52, 211, 153, 0.8)';
+          ctx.fillRect(ex - facing * 11, ey + 4, 2, 2);
+        } else if (isDribbling && !rm && strideFrame % 2 === 0) {
+          ctx.fillStyle = 'rgba(52, 211, 153, 0.6)';
+          ctx.fillRect(ex - facing * 4, ey + 6, 2, 1);
+        }
 
         // 1px Dark Outline around torso & head
         ctx.fillStyle = '#090e1c';
@@ -1427,8 +1544,8 @@ export function PitchCanvas({
         const armFill = ent.role === 'GK' ? '#f8fafc' : ent.isUser ? userSkin : '#f9cba1';
         ctx.fillStyle = armFill;
         if (actionState === 'celebrate' || actionState === 'header') {
-          ctx.fillRect(ex - halfW - 2 + leanX, pySprite - 12, 2, 6);
-          ctx.fillRect(ex + halfW + leanX, pySprite - 12, 2, 6);
+          ctx.fillRect(ex - halfW - 2 + leanX, pySprite - (isKneeSlide ? 9 : 13), 2, 6);
+          ctx.fillRect(ex + halfW + leanX, pySprite - (isKneeSlide ? 9 : 13), 2, 6);
         } else if (actionState === 'catch') {
           ctx.fillRect(ex + facing * 4 + leanX, pySprite - 7, 3, 4);
           ctx.fillRect(ex + facing * 4 + leanX, pySprite - 3, 3, 3);
@@ -1679,7 +1796,21 @@ export function PitchCanvas({
       ctx.fillRect(bx + 2, ballDrawY + 2, 1, 1);
 
       // 7. Dynamic Weather Particles & Stadium Floodlight Cones
-      if (sess.weather === 'night' || tier === 1) {
+      if (sess.weather === 'sunset') {
+        const sunsetWash = ctx.createLinearGradient(0, 0, 0, H);
+        sunsetWash.addColorStop(0, 'rgba(251, 146, 60, 0.14)');
+        sunsetWash.addColorStop(1, 'rgba(244, 63, 94, 0.08)');
+        ctx.fillStyle = sunsetWash;
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = 'rgba(253, 186, 116, 0.12)';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(220, 0);
+        ctx.lineTo(390, H);
+        ctx.lineTo(140, H);
+        ctx.closePath();
+        ctx.fill();
+      } else if (sess.weather === 'night' || tier === 1) {
         ctx.fillStyle =
           sess.weather === 'night'
             ? 'rgba(125, 211, 252, 0.11)'
@@ -1708,15 +1839,17 @@ export function PitchCanvas({
       }
 
       if (!rm && sess.weather === 'rain') {
-        ctx.fillStyle = 'rgba(186, 230, 253, 0.65)';
-        for (let i = 0; i < 52; i++) {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.12)';
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.68)';
+        for (let i = 0; i < 58; i++) {
           const rx = ((i * 53 + Math.floor(t * 210)) % (W - 12)) + 6;
           const ry = ((i * 37 + Math.floor(t * 360)) % (H - 16)) + 6;
           ctx.fillRect(rx, ry, 2, 8);
-          if (i % 7 === 0) {
-            ctx.strokeStyle = 'rgba(186, 230, 253, 0.35)';
+          if (i % 6 === 0) {
+            ctx.strokeStyle = 'rgba(186, 230, 253, 0.38)';
             ctx.lineWidth = 1;
-            ctx.strokeRect(rx - 2, ry + 8, 4, 2);
+            ctx.strokeRect(rx - 2, ry + 8, 5, 2);
           }
         }
       } else if (!rm && sess.weather === 'snow') {

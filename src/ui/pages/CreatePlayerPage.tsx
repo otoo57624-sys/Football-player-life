@@ -81,29 +81,53 @@ const PREVIEW_MOODS: { id: PortraitExpression; en: string; th: string }[] = [
 
 const TALENT_RARITY_STYLES: Record<
   BirthTalentRarity,
-  { border: string; badge: string; title: string }
+  { border: string; badge: string; title: string; auraRing: string; auraGlow: string }
 > = {
   common: {
-    border: 'border-slate-500/70 bg-slate-950/85',
-    badge: 'bg-slate-700 text-slate-200',
+    border: 'border-slate-500/75 bg-[#0a1222]',
+    badge: 'bg-slate-700 text-slate-100',
     title: 'text-slate-100',
+    auraRing: 'border-emerald-400/55',
+    auraGlow: '0 0 18px rgba(16, 185, 129, 0.28)',
   },
   rare: {
-    border: 'border-sky-400/70 bg-sky-950/35',
-    badge: 'bg-sky-700/80 text-sky-100',
+    border: 'border-sky-400/80 bg-sky-950/35',
+    badge: 'bg-sky-600 text-sky-50',
     title: 'text-sky-200',
+    auraRing: 'border-sky-400',
+    auraGlow: '0 0 22px rgba(56, 189, 248, 0.42)',
   },
   epic: {
-    border: 'border-purple-400/80 bg-purple-950/40',
-    badge: 'bg-purple-700/80 text-purple-100',
+    border: 'border-purple-400/85 bg-purple-950/40',
+    badge: 'bg-purple-600 text-purple-50',
     title: 'text-purple-200',
+    auraRing: 'border-purple-400',
+    auraGlow: '0 0 24px rgba(192, 132, 252, 0.46)',
   },
   mythic: {
-    border: 'border-amber-400 bg-amber-950/45 shadow-[0_0_16px_rgba(251,191,36,0.28)]',
-    badge: 'bg-amber-500 text-slate-950',
+    border: 'border-amber-400 bg-amber-950/45 pixel-mythic-frame',
+    badge: 'bg-amber-400 text-slate-950',
     title: 'text-amber-200',
+    auraRing: 'border-amber-300',
+    auraGlow: '0 0 28px rgba(251, 191, 36, 0.56)',
   },
 };
+
+function getHighestRarity(talents: { rarity: BirthTalentRarity }[]): BirthTalentRarity {
+  const rank: Record<BirthTalentRarity, number> = {
+    common: 0,
+    rare: 1,
+    epic: 2,
+    mythic: 3,
+  };
+  let best: BirthTalentRarity = 'common';
+  for (const t of talents) {
+    if (rank[t.rarity] > rank[best]) {
+      best = t.rarity;
+    }
+  }
+  return best;
+}
 
 export function CreatePlayerPage({
   language,
@@ -141,6 +165,8 @@ export function CreatePlayerPage({
   // Strictly determined by World Seed — ZERO manual selection for birth nation/tier/wealth/frame/potential/talents
   const birth = useMemo(() => rollBirthDestiny(seed), [seed]);
   const rolledTalents = useMemo(() => resolveBirthTalents(birth.talents), [birth.talents]);
+  const topRarity = useMemo(() => getHighestRarity(rolledTalents), [rolledTalents]);
+  const auraStyle = TALENT_RARITY_STYLES[topRarity];
   const nation = NATIONS.find((n) => n.id === birth.nationId) ?? NATIONS[0]!;
   const archetype = TACTICAL_ROLE_ARCHETYPES[GROUP_DEFAULT_ROLE[preferredPosition]];
   const { emitSparks, emitFloatingText, emitConfetti } = usePixelFx();
@@ -325,16 +351,16 @@ export function CreatePlayerPage({
   };
 
   const studioTabs: { id: StudioTab; en: string; th: string }[] = [
-    { id: 'face', en: 'Face & Eyes', th: 'ใบหน้าและดวงตา' },
+    { id: 'face', en: 'Face & Hair', th: 'ใบหน้าและดวงตา' },
     { id: 'hair', en: 'Hair & Beard', th: 'ทรงผมและหนวด' },
     { id: 'gear', en: 'Markings & Gear', th: 'เครื่องประดับ' },
-    { id: 'wardrobe', en: 'Wardrobe & Kits', th: 'ชุดแต่งตัว' },
+    { id: 'wardrobe', en: 'Off-Pitch Style', th: 'ชุดลำลองและเสื้อ' },
   ];
 
   const activeControls = tabControls[studioTab];
 
   return (
-    <div className="min-h-screen py-6 px-3 sm:px-6 max-w-6xl mx-auto space-y-5">
+    <div className="min-h-screen py-5 px-3 sm:px-6 max-w-6xl mx-auto space-y-4">
       {/* Header */}
       <div className="pixel-panel px-4 py-3 pr-14 sm:pr-32 flex flex-wrap items-center justify-between gap-2 sm:gap-3 overflow-hidden">
         <button
@@ -348,12 +374,15 @@ export function CreatePlayerPage({
           <PixelIcon id="arrow_left" size={14} />
           <span>{tr(language, 'Back', 'ย้อนกลับ')}</span>
         </button>
-        <h1 className="text-lg sm:text-2xl font-bold text-amber-300 truncate drop-shadow-[0_2px_0_rgba(4,9,23,0.9)]">
-          {tr(language, I18N.createTitle.en, I18N.createTitle.th)}
-        </h1>
+        <div className="flex items-center gap-2 min-w-0">
+          <PixelIcon id="user" size={20} className="shrink-0" />
+          <h1 className="text-base sm:text-2xl font-bold text-amber-300 truncate pixel-title-extrude">
+            {tr(language, I18N.createTitle.en, I18N.createTitle.th)}
+          </h1>
+        </div>
       </div>
 
-      {/* Prominent Gold-Bordered Focal Plaque */}
+      {/* Prominent Gold-Bordered Focal Motto Plaque */}
       <section className="pixel-panel-gold p-4 sm:p-5 text-center flex flex-col sm:flex-row items-center justify-center gap-3">
         <span className="animate-float-bob shrink-0">
           <PixelIcon id="plaque" size={28} />
@@ -367,7 +396,7 @@ export function CreatePlayerPage({
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left: Full Player Identity & Categorized 16-Bit Character & Wardrobe Studio */}
+        {/* Left: Illuminated RPG Hero Creator Studio & Pedestal */}
         <section className="lg:col-span-7 pixel-panel p-4 sm:p-5 space-y-5 overflow-hidden">
           <div className="pixel-header-gradient -mx-4 sm:-mx-5 -mt-4 sm:-mt-5 px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2 border-b border-sky-400/25">
             <div className="flex items-center gap-2">
@@ -399,7 +428,7 @@ export function CreatePlayerPage({
                 maxLength={28}
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="w-full bg-slate-950 border-2 border-slate-600 px-3 py-2 text-sm text-white focus:border-amber-400 outline-none"
+                className="w-full bg-[#070c17] border-2 border-[#3b5c91] px-3 py-2 text-sm font-bold text-white focus:border-amber-400 outline-none shadow-[inset_0_2px_4px_rgba(0,0,0,0.65)]"
               />
             </div>
 
@@ -450,7 +479,7 @@ export function CreatePlayerPage({
                 </button>
               ))}
             </div>
-            <div className="pixel-panel-dark px-3 py-2 flex items-start gap-2 text-xs">
+            <div className="pixel-well px-3 py-2 flex items-start gap-2 text-xs">
               <PixelIcon id="tactics" size={16} className="mt-0.5 shrink-0" />
               <div>
                 <p className="font-bold text-emerald-300">
@@ -464,7 +493,7 @@ export function CreatePlayerPage({
           </div>
 
           {/* Categorized 16-Bit Character & Wardrobe Studio */}
-          <div className="pixel-panel-dark p-4 space-y-3">
+          <div className="pixel-well p-4 space-y-4">
             {/* Category Tabs */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               {studioTabs.map((tab) => (
@@ -475,8 +504,8 @@ export function CreatePlayerPage({
                     pixelAudio.playSfx('click');
                     setStudioTab(tab.id);
                   }}
-                  className={`pixel-btn py-1.5 px-2 text-[11px] font-bold ${
-                    studioTab === tab.id ? 'pixel-btn-gold' : 'pixel-btn-slate'
+                  className={`pixel-btn py-2 px-2 text-[11px] font-bold ${
+                    studioTab === tab.id ? 'pixel-btn-gold animate-tab-glow' : 'pixel-btn-slate'
                   }`}
                 >
                   {tr(language, tab.en, tab.th)}
@@ -485,26 +514,58 @@ export function CreatePlayerPage({
             </div>
 
             <div className="flex flex-col md:flex-row gap-4 items-center md:items-start">
-              {/* Left Portrait Preview + Match Kit / Casual Toggle */}
-              <div className="flex flex-col items-center gap-2 shrink-0">
-                <PixelPortrait
-                  appearance={appearance}
-                  kitPrimary={nation.primaryColor}
-                  kitSecondary={nation.secondaryColor}
-                  kitAccent={nation.accentColor}
-                  mood={previewMood}
-                  previewOutfitMode={previewOutfitMode}
-                  size={144}
-                />
+              {/* Illuminated Stadium Turf Pedestal + Destiny Rarity Aura Ring */}
+              <div className="flex flex-col items-center gap-2.5 shrink-0 w-full md:w-auto">
+                <div className="relative flex flex-col items-center justify-center p-4 pixel-panel-dark border-sky-400/35 w-full max-w-[204px] overflow-hidden">
+                  {/* Stadium Floodlight Backdrop inside Pedestal */}
+                  <svg
+                    viewBox="0 0 120 120"
+                    shapeRendering="crispEdges"
+                    className="absolute inset-0 w-full h-full pointer-events-none opacity-45 pixelated"
+                    aria-hidden="true"
+                  >
+                    <polygon points="10,0 74,104 42,104" fill="#38bdf8" opacity={0.14} />
+                    <polygon points="110,0 78,104 46,104" fill="#fbbf24" opacity={0.14} />
+                    {/* Turf Stage Pedestal */}
+                    <rect x={8} y={96} width={104} height={24} fill="#062e20" />
+                    <rect x={14} y={96} width={92} height={3} fill="#10b981" opacity={0.75} />
+                    <rect x={22} y={102} width={76} height={2} fill="#34d399" opacity={0.35} />
+                  </svg>
+
+                  {/* Animated Rarity Aura Ring Framing Portrait */}
+                  <div
+                    className={`relative z-10 p-1.5 border-2 ${auraStyle.auraRing} bg-[#09101d]/80`}
+                    style={{ boxShadow: auraStyle.auraGlow }}
+                  >
+                    <PixelPortrait
+                      appearance={appearance}
+                      kitPrimary={nation.primaryColor}
+                      kitSecondary={nation.secondaryColor}
+                      kitAccent={nation.accentColor}
+                      mood={previewMood}
+                      previewOutfitMode={previewOutfitMode}
+                      size={152}
+                    />
+                  </div>
+
+                  {/* Nation + Rarity Pedestal Label */}
+                  <div className="relative z-10 mt-2 flex items-center gap-1.5 bg-[#060a14]/90 border border-slate-600 px-2 py-0.5 text-[10px] font-bold">
+                    <PixelNationCrest nation={nation} size={14} />
+                    <span className={auraStyle.title}>
+                      {tr(language, topRarity.toUpperCase(), topRarity.toUpperCase())}
+                    </span>
+                  </div>
+                </div>
+
                 {/* Outfit Mode Switcher */}
-                <div className="grid grid-cols-2 gap-1 w-full max-w-[164px]">
+                <div className="grid grid-cols-2 gap-1.5 w-full max-w-[204px]">
                   <button
                     type="button"
                     onClick={() => {
                       pixelAudio.playSfx('click');
                       setPreviewOutfitMode('match_kit');
                     }}
-                    className={`pixel-btn px-2 py-1 text-[10px] font-bold ${
+                    className={`pixel-btn px-2 py-1.5 text-[10px] font-bold ${
                       previewOutfitMode === 'match_kit' ? 'pixel-btn-sapphire' : 'pixel-btn-slate'
                     }`}
                   >
@@ -516,14 +577,16 @@ export function CreatePlayerPage({
                       pixelAudio.playSfx('click');
                       setPreviewOutfitMode('off_pitch');
                     }}
-                    className={`pixel-btn px-2 py-1 text-[10px] font-bold ${
+                    className={`pixel-btn px-2 py-1.5 text-[10px] font-bold ${
                       previewOutfitMode === 'off_pitch' ? 'pixel-btn-emerald' : 'pixel-btn-slate'
                     }`}
                   >
                     {tr(language, 'Wardrobe', 'ชุดลำลอง')}
                   </button>
                 </div>
-                <div className="flex flex-wrap justify-center gap-1 max-w-[164px]">
+
+                {/* Expression Mood Strip */}
+                <div className="flex flex-wrap justify-center gap-1 max-w-[204px]">
                   {PREVIEW_MOODS.map((m) => (
                     <button
                       key={m.id}
@@ -532,7 +595,7 @@ export function CreatePlayerPage({
                         pixelAudio.playSfx('click');
                         setPreviewMood(m.id);
                       }}
-                      className={`pixel-btn px-1.5 py-0.5 text-[10px] font-bold ${
+                      className={`pixel-btn px-2 py-1 text-[10px] font-bold ${
                         previewMood === m.id ? 'pixel-btn-gold' : 'pixel-btn-slate'
                       }`}
                     >
@@ -549,12 +612,12 @@ export function CreatePlayerPage({
                   return (
                     <div
                       key={ctrl.key}
-                      className="pixel-panel-dark px-3 py-2 flex items-center justify-between gap-2"
+                      className="pixel-panel-dark px-3 py-2.5 flex items-center justify-between gap-2"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-center gap-2.5 min-w-0">
                         {ctrl.swatch && (
                           <span
-                            className="w-4 h-4 border border-slate-200/80 shrink-0"
+                            className="w-5 h-5 border-2 border-slate-200/80 shadow-[0_2px_0_#050811] shrink-0"
                             style={{ backgroundColor: ctrl.swatch }}
                           />
                         )}
@@ -567,22 +630,22 @@ export function CreatePlayerPage({
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           onClick={() => cycleField(ctrl.key, ctrl.max, -1)}
-                          className="pixel-btn pixel-btn-slate px-2 py-1 text-xs font-bold"
+                          className="pixel-btn pixel-btn-slate px-2.5 py-1.5 text-xs font-bold min-h-[34px]"
                           aria-label={`Previous ${ctrl.label}`}
                         >
                           &lt;
                         </button>
-                        <span className="text-[11px] font-pixel text-amber-300 min-w-[44px] text-center tabular-nums">
+                        <span className="text-[11px] font-pixel text-amber-300 bg-[#060a14] border border-slate-700 px-2 py-1 min-w-[52px] text-center tabular-nums">
                           {currentVal + 1}/{ctrl.max}
                         </span>
                         <button
                           type="button"
                           onClick={() => cycleField(ctrl.key, ctrl.max, 1)}
-                          className="pixel-btn pixel-btn-slate px-2 py-1 text-xs font-bold"
+                          className="pixel-btn pixel-btn-slate px-2.5 py-1.5 text-xs font-bold min-h-[34px]"
                           aria-label={`Next ${ctrl.label}`}
                         >
                           &gt;
@@ -605,12 +668,12 @@ export function CreatePlayerPage({
               maxLength={32}
               value={seed}
               onChange={(e) => setSeed(e.target.value.toUpperCase() || 'DESTINY-000001')}
-              className="w-full bg-slate-950 border-2 border-slate-600 px-3 py-2 text-xs sm:text-sm font-pixel text-amber-300 focus:border-amber-400 outline-none"
+              className="w-full bg-[#070c17] border-2 border-[#3b5c91] px-3 py-2 text-xs sm:text-sm font-pixel text-amber-300 focus:border-amber-400 outline-none shadow-[inset_0_2px_4px_rgba(0,0,0,0.65)]"
             />
           </div>
         </section>
 
-        {/* Right: Fate-Determined Origin + Innate Birth Talents (Strictly Seed-Locked) */}
+        {/* Right: Fate-Determined Origin Chamber + Innate Birth Talents (Strictly Seed-Locked) */}
         <section className="lg:col-span-5 pixel-panel p-4 sm:p-5 space-y-4 overflow-hidden">
           <div className="pixel-header-gradient -mx-4 sm:-mx-5 -mt-4 sm:-mt-5 px-4 sm:px-5 py-3 flex items-center justify-between gap-2 border-b-2 border-amber-400/35">
             <div className="flex items-center gap-2">
@@ -627,7 +690,7 @@ export function CreatePlayerPage({
           </p>
 
           <div className="space-y-2 text-xs sm:text-sm">
-            <div className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2">
+            <div className="pixel-well p-2.5 flex items-center justify-between gap-2">
               <span className="text-slate-300 font-bold">
                 {tr(language, I18N.birthNation.en, I18N.birthNation.th)}
               </span>
@@ -637,7 +700,7 @@ export function CreatePlayerPage({
               </span>
             </div>
 
-            <div className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2">
+            <div className="pixel-well p-2.5 flex items-center justify-between gap-2">
               <span className="text-slate-300 font-bold">
                 {tr(language, I18N.footballTier.en, I18N.footballTier.th)}
               </span>
@@ -646,7 +709,7 @@ export function CreatePlayerPage({
               </span>
             </div>
 
-            <div className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2">
+            <div className="pixel-well p-2.5 flex items-center justify-between gap-2">
               <span className="text-slate-300 font-bold">
                 {tr(language, I18N.familyStanding.en, I18N.familyStanding.th)}
               </span>
@@ -665,7 +728,7 @@ export function CreatePlayerPage({
               </span>
             </div>
 
-            <div className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2">
+            <div className="pixel-well p-2.5 flex items-center justify-between gap-2">
               <span className="text-slate-300 font-bold">
                 {tr(language, I18N.heightBuild.en, I18N.heightBuild.th)}
               </span>
@@ -674,14 +737,14 @@ export function CreatePlayerPage({
               </span>
             </div>
 
-            <div className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2">
+            <div className="pixel-well p-2.5 flex items-center justify-between gap-2">
               <span className="text-slate-300 font-bold">
                 {tr(language, I18N.dominantFoot.en, I18N.dominantFoot.th)}
               </span>
               <span className="font-bold text-emerald-300">{footLabel}</span>
             </div>
 
-            <div className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2">
+            <div className="pixel-well p-2.5 flex items-center justify-between gap-2">
               <span className="text-slate-300 font-bold">
                 {tr(language, 'Starting Pocket Funds', 'เงินทุนตั้งต้น')}
               </span>

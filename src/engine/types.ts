@@ -33,7 +33,7 @@ export type TacticalStyle =
 
 export type MatchMentality = 'defensive' | 'balanced' | 'attacking';
 
-export type MatchWeather = 'clear' | 'rain' | 'snow' | 'wind' | 'night';
+export type MatchWeather = 'clear' | 'sunset' | 'rain' | 'snow' | 'wind' | 'night';
 
 export type GameScreen =
   | 'TITLE'
@@ -683,6 +683,13 @@ export type HighlightActionType =
   | 'finesse_shot'
   | 'chip_shot'
   | 'knuckle_free_kick'
+  | 'top_corner_curl'
+  | 'low_under_wall'
+  | 'placed_corner_pen'
+  | 'panenka_chip'
+  | 'far_post_whip'
+  | 'near_post_flick'
+  | 'short_corner_play'
   | 'first_time_volley'
   | 'skill_dribble'
   | 'draw_foul'
@@ -754,6 +761,7 @@ export type HighlightScenarioType =
   | 'edge_of_box'
   | 'free_kick'
   | 'penalty_kick'
+  | 'corner_kick'
   | 'midfield_break'
   | 'wing_cross'
   | 'last_man_defense'
@@ -996,7 +1004,9 @@ export type MatchSession = {
   managerTacticStyle?: TacticalStyle;
   managerSubsUsed?: number;
   managerMaxSubs?: number;
+  momentumHome?: number; // 10..90 live match pressure tug-of-war (50 = balanced)
   activeTouchlineShout?: TouchlineShout;
+  touchlineBanner?: { en: string; th: string; minute: number } | null;
   teamTalkType?: TeamTalkType;
   halftimeTalkDone?: boolean;
   managerBench?: ManagerMatchSubCandidate[];
@@ -1523,6 +1533,7 @@ export type PixelIconId =
   | 'tactics'
   | 'globe'
   | 'sun'
+  | 'sunset'
   | 'rain'
   | 'snow'
   | 'night'

@@ -115,7 +115,7 @@ export function GlobalSettingsButton({
 
       {open && (
         <div
-          className="fixed inset-0 z-[75] bg-black/80 flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
+          className="fixed inset-0 z-[75] bg-black/85 backdrop-blur-[1px] flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >

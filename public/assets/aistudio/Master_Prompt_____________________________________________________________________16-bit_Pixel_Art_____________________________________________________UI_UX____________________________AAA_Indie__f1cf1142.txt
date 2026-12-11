@@ -1,0 +1,52 @@
+# MASTER PROMPT: NEXT-LEVEL AAA UPGRADE — ETHERIA-GRADE 16-BIT STADIUM ATMOSPHERE, SKILL MOVES & SET PIECES, LIVE BROADCAST DRAMA & NEO-RETRO UI/UX POLISH
+
+Act as a Principal 2D Sports Match Engine Architect, 16-Bit Pixel-Art Stadium & UI Art Director, Tactical Gameplay Designer, and Senior TypeScript/React Engineer. Deliver **studio-grade, production-ready `TypeScript` + `React` code** with zero shortcuts, zero stub logic, zero `any` type hacks, and 100% backward save-file compatibility.
+
+Inspect the entire repository first and read `PROGRESS.md` to confirm the recent match engine and viewport fixes. **Preserve 100% of those fixes** (zero tactic-switch freezes, locked top broadcast scoreboard, unclipped right telemetry panel, dead-center zero-scroll decision modals, coherent on-pitch highlight choreography without false kickoff resets, 4-directional running sprites, clean 3-letter club codes, and accurate age formatting) while elevating both the **live match spectacle** and the **entire game's UI/UX** to AAA indie quality.
+
+---
+
+## 1. LIVING `16-BIT` STADIUM ATMOSPHERE, TURF DETAIL & WEATHER/LIGHTING
+
+**Etheria-Style Pixel Stadium Spectacle Mandate:**
+1. **Rich Pitch Craftsmanship (`image-rendering: pixelated`):**
+   - Render crisp alternating mown grass stripes, subtle penalty-box turf wear, sharp pitch lines, gently fluttering corner flags, and **3D-perspective pixel goalposts with rippling net animations** whenever a goal is scored.
+2. **Animated Stadium Stands, Crowd & Dynamic Match Conditions:**
+   - Surround the pitch with tiered pixel-art stands populated by **animated cheering supporters in both clubs' colors**, waving banners/scarves, camera flashes during big chances, and LED-style perimeter ad boards.
+   - Support dynamic match-day conditions (**Sunny Afternoon**, **Golden Sunset**, **Electric Floodlit Night**, **Dramatic Rainy Pitch** with pixel rain streaks and turf spray) that shift the stadium's lighting and mood.
+3. **Smooth Broadcast Camera Focus:**
+   - Add subtle, smooth broadcast pan/zoom toward the penalty area during dangerous attacks, set pieces, and decisive highlights—while keeping the **Top Broadcast Scoreboard** and **Right Telemetry Panel** permanently locked and unclipped inside the viewport.
+
+---
+
+## 2. EXPRESSIVE SKILL ANIMATIONS, CONTINUOUS BALL ARC & SET-PIECE AGENCY
+
+**Fluid Football Choreography & Tactical Depth Mandate:**
+1. **Expanded On-Pitch Skill & Action Poses:**
+   - Build upon the 4-directional running sprites with crisp visual poses for **dribbling cuts**, **sliding tackles with turf dust puffs**, **aerial headers & volleys**, **full-stretch goalkeeper diving saves**, and **knee-slide / fist-pump celebrations**, plus a sleek golden/cyan tactical indicator ring beneath the user's player.
+   - Render the football with a dynamic ground shadow proportional to its `z`-height arc (so lofted crosses, chips, headers, and top-corner curlers look unmistakably airborne) and subtle pixel motion trails on power shots and killer passes (`zero` ball teleportation).
+2. **Interactive Set-Piece Moments (`Free Kicks`, `Penalties` & `Corners`):**
+   - When your team wins or defends a dangerous **Free Kick**, **Penalty Kick**, or **Corner Kick**, let the player choose their target zone (`Top Corner`, `Low Under Wall`, `Curled Far Post`, `Near-Post Flick`, or `Panenka/Power Penalty`) combined with the **Precision Timing & Power Meter**.
+3. **Live Match Momentum Bar & Touchline Drama:**
+   - Add a sleek **Match Momentum Tug-of-War Gauge** (`Home vs. Away Pressure`) driven by possession, tackles, shots, and crowd energy, alongside animated **Manager Touchline Shouts** and tactical substitutions during stoppages.
+
+---
+
+## 3. ULTRA-COOL `16-BIT` NEO-RETRO UI/UX POLISH ACROSS EVERY SCREEN
+
+**Cohesive Stadium-Broadcast & Etheria JRPG Visual Identity Mandate:**
+1. **Multi-Layered Pixel Bevels, Metallic Frames & Tactile Micro-Interactions:**
+   - Elevate cards, panels, HUD bars, and buttons across all screens with **double-lined metallic gold/silver/obsidian pixel borders, recessed dark slate stat wells, corner rivets, crisp pixel drop-shadows, and satisfying physical press-down states (`active:translate-y-[2px]`)**.
+   - Polish the **Title Screen**, **Character Creation Pedestal**, **Main Career Hub**, **Live Match Broadcast HUD**, **Business & Pet Studios**, **Custom Club Founder**, and **16-Bit Trophy Cabinet** with consistent visual hierarchy and zero visual clutter.
+2. **All-Position Highlight Variety & Dead-Center Viewport Fit:**
+   - Ensure **Defenders (`CB`, `LB`, `RB`)** and **Goalkeepers (`GK`)** receive rich, authentic defensive/sweeper/distribution decisions alongside midfield and attacking plays—always rendered in a **fixed dead-center viewport modal** with zero bottom clipping across mobile, iPad, laptop, and desktop (`Auto-Fit` and `Manual 50%–150%` scaling).
+
+---
+
+## 4. STRICT PRESERVATION OF CORE PROJECT STANDARDS
+
+- **Title Screen Credit:** Display only `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) cleanly styled on the Title screen.
+- **Persistent Settings Access:** Keep the **Pixel Gear Settings Button** accessible on **every single screen and modal**, preserving Auto vs. Manual viewport scaling (`50%`–`150%`), language switching, Thai fonts, and the `16-bit` Chiptune Jukebox.
+- **Fate-Determined Birth:** Keep birth nation, football culture tier, family background, dominant foot, and innate talents strictly non-selectable (rolled by seed with unlimited free rerolls) alongside the prominent gold-bordered motto plaque (`"ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!"` / `"You don't need to be born with everything—building your legacy from nothing is far more thrilling!"`).
+- **100% Bespoke Pixel-Art Visuals (`Zero` Unicode Emojis):** Every stadium element, crowd sprite, player frame, crest, icon, portrait, pet, trophy, and cut-in must use crisp pixel art (`image-rendering: pixelated`, `shape-rendering="crispEdges"`) with **zero Unicode emojis anywhere**.
+- **100% Bilingual Parity & Thai Bilateral Spacing:** Maintain full English/Thai translations with **strict spaces before and after every number and English/Latin word inside Thai strings**, and verify `npm run typecheck`, all automated tests, and `npm run build` pass with zero errors before updating `PROGRESS.md`.

@@ -153,6 +153,7 @@ export function getPreMatchAndHalftimeOddsDelta(
     halftime === 'roam_free' &&
     (scenario === 'edge_of_box' ||
       scenario === 'free_kick' ||
+      scenario === 'corner_kick' ||
       scenario === 'midfield_break' ||
       scenario === 'def_build_up_press')
   ) {
@@ -194,15 +195,87 @@ export function generateHighlightTacticalCue(
     return rng.pick(cues);
   }
 
-  if (scenario === 'edge_of_box' || scenario === 'free_kick' || scenario === 'penalty_kick') {
+  if (scenario === 'free_kick') {
+    const cues: MatchTacticalCue[] = [
+      {
+        id: 'cue_fk_wall_jump',
+        labelEn: `${oppShort} Wall Preparing High Leap`,
+        labelTh: enforceThaiBilateralSpacing(`กำแพง ${oppShort} เตรียมกระโดดบล็อกมุมบน`),
+        hintEn: 'Drive it low under jumping boots or dip a fierce knuckleball sharply.',
+        hintTh: 'กำแพงจ่อกระโดด: ยิงเลียดลอดใต้เท้าหรือซัดลูกส่ายมุดคานจะได้เปรียบสูง',
+        bonusActions: ['low_under_wall', 'knuckle_free_kick'],
+        oddsBonus: 13,
+      },
+      {
+        id: 'cue_fk_keeper_shaded',
+        labelEn: 'Keeper Leaving Top Corner Unprotected',
+        labelTh: enforceThaiBilateralSpacing(`โกล์ ${oppShort} ขยับปิดเสาไกลจนมุมบนกำแพงเปิด`),
+        hintEn: 'Whipped top-corner curl or quick disguised layoff tears open the target zone.',
+        hintTh: 'สามเหลี่ยมมุมบนเปิดช่อง: ปั่นโค้งข้ามกำแพงหรือเขี่ยเปลี่ยนมุมยิงได้โบนัส',
+        bonusActions: ['top_corner_curl', 'layoff_pass'],
+        oddsBonus: 13,
+      },
+    ];
+    return rng.pick(cues);
+  }
+
+  if (scenario === 'penalty_kick') {
+    const cues: MatchTacticalCue[] = [
+      {
+        id: 'cue_pen_early_dive',
+        labelEn: `${oppShort} Keeper Shifting Weight Early`,
+        labelTh: enforceThaiBilateralSpacing(`โกล์ ${oppShort} ขยับเทน้ำหนักเตรียมพุ่งก่อน`),
+        hintEn: 'Audacious Panenka chip or calm stutter-step slot punishes early commitment.',
+        hintTh: 'โกล์ขยับหลอกก่อน: ชิพปาเนนก้ากลางประตูหรือชะงักแปหนีมือได้เปรียบชัดเจน',
+        bonusActions: ['panenka_chip', 'finesse_shot'],
+        oddsBonus: 13,
+      },
+      {
+        id: 'cue_pen_side_net',
+        labelEn: 'Crisp Side-Netting Window Open',
+        labelTh: 'ช่องเสาข้างและสามเหลี่ยมบนเปิดคมชัด',
+        hintEn: 'Placed low corner strike or unstoppable top-corner rocket beats full reach.',
+        hintTh: 'ระยะถึงมือไม่พอ: แปเน้นมุมล่างข้างตาข่ายหรือซัดเต็มข้อสามเหลี่ยมบนได้โบนัส',
+        bonusActions: ['placed_corner_pen', 'power_shot'],
+        oddsBonus: 13,
+      },
+    ];
+    return rng.pick(cues);
+  }
+
+  if (scenario === 'corner_kick') {
+    const cues: MatchTacticalCue[] = [
+      {
+        id: 'cue_corner_back_post',
+        labelEn: `${oppShort} Overloading Six-Yard Box`,
+        labelTh: enforceThaiBilateralSpacing(`${oppShort} แพ็กแน่นหน้าปากประตูจนเสาไกลโล่ง`),
+        hintEn: 'Attack the curled far-post space or play a sneaky short-corner triangle.',
+        hintTh: 'เสาไกลและริมกรอบว่าง: โฉบเสาไกลหรือเล่นลูกเตะมุมสั้นเจาะแนวรับได้เปรียบ',
+        bonusActions: ['far_post_whip', 'short_corner_play'],
+        oddsBonus: 13,
+      },
+      {
+        id: 'cue_corner_near_gap',
+        labelEn: 'Near-Post Guard Stepping Too Deep',
+        labelTh: 'ตัวคุมเสาแรกถอยลึกเปิดช่องโฉบเช็ด',
+        hintEn: 'Dart across for a near-post flick or smash a second-ball volley cleanly.',
+        hintTh: 'หน้าเสาแรกเปิดช่อง: วิ่งโฉบเช็ดเปลี่ยนทางหรือดักซัดวอลเลย์แถวสองได้โบนัส',
+        bonusActions: ['near_post_flick', 'first_time_volley'],
+        oddsBonus: 13,
+      },
+    ];
+    return rng.pick(cues);
+  }
+
+  if (scenario === 'edge_of_box') {
     const cues: MatchTacticalCue[] = [
       {
         id: 'cue_wall_gap',
-        labelEn: 'Gap Opening Over Left Wall',
-        labelTh: 'กำแพงหรือแนวบล็อกขยับเปิดมุมบน',
-        hintEn: 'Curled knuckleball or long strike clears the gap cleanly.',
-        hintTh: 'มุมยิงบนเปิดช่อง: ส่องไกลหรือปั่นฟรีคิกลูกส่ายจะได้เปรียบมาก',
-        bonusActions: ['knuckle_free_kick', 'long_strike'],
+        labelEn: 'Gap Opening Over Central Block',
+        labelTh: 'แนวบล็อกคู่แข่งขยับเปิดช่องส่องไกล',
+        hintEn: 'Curled long-range strike or disguised through-ball exploits the seam.',
+        hintTh: 'มุมยิงบนเปิดช่อง: ส่องไกลนอกกรอบหรือแทงทะลุช่องจะได้เปรียบมาก',
+        bonusActions: ['long_strike', 'through_ball'],
         oddsBonus: 12,
       },
       {

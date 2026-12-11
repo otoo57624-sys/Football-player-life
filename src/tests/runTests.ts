@@ -2802,6 +2802,200 @@ function testMatchQualityPhysicsSpritesAndClubCodes(): void {
   );
 }
 
+function testNextLevelStadiumSetPiecesAndMomentum() {
+  const seed = 'next_level_stadium_seed';
+  const birth = rollBirthDestiny(seed);
+  const world = generateWorldUniverse(seed, 'male', birth);
+  const makePlayer = (pos: 'FWD' | 'GK' | 'CB') => {
+    const base = createInitialPlayerState({
+      name: `Test ${pos}`,
+      gender: 'male',
+      preferredPosition: pos === 'CB' ? 'DEF' : pos,
+      birth,
+      appearance: rollRandomAppearance(`${seed}_${pos}`, 'male'),
+      world,
+    });
+    return pos === 'CB' ? { ...base, primaryRole: 'CB' as const } : base;
+  };
+
+  const striker = makePlayer('FWD');
+  const gk = makePlayer('GK');
+  const cb = makePlayer('CB');
+  const clubs = Object.values(world.clubs);
+  const homeClub = world.clubs[striker.contract.clubId] ?? clubs[0]!;
+  const awayClub = clubs.find((c) => c.id !== homeClub.id) ?? clubs[1]!;
+  const fix: Fixture = {
+    id: 'fix_next_level_test',
+    week: 12,
+    competitionType: 'league',
+    competitionNameEn: 'National League',
+    competitionNameTh: 'ลีกแห่งชาติ',
+    homeClubId: homeClub.id,
+    awayClubId: awayClub.id,
+    played: false,
+    homeGoals: 0,
+    awayGoals: 0,
+  };
+
+  // 1. Sunset weather generation across deterministic seeds + initial momentumHome = 50
+  const seenWeathers = new Set<string>();
+  for (let i = 0; i < 48; i++) {
+    const s = createMatchSession({
+      fixture: fix,
+      homeClub,
+      awayClub,
+      player: striker,
+      seed: `weather_seed_${i}`,
+    });
+    seenWeathers.add(s.weather);
+    assert.equal(s.momentumHome, 50, 'New match session must initialize momentumHome at 50');
+  }
+  assert.ok(seenWeathers.has('sunset'), 'Expected sunset weather to be generated in match sessions');
+  assert.ok(seenWeathers.has('night') && seenWeathers.has('rain'), 'Expected night and rain conditions');
+
+  const iconSrc = fs.readFileSync('src/ui/PixelIcon.tsx', 'utf8');
+  assert.ok(iconSrc.includes('sunset:'), 'PixelIcon.tsx must include a 24x24 sunset pixel icon');
+
+  // 2. Separate Free Kick, Penalty Kick, and Corner Kick scenarios with target-zone options via stepMatchMinute
+  let sawFreeKick = false;
+  let sawPenaltyKick = false;
+  let sawCornerKick = false;
+  for (let i = 0; i < 220; i++) {
+    const hlMin = 10 + (i % 70);
+    const iterFix = { ...fix, id: `fix_set_piece_${i}` };
+    const s = createMatchSession({
+      fixture: iterFix,
+      homeClub,
+      awayClub,
+      player: striker,
+      seed: `set_piece_seed_${i}`,
+    });
+    const next = stepMatchMinute(
+      { ...s, phase: 'playing', minute: hlMin - 1, highlightsRemaining: [hlMin] },
+      striker,
+    );
+    const hl = next.activeHighlight;
+    if (!hl) continue;
+    if (hl.scenario === 'free_kick') {
+      sawFreeKick = true;
+      const acts = hl.options.map((o) => o.action);
+      assert.ok(
+        acts.includes('top_corner_curl') && acts.includes('low_under_wall'),
+        'free_kick highlight must offer target-zone choices (top_corner_curl, low_under_wall)',
+      );
+    } else if (hl.scenario === 'penalty_kick') {
+      sawPenaltyKick = true;
+      const acts = hl.options.map((o) => o.action);
+      assert.ok(
+        acts.includes('placed_corner_pen') && acts.includes('panenka_chip'),
+        'penalty_kick highlight must offer target-zone choices (placed_corner_pen, panenka_chip)',
+      );
+    } else if (hl.scenario === 'corner_kick') {
+      sawCornerKick = true;
+      const acts = hl.options.map((o) => o.action);
+      assert.ok(
+        acts.includes('far_post_whip') &&
+          acts.includes('near_post_flick') &&
+          acts.includes('short_corner_play'),
+        'corner_kick highlight must offer delivery choices (far_post_whip, near_post_flick, short_corner_play)',
+      );
+    }
+    if (sawFreeKick && sawPenaltyKick && sawCornerKick) break;
+  }
+  assert.ok(sawFreeKick, 'Attacker must experience interactive free_kick set-piece highlights');
+  assert.ok(sawPenaltyKick, 'Attacker must experience interactive penalty_kick set-piece highlights');
+  assert.ok(sawCornerKick, 'Attacker must experience interactive corner_kick set-piece highlights');
+
+  // GK and CB must remain strictly excluded from attacker corner_kick & penalty_kick
+  for (let i = 0; i < 80; i++) {
+    const sGk = createMatchSession({
+      fixture: fix,
+      homeClub,
+      awayClub,
+      player: gk,
+      seed: `gk_sp_guard_${i}`,
+    });
+    const nextGk = stepMatchMinute(
+      { ...sGk, phase: 'playing', minute: 39, highlightsRemaining: [40] },
+      gk,
+    );
+    if (nextGk.activeHighlight) {
+      assert.notEqual(nextGk.activeHighlight.scenario, 'corner_kick', 'GK must not receive attacking corner_kick');
+      assert.notEqual(nextGk.activeHighlight.scenario, 'penalty_kick', 'GK must not receive attacking penalty_kick');
+    }
+
+    const sCb = createMatchSession({
+      fixture: fix,
+      homeClub,
+      awayClub,
+      player: cb,
+      seed: `cb_sp_guard_${i}`,
+    });
+    const nextCb = stepMatchMinute(
+      { ...sCb, phase: 'playing', minute: 39, highlightsRemaining: [40] },
+      cb,
+    );
+    if (nextCb.activeHighlight) {
+      assert.notEqual(nextCb.activeHighlight.scenario, 'corner_kick', 'CB must not receive attacking corner_kick kicker scenario');
+      assert.notEqual(nextCb.activeHighlight.scenario, 'penalty_kick', 'CB must not receive attacking penalty_kick');
+    }
+  }
+
+  // 3. Momentum gauge bounds + Manager touchlineBanner emission
+  let prog = createMatchSession({
+    fixture: fix,
+    homeClub,
+    awayClub,
+    player: striker,
+    seed: 'momentum_test',
+  });
+  prog = { ...prog, phase: 'playing', highlightsRemaining: [] };
+  for (let m = 0; m < 15; m++) {
+    prog = stepMatchMinute(prog, striker);
+    const mh = prog.momentumHome ?? 50;
+    assert.ok(mh >= 10 && mh <= 90, `momentumHome must remain clamped [10, 90] (got ${mh})`);
+  }
+
+  const { manager: mgrState, world: mgrWorld } = createManagerCareerWithPath(
+    striker,
+    world,
+    'current_club',
+  );
+  const mgrHomeClub = mgrWorld.clubs[mgrState.clubId] ?? homeClub;
+  const mgrAwayClub = clubs.find((c) => c.id !== mgrHomeClub.id) ?? awayClub;
+  const mgrBannerFix: Fixture = {
+    ...fix,
+    id: 'fix_mgr_banner_test',
+    homeClubId: mgrHomeClub.id,
+    awayClubId: mgrAwayClub.id,
+  };
+  const mgrSess = {
+    ...createManagerMatchSession({
+      fixture: mgrBannerFix,
+      homeClub: mgrHomeClub,
+      awayClub: mgrAwayClub,
+      manager: mgrState,
+      seed: 'mgr_banner_test',
+    }),
+    phase: 'playing' as const,
+  };
+  const shouted = applyManagerTouchlineShout(mgrSess, 'push_forward');
+  assert.ok(shouted.touchlineBanner, 'applyManagerTouchlineShout must emit touchlineBanner');
+  assert.notEqual(shouted.momentumHome, 50, 'applyManagerTouchlineShout must shift momentumHome');
+
+  // 4. PitchCanvas & MatchPage source invariants for stadium atmosphere, skill poses & momentum HUD
+  const pitchSrc = fs.readFileSync('src/ui/PitchCanvas.tsx', 'utf8');
+  assert.ok(pitchSrc.includes("sess.weather === 'sunset'"), 'PitchCanvas must render Golden Sunset lighting');
+  assert.ok(pitchSrc.includes('camera flashes'), 'PitchCanvas must render camera flashes in stadium stands');
+  assert.ok(pitchSrc.includes('isKneeSlide') && pitchSrc.includes('isDribbling'), 'PitchCanvas must render knee-slide celebrations and dribble animations');
+  assert.ok(pitchSrc.includes('top_corner_curl') && pitchSrc.includes('panenka_chip'), 'PitchCanvas must render directional preview lanes for new set-piece options');
+
+  const matchPageSrc = fs.readFileSync('src/ui/pages/MatchPage.tsx', 'utf8');
+  assert.ok(matchPageSrc.includes('MOMENTUM'), 'MatchPage must render the live Match Momentum Tug-of-War gauge');
+  assert.ok(matchPageSrc.includes('SET PIECE TARGET'), 'MatchPage must badge set-piece highlights cleanly');
+  assert.ok(matchPageSrc.includes('touchlineBanner'), 'MatchPage must render animated manager touchline banners');
+}
+
 testZeroUnicodeEmojis();
 testThaiBilateralSpacing();
 testEtheriaCatalogAndContent();
@@ -2817,6 +3011,7 @@ testEpicExpansionSystems();
 testManagerCareerAndTrophyCompendium();
 testCrestsBannersAndAllPositionDecisions();
 testMatchQualityPhysicsSpritesAndClubCodes();
-console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, Tactic-Switch continuity, Viewport Portals, Coherent Pitch Physics, 4-Direction Sprites, Clean Club Codes, and Contract Age verified.');
+testNextLevelStadiumSetPiecesAndMomentum();
+console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, Tactic-Switch continuity, Viewport Portals, Coherent Pitch Physics, 4-Direction Sprites, Clean Club Codes, Set Pieces, Momentum, Sunset Atmosphere, and Contract Age verified.');
 
 

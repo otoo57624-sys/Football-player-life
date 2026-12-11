@@ -144,23 +144,25 @@ export function EndingPage({
           {tr(language, 'CAREER LEGACY SEALED', 'ปิดฉากเส้นทางนักฟุตบอล')}
         </p>
 
-        <h1 className="text-xl sm:text-3xl font-bold text-white [text-wrap:balance] drop-shadow-[0_2px_0_rgba(0,0,0,0.8)]">
+        <h1 className="pixel-title-extrude text-xl sm:text-3xl font-bold text-white [text-wrap:balance]">
           {ending
             ? tr(language, ending.titleEn, ending.titleTh)
             : tr(language, 'Football Legend', 'ตำนานลูกหนัง')}
         </h1>
 
-        <div className="flex flex-col items-center gap-2">
-          <PixelPortrait
-            appearance={player.appearance}
-            kitPrimary={club?.primaryColor}
-            kitSecondary={club?.secondaryColor}
-            kitAccent={club?.accentColor}
-            kitPattern={club?.kitPattern}
-            captain={player.contract.squadRole === 'captain' || player.nationalCaptain}
-            mood="confident"
-            size={116}
-          />
+        <div className="flex flex-col items-center gap-2.5">
+          <div className="pixel-well p-2">
+            <PixelPortrait
+              appearance={player.appearance}
+              kitPrimary={club?.primaryColor}
+              kitSecondary={club?.secondaryColor}
+              kitAccent={club?.accentColor}
+              kitPattern={club?.kitPattern}
+              captain={player.contract.squadRole === 'captain' || player.nationalCaptain}
+              mood="confident"
+              size={116}
+            />
+          </div>
           {club && (
             <div className="w-full max-w-md text-left">
               <TeamBanner
@@ -186,28 +188,28 @@ export function EndingPage({
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-          <div className="pixel-panel-dark p-3">
+          <div className="pixel-well p-3">
             <p className="text-xs text-sky-200 font-bold">{tr(language, 'Appearances', 'ลงสนาม')}</p>
-            <p className="font-pixel text-sm text-white mt-1">
+            <p className="font-pixel text-sm text-white mt-1.5 tabular-nums">
               <AnimatedNumber value={player.careerAppearances} />
             </p>
           </div>
-          <div className="pixel-panel-dark p-3">
+          <div className="pixel-well p-3">
             <p className="text-xs text-emerald-200 font-bold">{tr(language, 'Goals / Ast', 'ประตู / แอสซิสต์')}</p>
-            <p className="font-pixel text-sm text-emerald-300 mt-1">
+            <p className="font-pixel text-sm text-emerald-300 mt-1.5 tabular-nums">
               <AnimatedNumber value={player.careerGoals} /> /{' '}
               <AnimatedNumber value={player.careerAssists} />
             </p>
           </div>
-          <div className="pixel-panel-dark p-3">
+          <div className="pixel-well p-3">
             <p className="text-xs text-amber-200 font-bold">{tr(language, 'Trophies', 'ถ้วยแชมป์')}</p>
-            <p className="font-pixel text-sm text-amber-300 mt-1">
+            <p className="font-pixel text-sm text-amber-300 mt-1.5 tabular-nums">
               <AnimatedNumber value={player.trophiesWon.length} />
             </p>
           </div>
-          <div className="pixel-panel-dark p-3">
+          <div className="pixel-mythic-frame p-3">
             <p className="text-xs text-cyan-200 font-bold">{tr(language, 'Legacy Score', 'คะแนนตำนาน')}</p>
-            <p className="font-pixel text-sm text-cyan-300 mt-1">
+            <p className="font-pixel text-sm text-amber-300 mt-1.5 tabular-nums">
               <AnimatedNumber value={ending?.legacyScore ?? 0} />
             </p>
           </div>

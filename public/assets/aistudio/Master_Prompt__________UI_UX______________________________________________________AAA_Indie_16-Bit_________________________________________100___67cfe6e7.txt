@@ -1,0 +1,62 @@
+# MASTER PROMPT: AAA-GRADE 16-BIT PIXEL-ART UI/UX VISUAL & INTERFACE OVERHAUL (PURE VISUAL, TYPOGRAPHIC, LAYOUT & INTERACTION EXCELLENCE)
+
+Act as a Principal UI/UX Art Director, AAA 16-Bit Neo-Retro Interface Designer, Pixel Typography & Motion Specialist, and Senior React/CSS/Tailwind Engineer. Deliver **jaw-dropping, studio-grade `TypeScript` + `React` UI/UX craftsmanship** with zero shortcuts, zero stub logic, zero `any` type hacks, and 100% preservation of all existing gameplay logic and save-file compatibility.
+
+**SINGLE-FOCUS MANDATE:**
+Do **NOT** alter, remove, or break any existing gameplay formulas, match simulation logic, economy balance, club rosters, or save data structures. **Dedicate 100% of your effort exclusively to transforming the entire game's visual interface, layout architecture, pixel-art framing, color palette, typography, tactile micro-animations, and responsiveness into an unforgettable, ultra-cool AAA 16-bit sports-broadcast masterpiece.**
+
+Inspect the entire repository first and read `PROGRESS.md` to map every screen, modal, HUD bar, card, button, badge, and CSS/Tailwind styling rule.
+
+---
+
+## 1. SIGNATURE VISUAL IDENTITY: "16-BIT NEO-RETRO STADIUM BROADCAST & ETHERIA JRPG CRAFT"
+
+Elevate the entire visual language from plain flat boxes into a **bespoke, cohesive, razor-sharp 16-bit sports-broadcast & tactical RPG interface**:
+
+1. **Rich Multi-Layered Pixel Frames, Bevels & Metallic Trims:**
+   - Replace generic single-line borders with **authentic 16-bit pixel-beveled cards, double-lined metallic gold/silver/obsidian frames, recessed dark slate stat wells, corner rivets/ornaments, and subtle inner specular highlights** (`image-rendering: pixelated`).
+   - Craft a deep, atmospheric stadium-night color system: rich obsidian-navy surfaces (`#0b101b`, `#111827`, `#182234`) contrasted with luminous emerald pitch accents (`#10b981`), championship gold (`#f59e0b`, `#fbbf24`), crisp platinum text (`#f8fafc`), and electric cyan/crimson tactical highlights—achieving effortless visual hierarchy and high contrast.
+2. **Tactile Arcade-Meets-Modern Micro-Interactions & Crisp Pixel Polish:**
+   - Give every button, tab, stepper, and interactive card **satisfying tactile states**: crisp pixel drop-shadows, subtle top-edge light bevels, energetic hover glows, physical `1px`–`2px` press-down depression (`active:translate-y-[2px]`), and smooth `150ms` transitions.
+   - Add subtle ambient polish across screens: animated stadium spotlight beams and floating pixel dust motes on the Title screen, live ticker tape sheen, shimmering gold borders on mythic/legendary badges, and crisp segmented XP/energy/stamina gauge bars with pixel tick marks.
+
+---
+
+## 2. SCREEN-BY-SCREEN ULTRA-COOL UI REDESIGN
+
+### A. Title Screen (`หน้าจอหลัก`)
+- Transform the Title Screen into an **iconic, poster-worthy 16-bit football key-art showcase**: dramatic stadium floodlight backdrop, towering pixel typography with layered metallic gold/emerald extrusion shadow, animated pixel stadium atmosphere, bold arcade-grade `"NEW CAREER"` / `"CONTINUE"` hero CTA buttons, and the clean `"จัดทำโดยออโต้"` / `"Created by auto"` gold-trimmed badge.
+
+### B. Character Creation & Destiny Roll Studio (`หน้าสร้างตัวละครและสุ่มชะตาชีวิต`)
+- Design a **two-column / split-showcase RPG Hero Creator**:
+  - **Left/Top Showcase Pedestal:** Large, crisp Etheria-style `16-bit` character bust standing on an illuminated stadium turf pedestal with live kit & outfit preview, animated aura ring matching rolled destiny rarity, and the prominent gold-bordered motto plaque (`"ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!"` / `"You don't need to be born with everything—building your legacy from nothing is far more thrilling!"`).
+  - **Right/Bottom Studio Controls:** Sleek categorized tabs (`Face & Hair`, `Eyes & Beard`, `Markings & Gear`, `Off-Pitch Style`) with tactile `<` / `>` pixel steppers, clear item index pills, a crisp **Randomize Look** button, and a dramatic **Reroll Destiny** button with rarity-colored trait badges.
+
+### C. Main Career Hub, Weekly Schedule & Attribute Dashboard (`หน้าหลักอาชีพ ตารางสัปดาห์ และค่าพลัง`)
+- **Hero Player Header Banner:** Cool sports-broadcast top banner showcasing your `16-bit` portrait, bespoke club crest, club name, position badge, OVR rating hex/shield, age, weekly wage, bank balance, morale/fitness gauges, and remaining **Weekly Action Pips (`3/3`)** at a single glance.
+- **Sleek Navigation Dock:** Crisp icon-and-label pixel tabs (`Schedule & Training`, `Match & Tactics`, `Stats & Traits`, `Transfers & Scouting`, `Business & Pets`, `Post-Retirement & Club`, `Trophy Cabinet`) with active gold underline/glow indicators and notification pips when scouts bid or events await.
+- **Broadcast-Style News Ticker & Categorized Action Cards:** Replace crowded text lists with cleanly spaced, color-coded training/activity cards featuring custom `16-bit` pixel icons, clear energy/AP cost badges, and crisp segmented attribute progress bars (`0`–`99`) with rank color tiers (`Bronze`, `Silver`, `Gold`, `Emerald`, `Mythic`).
+
+### D. Live `2D` Match Broadcast HUD & Dead-Center Decision Modals (`หน้าจอแข่งขันสดและจังหวะตัดสินใจ`)
+- **TV-Broadcast Top Scoreboard:** Pin a sleek, razor-sharp broadcast scoreboard at the top of the match viewport featuring both clubs' `16-bit` crests, clean `3`-letter codes, glowing LED score digits, live match clock (`00'`–`90+'`), and `1st Half` / `2nd Half` badge—guaranteed never to scroll off-screen.
+- **Unified Bottom Tactical Deck:** Organize the `1x` | `2x` | `3x` | `4x` | `5x` speed selector, tactical mentality buttons, and the `4` live off-ball commands (**Make Run**, **Drop Deep**, **High Press**, **Hold Position**) into a sleek, compact, ergonomic console dock below the pitch.
+- **Right-Side Live Match Telemetry Panel:** Present match rating, stamina bar, key stats (`Goals`, `Assists`, `Tackles`, `Saves`), and live play-by-play commentary inside a cleanly fitted, never-clipped side panel.
+- **Dead-Center Zero-Scroll Decision & `1 in 8 Billion` Event Cards:** Style all highlight decision modals, weekly story cards, and `GOAL!!!` / `ASSIST!!!` / `SUPER SAVE!!!` cut-ins with dramatic pixel-art framing, clear visual hierarchy, and guaranteed dead-center viewport fit across mobile, iPad, laptop, and desktop.
+
+### E. Business Empire, Pet Companion & Custom Club Founder Studios
+- Give businesses, `16-bit` pet habitats, the custom crest/kit designer, and the `3D/16-bit` Trophy Cabinet museum-grade display pedestals, rarity frames, and clean financial summary cards.
+
+---
+
+## 3. RESPONSIVE PERFECTION & STRICT CORE QUALITY GUARDRAILS
+
+1. **Flawless Responsive Fit Across Every Device (`Mobile`, `iPad`, `Laptop`, `Desktop`):**
+   - Ensure **Auto-Fit Mode** and **Manual Scale Mode (`50%`–`150%`)** in Settings render every screen, scoreboard, side panel, and centered modal with **zero horizontal overflow, zero clipped text, and zero cut-off buttons**.
+2. **Strict Preservation of Core Standards:**
+   - Keep `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) on the Title screen.
+   - Keep the persistent **Pixel Gear Settings Button** accessible on **every single screen and modal**.
+   - Keep non-selectable fate-determined birth origins with unlimited free rerolls and the gold-bordered motto plaque.
+   - Maintain **100% bespoke pixel-art icons, club crests, portraits, pets, trophies, and cut-ins** (`image-rendering: pixelated`, `shape-rendering="crispEdges"`) with **zero Unicode emojis anywhere**.
+   - Enforce **100% English/Thai bilingual parity** and **strict spaces both before and after every number and English/Latin word inside Thai strings**.
+3. **Verification & Handover:**
+   - Run `npm run typecheck`, the full automated test suite, and `npm run build` until all checks pass with zero errors, and document the UI/UX overhaul in `PROGRESS.md` in both English and Thai.

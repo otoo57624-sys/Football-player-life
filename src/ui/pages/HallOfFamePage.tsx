@@ -86,21 +86,21 @@ export function HallOfFamePage({ language, entries, onBack }: HallOfFamePageProp
             const nation = NATIONS.find((n) => n.id === entry.nationId) ?? NATIONS[0]!;
             const panelCls =
               idx === 0
-                ? 'pixel-panel-gold'
+                ? 'pixel-mythic-frame'
                 : idx === 1
                   ? 'pixel-panel border-cyan-400'
                   : idx === 2
                     ? 'pixel-panel-emerald'
                     : 'pixel-panel';
-            const rankTextCls =
+            const rankBadgeCls =
               idx === 0
-                ? 'text-amber-300'
+                ? 'bg-amber-400 text-slate-950 border-amber-200'
                 : idx === 1
-                  ? 'text-cyan-300'
+                  ? 'bg-cyan-400 text-slate-950 border-cyan-200'
                   : idx === 2
-                    ? 'text-emerald-300'
-                    : 'text-slate-300';
-            const barColor = idx === 0 ? 'amber' : idx === 1 ? 'cyan' : 'emerald';
+                    ? 'bg-emerald-400 text-slate-950 border-emerald-200'
+                    : 'bg-slate-800 text-slate-200 border-slate-600';
+            const barColor = idx === 0 ? 'mythic' : idx === 1 ? 'cyan' : 'emerald';
             const mgrRec = entry.managerRecord;
             const licLabel = mgrRec
               ? COACHING_LICENSE_LABELS[mgrRec.licenseTier] ?? COACHING_LICENSE_LABELS.continental_c
@@ -112,16 +112,18 @@ export function HallOfFamePage({ language, entries, onBack }: HallOfFamePageProp
                 style={{ '--stagger': idx } as CSSProperties}
                 className={`${panelCls} animate-stagger-in p-4 flex gap-3.5 items-center`}
               >
-                <PixelPortrait
-                  appearance={entry.appearance}
-                  kitPrimary={entry.kitPrimary}
-                  kitSecondary={entry.kitSecondary}
-                  mood="confident"
-                  size={76}
-                />
+                <div className="pixel-well p-1 shrink-0">
+                  <PixelPortrait
+                    appearance={entry.appearance}
+                    kitPrimary={entry.kitPrimary}
+                    kitSecondary={entry.kitSecondary}
+                    mood="confident"
+                    size={76}
+                  />
+                </div>
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`font-pixel text-[11px] ${rankTextCls}`}>
+                    <span className={`font-pixel text-[10px] px-2 py-0.5 border ${rankBadgeCls}`}>
                       #{idx + 1}
                     </span>
                     <PixelNationCrest nation={nation} size={18} />
