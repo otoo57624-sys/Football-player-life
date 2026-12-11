@@ -30,11 +30,13 @@ import {
   TACTICAL_ROLE_ARCHETYPES,
 } from '../../data/worldCatalog';
 import { pixelAudio } from '../../engine/audio';
+import { DIFFICULTY_PROFILES } from '../../engine/difficultyConfig';
 import { generateRandomSeed } from '../../engine/prng';
 import type {
   AppearanceConfig,
   BirthDestiny,
   BirthTalentRarity,
+  DifficultyMode,
   Gender,
   Language,
   PortraitExpression,
@@ -58,6 +60,7 @@ type CreatePlayerPageProps = {
     preferredPosition: PositionGroup;
     appearance: AppearanceConfig;
     birth: BirthDestiny;
+    difficultyMode: DifficultyMode;
   }) => void;
 };
 
@@ -137,6 +140,7 @@ export function CreatePlayerPage({
   const [name, setName] = useState('Kittipong Star');
   const [gender, setGender] = useState<Gender>('male');
   const [preferredPosition, setPreferredPosition] = useState<PositionGroup>('FWD');
+  const [difficultyMode, setDifficultyMode] = useState<DifficultyMode>('normal');
   const [seed, setSeed] = useState(() => generateRandomSeed(1));
   const [rerollCount, setRerollCount] = useState(0);
   const [lookRolls, setLookRolls] = useState(1);
@@ -800,6 +804,59 @@ export function CreatePlayerPage({
             </div>
           </div>
 
+          {/* Career Difficulty Mode Selector */}
+          <div className="pixel-panel-dark p-3 space-y-2 border border-amber-400/40">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                <PixelIcon id="shield" size={15} />
+                <span>
+                  {tr(language, 'Career Difficulty Mode', 'ระดับความยากของอาชีพ')}
+                </span>
+              </span>
+              <span className="text-[10px] font-bold text-sky-200">
+                {tr(
+                  language,
+                  DIFFICULTY_PROFILES[difficultyMode].taglineEn,
+                  DIFFICULTY_PROFILES[difficultyMode].taglineTh,
+                )}
+              </span>
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(['normal', 'hardcore', 'legend'] as DifficultyMode[]).map((mode) => {
+                const prof = DIFFICULTY_PROFILES[mode];
+                const active = difficultyMode === mode;
+                const activeBtn =
+                  mode === 'legend'
+                    ? 'pixel-btn-crimson'
+                    : mode === 'hardcore'
+                      ? 'pixel-btn-gold'
+                      : 'pixel-btn-emerald';
+                return (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => {
+                      pixelAudio.playSfx('click');
+                      setDifficultyMode(mode);
+                    }}
+                    className={`pixel-btn py-2 px-2 text-xs font-bold ${
+                      active ? activeBtn : 'pixel-btn-slate'
+                    }`}
+                  >
+                    {tr(language, prof.nameEn, prof.nameTh)}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-slate-300 leading-snug">
+              {tr(
+                language,
+                DIFFICULTY_PROFILES[difficultyMode].descEn,
+                DIFFICULTY_PROFILES[difficultyMode].descTh,
+              )}
+            </p>
+          </div>
+
           {/* Unlimited Zero-Cost Reroll Destiny Button */}
           <button
             type="button"
@@ -822,6 +879,7 @@ export function CreatePlayerPage({
                 preferredPosition,
                 appearance,
                 birth,
+                difficultyMode,
               });
             }}
             className="w-full pixel-btn pixel-btn-emerald py-3.5 px-4 text-base font-bold flex items-center justify-center gap-2 min-h-[50px]"

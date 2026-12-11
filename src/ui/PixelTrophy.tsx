@@ -683,6 +683,41 @@ const TROPHY_GRIDS: Record<string, string[]> = {
     '................................',
     '................................',
   ],
+
+  retirement_statue: [
+    '..............####..............',
+    '.............#HHpp#.............',
+    '.............#HppD#.............',
+    '..............####..............',
+    '...........##########...........',
+    '........###HHppppppDD###........',
+    '.......#HHp##HppppD##pDD#.......',
+    '.......#p#...#HppD#...#d#.......',
+    '.......#P#...#PppD#...#d#.......',
+    '.......###...#PppD#...###.......',
+    '.............#PppD#.............',
+    '............#HPppDD#............',
+    '............#Pp##pD#............',
+    '............#Pp##pD#............',
+    '............#DD##dd#............',
+    '...........###....###...........',
+    '..........#HHp#..#pDD#..........',
+    '..........#ddd#..#ddd#..........',
+    '........################........',
+    '.......#SSssssssssssssdd#.......',
+    '......#SSssssssssssssssdd#......',
+    '.....######################.....',
+    '....#TTTTTTTTTTTTTTTTTTTTTT#....',
+    '...#TTmmmmmmmmmmmmmmmmmmmmTT#...',
+    '...#Tm###HHHHHHHHHHHHHH###mT#...',
+    '...#Tm##HppppppppppppppD##mT#...',
+    '...#Tm##HppRRppppppRRppD##mT#...',
+    '...#Tm###DDDDDDDDDDDDDD###mT#...',
+    '...#mmmmmmmmmmmmmmmmmmmmmmmm#...',
+    '...##########################...',
+    '................................',
+    '................................',
+  ],
 };
 
 function resolveGridKey(design: PixelTrophyDesign): string {
@@ -728,6 +763,8 @@ function resolveGridKey(design: PixelTrophyDesign): string {
       return 'golden_glove';
     case 'manager_laurel':
       return 'manager_laurel';
+    case 'retirement_statue':
+      return 'retirement_statue';
     case 'pokal_chalice':
     case 'royal_goblet':
     case 'marbled_silver_chalice':

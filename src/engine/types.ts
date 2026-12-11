@@ -35,6 +35,8 @@ export type MatchMentality = 'defensive' | 'balanced' | 'attacking';
 
 export type MatchWeather = 'clear' | 'sunset' | 'rain' | 'snow' | 'wind' | 'night';
 
+export type DifficultyMode = 'normal' | 'hardcore' | 'legend';
+
 export type GameScreen =
   | 'TITLE'
   | 'CREATE'
@@ -478,7 +480,7 @@ export type TrainingFocus =
 
 export type LifestyleAsset = {
   id: string;
-  category: 'boots' | 'housing' | 'vehicle' | 'staff' | 'investment' | 'charity';
+  category: 'boots' | 'housing' | 'vehicle' | 'staff' | 'investment' | 'charity' | 'pet' | 'rental';
   nameEn: string;
   nameTh: string;
   descEn: string;
@@ -1032,6 +1034,13 @@ export type MatchSession = {
   managerBench?: ManagerMatchSubCandidate[];
   subbedInIds?: string[];
   activeBanterBubble?: MatchBanterBubble | null;
+  difficultyMode?: DifficultyMode;
+  rivalInOpponentClub?: {
+    rivalId: string;
+    rivalName: string;
+    rivalOvr: number;
+    rivalGoals: number;
+  } | null;
 };
 
 export type MatchBanterBubble = {
@@ -1119,7 +1128,8 @@ export type PixelTrophyDesign =
   | 'golden_boot'
   | 'golden_glove'
   | 'golden_boy'
-  | 'manager_laurel';
+  | 'manager_laurel'
+  | 'retirement_statue';
 
 export type TrophyCompendiumEntry = {
   id: string;
@@ -1280,6 +1290,18 @@ export type CustomClubDraft = {
   crest: ClubCrestConfig;
 };
 
+export type ClubFacilityKey = 'stadium' | 'academy' | 'training' | 'scouting' | 'branding';
+
+export type ClubOwnershipUpgrades = {
+  stadiumLevel: number; // 1..5
+  academyLevel: number; // 1..5
+  trainingLevel: number; // 1..5
+  scoutingLevel: number; // 1..5
+  brandingLevel: number; // 1..5
+  clubBudget: number;
+  totalInvested: number;
+};
+
 export type ManagerModeState = {
   active: boolean;
   clubId: string;
@@ -1313,6 +1335,7 @@ export type ManagerModeState = {
   seasonDraws?: number;
   seasonLosses?: number;
   managerMatchWeekIndex?: number;
+  ownershipUpgrades?: ClubOwnershipUpgrades;
 };
 
 export type OffPitchActivityCategory = 'mastery' | 'social' | 'business' | 'community';
@@ -1403,6 +1426,147 @@ export type WorldAiReport = {
   lastProcessedWeek: number;
 };
 
+export type FinancialPeriodBreakdown = {
+  periodKey: string;
+  season: number;
+  startWeek: number;
+  endWeek: number;
+  weeksElapsed: number;
+  openingBalance: number;
+  wageIncome: number;
+  bonusIncome: number;
+  sponsorIncome: number;
+  businessIncome: number;
+  rentalIncome: number;
+  totalIncome: number;
+  livingExpenses: number;
+  staffExpenses: number;
+  petAndUpkeepExpenses: number;
+  taxPaid: number;
+  agentCommissionPaid: number;
+  totalExpenses: number;
+  netCashFlow: number;
+  closingBalance: number;
+};
+
+export type LegacyBucketListItem = {
+  id: string;
+  category: 'club' | 'stats' | 'international' | 'individual' | 'wealth' | 'legend';
+  nameEn: string;
+  nameTh: string;
+  descEn: string;
+  descTh: string;
+  icon: PixelIconId;
+  cashReward: number;
+  fameReward: number;
+  rewardTraitId?: PlaystyleTraitId;
+  rewardTrophyId?: string;
+  statuePoints: number;
+};
+
+export type AiProdigyRival = {
+  id: string;
+  name: string;
+  nationId: string;
+  primaryRole: PlayerRole;
+  age: number;
+  ovr: number;
+  potential: number;
+  personalityEn: string;
+  personalityTh: string;
+  preferredFoot: PreferredFoot;
+  currentClubId: string;
+  transferHistory: { season: number; fromClubId: string; toClubId: string; fee: number }[];
+  seasonGoals: number;
+  seasonAssists: number;
+  seasonApps: number;
+  seasonAvgRating: number;
+  careerGoals: number;
+  careerAssists: number;
+  careerApps: number;
+  goldenBallWins: number;
+  trophiesCount: number;
+  form: number;
+  injuryWeeksRemaining: number;
+  appearance: AppearanceConfig;
+  retired?: boolean;
+};
+
+export type InternationalCycleStage =
+  | 'qualifiers'
+  | 'continental_window'
+  | 'pre_world_camp'
+  | 'world_championship_year';
+
+export type InternationalCycleState = {
+  cycleIndex: number;
+  yearInCycle: 1 | 2 | 3 | 4;
+  stage: InternationalCycleStage;
+  stageLabelEn: string;
+  stageLabelTh: string;
+  callUpStatus: 'not_called' | 'watchlisted' | 'squad_member' | 'key_starter' | 'captain';
+  callUpReasonEn: string;
+  callUpReasonTh: string;
+  worldCupWinnersHistory: {
+    season: number;
+    winnerNationId: string;
+    runnerUpNationId: string;
+    goldenBallName: string;
+  }[];
+  nextWorldCupSeason: number;
+  hostNationId: string;
+};
+
+export type EraLeaderboardEntry = {
+  id: string;
+  name: string;
+  nationId: string;
+  clubId: string;
+  clubName: string;
+  primaryRole: PlayerRole;
+  age: number;
+  ovr: number;
+  potential: number;
+  careerGoals: number;
+  careerAssists: number;
+  careerApps: number;
+  trophiesCount: number;
+  nationalCaps: number;
+  goldenBallWins: number;
+  bestSeasonGoals: number;
+  longestScoringStreak: number;
+  isPlayer?: boolean;
+  isRival?: boolean;
+  retired?: boolean;
+};
+
+export type TeamOfTheEraEntry = {
+  eraIndex: number;
+  seasonRangeLabel: string;
+  worldChampionNationId: string;
+  bestPlayerName: string;
+  xi: {
+    role: PlayerRole;
+    name: string;
+    nationId: string;
+    clubName: string;
+    ovr: number;
+    isPlayer?: boolean;
+  }[];
+};
+
+export type ClubEvolutionSnapshot = {
+  clubId: string;
+  wealthMomentum: number; // -20..+20
+  titlesWon: number;
+  promotions: number;
+  relegations: number;
+  managerName: string;
+  tacticalStyle: TacticalStyle;
+  managerPatience: number;
+  lastManagerChangeSeason: number;
+};
+
 export type PlayerState = {
   name: string;
   gender: Gender;
@@ -1411,6 +1575,7 @@ export type PlayerState = {
   primaryRole: PlayerRole;
   appearance: AppearanceConfig;
   birth: BirthDestiny;
+  difficultyMode?: DifficultyMode;
   attributes: Attributes;
   equippedTraits: PlaystyleTraitId[];
   unlockedTraits: PlaystyleTraitId[];
@@ -1433,11 +1598,13 @@ export type PlayerState = {
   contract: Contract;
   injury: InjuryState | null;
   longTermWear: number; // 0..100
-  weeklyActionsRemaining: number; // 0..9 per 3-week block (legacy 0..3 migrated seamlessly)
+  weeklyActionsRemaining: number; // Weeks Elapsed x 3 (3/6/9)
+  allocatedBlockActions?: number; // 3 | 6 | 9 for current block
+  allocatedFreeRests?: number; // 1 | 2 | 3 for current block
   weeklyFreeRestUsed: boolean;
   weeklyPaidPhysioUsed: boolean;
-  weeklyFreeRestsUsed?: number; // 0..3 per 3-week block
-  weeklyPaidPhysiosUsed?: number; // 0..3 per 3-week block
+  weeklyFreeRestsUsed?: number; // 0..allocatedFreeRests
+  weeklyPaidPhysiosUsed?: number; // 0..3 per block
   attributeXp: Partial<Record<keyof Attributes, number>>;
   attributeWeeksNeglected: Partial<Record<keyof Attributes, number>>;
   potentialCeilingBonus: number; // 0..15 earned via breakthroughs
@@ -1445,7 +1612,11 @@ export type PlayerState = {
   nationalTeamCapped: boolean;
   nationalCaps: number;
   nationalGoals: number;
+  nationalAssists?: number;
   nationalCaptain: boolean;
+  worldCupsPlayed?: number;
+  worldCupsWon?: number;
+  continentalCupsWon?: number;
   careerAppearances: number;
   careerGoals: number;
   careerAssists: number;
@@ -1461,12 +1632,24 @@ export type PlayerState = {
   seasonSaves: number;
   seasonRatingSum: number;
   seasonMotm: number;
+  currentScoringStreak?: number;
+  bestScoringStreak?: number;
+  bestSeasonGoals?: number;
+  pendingPeriodBonus?: number;
+  processedPeriodKeys?: string[];
+  lastFinancialStatement?: FinancialPeriodBreakdown | null;
+  financialHistory?: FinancialPeriodBreakdown[];
   trophiesWon: { season: number; nameEn: string; nameTh: string; type: CompetitionType; trophyId?: string }[];
   awardsWon: AwardRecord[];
   seasonHistory: SeasonSummary[];
   unlockedAchievementIds: Record<string, { season: number; week: number }>;
+  legacyBucketList?: Record<string, { season: number; week: number }>;
+  retirementStatueTier?: 'bronze' | 'silver' | 'gold' | 'mythic';
+  legendBadges?: string[];
   oneClubSeasons: number;
   clubsPlayedCount: number;
+  clubCountriesPlayed?: string[];
+  captainSeasons?: number;
   scandalsCount: number;
   retired: boolean;
   ending: CareerEnding | null;
@@ -1493,6 +1676,20 @@ export type WorldState = {
   scoutWatchlist?: ScoutInterestEntry[];
   loyaltyCounterOffer?: LoyaltyCounterOffer | null;
   aiReport?: WorldAiReport;
+  prodigyRivals?: AiProdigyRival[];
+  internationalCycle?: InternationalCycleState;
+  worldCohortStars?: EraLeaderboardEntry[];
+  teamOfTheEraHistory?: TeamOfTheEraEntry[];
+  clubEvolution?: Record<string, ClubEvolutionSnapshot>;
+  allTimeLeaderboards?: {
+    goals: EraLeaderboardEntry[];
+    assists: EraLeaderboardEntry[];
+    appearances: EraLeaderboardEntry[];
+    trophies: EraLeaderboardEntry[];
+    nationalCaps: EraLeaderboardEntry[];
+    goldenBalls: EraLeaderboardEntry[];
+    bestSingleSeasons: EraLeaderboardEntry[];
+  };
   records: {
     mostCareerGoals: { holder: string; value: number; isPlayer: boolean };
     mostCareerAssists: { holder: string; value: number; isPlayer: boolean };
@@ -1520,12 +1717,16 @@ export type HallOfFameEntry = {
   gender: Gender;
   nationId: string;
   primaryRole: PlayerRole;
+  difficultyMode?: DifficultyMode;
   peakOvr: number;
   careerAppearances: number;
   careerGoals: number;
   careerAssists: number;
   trophiesCount: number;
   awardsCount: number;
+  legacyBucketCount?: number;
+  retirementStatueTier?: 'bronze' | 'silver' | 'gold' | 'mythic';
+  legendBadges?: string[];
   endingId: CareerEndingId;
   endingTitleEn: string;
   endingTitleTh: string;
@@ -1608,4 +1809,6 @@ export type PixelIconId =
   | 'book'
   | 'brain'
   | 'coffee'
-  | 'building';
+  | 'building'
+  | 'statue'
+  | 'paw';

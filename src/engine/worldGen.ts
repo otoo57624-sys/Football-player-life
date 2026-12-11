@@ -10,8 +10,14 @@ import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog';
 import { enforceThaiBilateralSpacing } from '../data/i18n';
 import { resolveCompetitionMetadata, resolveCompetitionTrophyId } from '../data/trophyCompendium';
 import { AGENTS, NATIONS } from '../data/worldCatalog';
+import { buildInternationalCycleState } from './internationalCycleEngine';
 import { createDefaultOffPitchProfile } from './offPitchEngine';
 import { createRng } from './prng';
+import {
+  buildAllTimeLeaderboards,
+  generateInitialCohortStars,
+  generateInitialProdigyRivals,
+} from './rivalsAndHistoryEngine';
 import { syncSquadRivalry } from './squadRivalrySystem';
 import type {
   AppearanceConfig,
@@ -25,6 +31,7 @@ import type {
   ClubCrestSymbol,
   ClubKitPattern,
   ContinentId,
+  DifficultyMode,
   FamilyWealth,
   Fixture,
   Gender,
@@ -1021,6 +1028,9 @@ export function generateWorldUniverse(
   );
   const fixtures = generateSeasonFixturesForLeague(startingLeague, clubs, 1, homeNation);
 
+  const worldCohortStars = generateInitialCohortStars({ seed, nations: NATIONS, clubs });
+  const internationalCycle = buildInternationalCycleState(1, { seed, nations: NATIONS });
+
   return {
     seed,
     season: 1,
@@ -1037,6 +1047,11 @@ export function generateWorldUniverse(
       recentMoves: [],
       lastProcessedWeek: 0,
     },
+    prodigyRivals: [],
+    internationalCycle,
+    worldCohortStars,
+    teamOfTheEraHistory: [],
+    clubEvolution: {},
     records: {
       mostCareerGoals: { holder: 'V. Ribeiro', value: 420, isPlayer: false },
       mostCareerAssists: { holder: 'L. Montoya', value: 245, isPlayer: false },
@@ -1488,8 +1503,9 @@ export function createInitialPlayerState(params: {
   appearance: AppearanceConfig;
   birth: BirthDestiny;
   world: WorldState;
+  difficultyMode?: DifficultyMode;
 }): PlayerState {
-  const { name, gender, preferredPosition, appearance, birth, world } = params;
+  const { name, gender, preferredPosition, appearance, birth, world, difficultyMode = 'normal' } = params;
   const primaryRole = GROUP_DEFAULT_ROLE[preferredPosition];
   const attributes = buildStartingAttributes(birth, preferredPosition, birth.seed);
   const ovr = calculateOvr(attributes, primaryRole);
@@ -1497,6 +1513,20 @@ export function createInitialPlayerState(params: {
   const startingClubId = resolveStartingClubId(birth, world.leagues);
   const startingClub = world.clubs[startingClubId] ?? Object.values(world.clubs)[0]!;
   const weeklyWage = startingClub.tier === 0 ? 120 : startingClub.tier === 3 ? 450 : 950;
+
+  // Determine initial fixture-driven block (1-3 weeks -> 3/6/9 AP & 1/2/3 free rests)
+  const upcomingPlayerFixtures = world.fixtures
+    .filter(
+      (f) =>
+        !f.played &&
+        f.week > world.week &&
+        (f.homeClubId === startingClubId || f.awayClubId === startingClubId),
+    )
+    .sort((a, b) => a.week - b.week);
+  const nextWeek = upcomingPlayerFixtures[0]?.week;
+  const initialWeeks = nextWeek
+    ? Math.max(1, Math.min(3, nextWeek - world.week))
+    : 3;
 
   const basePlayer: PlayerState = {
     name: name.trim() || 'Alex Starter',
@@ -1506,6 +1536,7 @@ export function createInitialPlayerState(params: {
     primaryRole,
     appearance,
     birth,
+    difficultyMode,
     attributes,
     equippedTraits: [],
     unlockedTraits: [],
@@ -1538,7 +1569,9 @@ export function createInitialPlayerState(params: {
     },
     injury: null,
     longTermWear: 0,
-    weeklyActionsRemaining: 9,
+    weeklyActionsRemaining: initialWeeks * 3,
+    allocatedBlockActions: initialWeeks * 3,
+    allocatedFreeRests: initialWeeks,
     weeklyFreeRestUsed: false,
     weeklyPaidPhysioUsed: false,
     weeklyFreeRestsUsed: 0,
@@ -1550,7 +1583,11 @@ export function createInitialPlayerState(params: {
     nationalTeamCapped: false,
     nationalCaps: 0,
     nationalGoals: 0,
+    nationalAssists: 0,
     nationalCaptain: false,
+    worldCupsPlayed: 0,
+    worldCupsWon: 0,
+    continentalCupsWon: 0,
     careerAppearances: 0,
     careerGoals: 0,
     careerAssists: 0,
@@ -1566,14 +1603,26 @@ export function createInitialPlayerState(params: {
     seasonSaves: 0,
     seasonRatingSum: 0,
     seasonMotm: 0,
+    currentScoringStreak: 0,
+    bestScoringStreak: 0,
+    bestSeasonGoals: 0,
+    pendingPeriodBonus: 0,
+    processedPeriodKeys: [],
+    lastFinancialStatement: null,
+    financialHistory: [],
     trophiesWon: [],
     awardsWon: [],
     seasonHistory: [],
     unlockedAchievementIds: {
       ach_first_step: { season: 1, week: 1 },
     },
+    legacyBucketList: {},
+    retirementStatueTier: 'bronze',
+    legendBadges: [],
     oneClubSeasons: 1,
     clubsPlayedCount: 1,
+    clubCountriesPlayed: [startingClub.nationId],
+    captainSeasons: 0,
     scandalsCount: 0,
     retired: false,
     ending: null,
@@ -1584,6 +1633,17 @@ export function createInitialPlayerState(params: {
     offPitch: createDefaultOffPitchProfile(birth.nationId),
     comebackPending: false,
   };
+
+  if (!world.prodigyRivals || world.prodigyRivals.length === 0) {
+    world.prodigyRivals = generateInitialProdigyRivals({
+      seed: world.seed,
+      player: basePlayer,
+      nations: world.nations,
+      clubs: world.clubs,
+    });
+  }
+  world.internationalCycle = buildInternationalCycleState(world.season, world, basePlayer);
+  world.allTimeLeaderboards = buildAllTimeLeaderboards(basePlayer, world);
 
   return {
     ...basePlayer,

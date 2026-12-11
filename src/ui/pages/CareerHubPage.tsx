@@ -22,6 +22,7 @@ import {
   getTacticalStyleLabel,
   tr,
 } from '../../data/i18n';
+import { LEGACY_BUCKET_LIST, computeRetirementStatueTier } from '../../data/legacyBucketList';
 import {
   AGENTS,
   LIFESTYLE_ASSETS,
@@ -39,6 +40,7 @@ import {
   advanceThreeWeekBlock,
   applyTraining,
   generateTransferOffers,
+  getAssetEffectiveCost,
   getAttributeXpThreshold,
   getBootRepairCost,
   getClubDisplayName,
@@ -46,12 +48,14 @@ import {
   getPhysioClinicCost,
   getStadiumDisplayName,
   getWeeklyTaxRate,
+  previewNextFixtureAdvance,
   purchaseLifestyleAsset,
   repairMatchBoots,
   resolveFixtureClub,
   simulateManagerMatchWeek,
   usePainkillersForInjury,
 } from '../../engine/careerEngine';
+import { DIFFICULTY_PROFILES, LEGEND_BADGE_CATALOG } from '../../engine/difficultyConfig';
 import {
   pickWeeklyLifeEvent,
   resolveEventNarrative,
@@ -78,6 +82,7 @@ import {
   negotiateTransferOffer,
 } from '../../engine/transferPoachingEngine';
 import {
+  CLUB_FACILITY_META,
   COACHING_LICENSE_LABELS,
   COACHING_LICENSE_ORDER,
   DEFENSIVE_LINE_LABELS,
@@ -93,17 +98,21 @@ import {
   enrollCoachingLicenseCourse,
   enrichManagerModeState,
   getNextManagerFixture,
+  getOwnershipUpgradeCost,
   promoteAcademyWonderkid,
   setManagerTactics,
   toggleSquadStarter,
+  upgradeOwnedClubFacility,
 } from '../../engine/managerCareerEngine';
 import type {
   Attributes,
+  ClubFacilityKey,
   CoachingLicenseTier,
   ContinentId,
   DefensiveLineHeight,
   Fixture,
   Language,
+  LegacyBucketListItem,
   LifeEvent,
   ManagerFormation,
   ManagerModeState,
@@ -124,6 +133,7 @@ import type {
 import { AnimatedNumber, PixelStatBar, usePixelFx } from '../PixelFx';
 import { PixelIcon } from '../PixelIcon';
 import { PixelClubCrest, PixelNationCrest, PixelPortrait } from '../PixelPortrait';
+import { PixelTrophy } from '../PixelTrophy';
 import { MatchVsBanner, TeamBanner } from '../TeamBanner';
 import { TrophyCabinetPanel } from '../TrophyCabinetPanel';
 
@@ -202,6 +212,8 @@ export function CareerHubPage({
   const [negFeedback, setNegFeedback] = useState<string>('');
   const [feedbackBanner, setFeedbackBanner] = useState<string>('');
   const [offPitchCat, setOffPitchCat] = useState<'all' | OffPitchActivityCategory>('all');
+  const [bucketCat, setBucketCat] = useState<'all' | LegacyBucketListItem['category']>('all');
+  const [showLedgerHistory, setShowLedgerHistory] = useState(false);
   const [continentFilter, setContinentFilter] = useState<'all' | ContinentId>('all');
   const [selectedLeagueId, setSelectedLeagueId] = useState<string>(
     world.clubs[player.contract.clubId]?.leagueId ?? world.leagues[0]?.id ?? '',
@@ -260,14 +272,18 @@ export function CareerHubPage({
   );
   const matchDueNow = Boolean(nextFixture && nextFixture.week === world.week && !player.injury);
 
-  const weeklyActionsLeft = player.weeklyActionsRemaining ?? MAX_BLOCK_ACTIONS;
+  const allocatedActions = player.allocatedBlockActions ?? MAX_BLOCK_ACTIONS;
+  const allocatedFreeRests = player.allocatedFreeRests ?? MAX_BLOCK_FREE_RESTS;
+  const advancePreview = previewNextFixtureAdvance(player, world);
+  const difficultyProfile = DIFFICULTY_PROFILES[player.difficultyMode ?? 'normal'];
+  const weeklyActionsLeft = player.weeklyActionsRemaining ?? allocatedActions;
   const freeRestsUsed =
-    player.weeklyFreeRestsUsed ?? (player.weeklyFreeRestUsed ? MAX_BLOCK_FREE_RESTS : 0);
+    player.weeklyFreeRestsUsed ?? (player.weeklyFreeRestUsed ? allocatedFreeRests : 0);
   const paidPhysiosUsed =
     player.weeklyPaidPhysiosUsed ?? (player.weeklyPaidPhysioUsed ? MAX_BLOCK_PAID_PHYSIOS : 0);
-  const freeRestLimitReached = freeRestsUsed >= MAX_BLOCK_FREE_RESTS;
+  const freeRestLimitReached = freeRestsUsed >= allocatedFreeRests;
   const paidPhysioLimitReached = paidPhysiosUsed >= MAX_BLOCK_PAID_PHYSIOS;
-  const freeRestsLeft = Math.max(0, MAX_BLOCK_FREE_RESTS - freeRestsUsed);
+  const freeRestsLeft = Math.max(0, allocatedFreeRests - freeRestsUsed);
   const paidPhysiosLeft = Math.max(0, MAX_BLOCK_PAID_PHYSIOS - paidPhysiosUsed);
   const rehabSessionsUsed =
     player.injury?.rehabSessionsUsed ?? (player.injury?.rehabChosenThisWeek ? 3 : 0);
@@ -282,7 +298,9 @@ export function CareerHubPage({
   const bootDurability = player.bootDurability ?? 100;
   const bootRepairCost = getBootRepairCost(player);
   const effectiveCeiling = getEffectivePotentialCeiling(player);
-  const weeklyTaxPct = Math.round(getWeeklyTaxRate(player.contract.weeklyWage) * 100);
+  const weeklyTaxPct = Math.round(
+    getWeeklyTaxRate(player.contract.weeklyWage, player.difficultyMode) * 100,
+  );
   const currentAgent = AGENTS.find((a) => a.id === player.agentId) ?? AGENTS[0]!;
   const offPitch = ensureOffPitchProfile(player);
   const playingAbroad = isPlayerPlayingAbroad(player, world);
@@ -413,6 +431,7 @@ export function CareerHubPage({
         ),
       );
     } else if (res.stoppedForMatch) {
+      const nextCap = res.player.allocatedBlockActions ?? MAX_BLOCK_ACTIONS;
       emitFloatingText(
         rect.left + rect.width / 2,
         rect.top,
@@ -426,13 +445,14 @@ export function CareerHubPage({
       setFeedbackBanner(
         tr(
           language,
-          `Advanced ${res.weeksAdvanced} wk(s) and paused at Week ${res.world.week} for your matchday! Action points reset to ${MAX_BLOCK_ACTIONS}/${MAX_BLOCK_ACTIONS}.`,
+          `Advanced ${res.weeksAdvanced} wk(s) and paused at Week ${res.world.week} for your matchday! Action points reset to ${nextCap}/${nextCap}.`,
           enforceThaiBilateralSpacing(
-            `ข้ามเวลา ${res.weeksAdvanced} สัปดาห์แล้วหยุดรอวันแข่งที่สัปดาห์ ${res.world.week} พร้อมรีเซ็ตแต้มกิจกรรมเป็น ${MAX_BLOCK_ACTIONS}/${MAX_BLOCK_ACTIONS}`,
+            `ข้ามเวลา ${res.weeksAdvanced} สัปดาห์แล้วหยุดรอวันแข่งที่สัปดาห์ ${res.world.week} พร้อมรีเซ็ตแต้มกิจกรรมเป็น ${nextCap}/${nextCap}`,
           ),
         ),
       );
     } else {
+      const nextCap = res.player.allocatedBlockActions ?? MAX_BLOCK_ACTIONS;
       emitFloatingText(
         rect.left + rect.width / 2,
         rect.top,
@@ -446,9 +466,9 @@ export function CareerHubPage({
       setFeedbackBanner(
         tr(
           language,
-          `Advanced ${res.weeksAdvanced}-week block to Week ${res.world.week}. ${MAX_BLOCK_ACTIONS}/${MAX_BLOCK_ACTIONS} actions ready!`,
+          `Advanced ${res.weeksAdvanced}-week block to Week ${res.world.week}. ${nextCap}/${nextCap} actions ready!`,
           enforceThaiBilateralSpacing(
-            `ข้ามรอบ ${res.weeksAdvanced} สัปดาห์สู่สัปดาห์ที่ ${res.world.week} เรียบร้อย พร้อมลุย ${MAX_BLOCK_ACTIONS}/${MAX_BLOCK_ACTIONS} แต้ม`,
+            `ข้ามรอบ ${res.weeksAdvanced} สัปดาห์สู่สัปดาห์ที่ ${res.world.week} เรียบร้อย พร้อมลุย ${nextCap}/${nextCap} แต้ม`,
           ),
         ),
       );
@@ -463,16 +483,16 @@ export function CareerHubPage({
       pixelAudio.playSfx('groan');
       const blockToast: Record<NonNullable<typeof res.blockedReason>, { en: string; th: string }> = {
         no_actions: {
-          en: `0/${MAX_BLOCK_ACTIONS} Actions`,
-          th: `ครบ ${MAX_BLOCK_ACTIONS}/${MAX_BLOCK_ACTIONS} แต้มแล้ว`,
+          en: `0/${allocatedActions} Actions`,
+          th: enforceThaiBilateralSpacing(`ครบ 0/${allocatedActions} แต้มแล้ว`),
         },
         rest_limit: {
-          en: `Rest Used (${MAX_BLOCK_FREE_RESTS}/${MAX_BLOCK_FREE_RESTS})`,
-          th: `พักฟรีครบ ${MAX_BLOCK_FREE_RESTS}/${MAX_BLOCK_FREE_RESTS}`,
+          en: `Rest Used (${allocatedFreeRests}/${allocatedFreeRests})`,
+          th: enforceThaiBilateralSpacing(`พักฟรีครบ ${allocatedFreeRests}/${allocatedFreeRests}`),
         },
         physio_limit: {
           en: `Physio Used (${MAX_BLOCK_PAID_PHYSIOS}/${MAX_BLOCK_PAID_PHYSIOS})`,
-          th: `คลินิกครบ ${MAX_BLOCK_PAID_PHYSIOS}/${MAX_BLOCK_PAID_PHYSIOS}`,
+          th: enforceThaiBilateralSpacing(`คลินิกครบ ${MAX_BLOCK_PAID_PHYSIOS}/${MAX_BLOCK_PAID_PHYSIOS}`),
         },
         no_funds: { en: 'Need Funds!', th: 'เงินทุนไม่พอ!' },
         injured: { en: 'Injured!', th: 'บาดเจ็บอยู่!' },
@@ -535,13 +555,17 @@ export function CareerHubPage({
         focus === 'recovery'
           ? tr(
               language,
-              `Rest & recovery complete (+20 Energy). ${res.player.weeklyActionsRemaining ?? 0}/${MAX_WEEKLY_ACTIONS} weekly actions left.`,
-              `พักผ่อนฟื้นฟูเรียบร้อย (+ 20 พลังงาน) เหลือแต้มกิจกรรม ${res.player.weeklyActionsRemaining ?? 0}/${MAX_WEEKLY_ACTIONS}`,
+              `Rest & recovery complete (+20 Energy, 0 AP used). ${res.player.weeklyActionsRemaining ?? 0}/${res.player.allocatedBlockActions ?? MAX_WEEKLY_ACTIONS} actions left.`,
+              enforceThaiBilateralSpacing(
+                `พักผ่อนฟื้นฟูเรียบร้อย (+ 20 พลังงาน ไม่เสีย AP) เหลือแต้มกิจกรรม ${res.player.weeklyActionsRemaining ?? 0}/${res.player.allocatedBlockActions ?? MAX_WEEKLY_ACTIONS}`,
+              ),
             )
           : tr(
               language,
               `Sports Physio Clinic session complete (+10 Energy, faster rehab, -$${physioCost.toLocaleString()}).`,
-              `เข้าคลินิกกายภาพบำบัดเรียบร้อย (+ 10 พลังงาน ฟื้นฟูไวขึ้น - $${physioCost.toLocaleString()})`,
+              enforceThaiBilateralSpacing(
+                `เข้าคลินิกกายภาพบำบัดเรียบร้อย (+ 10 พลังงาน ฟื้นฟูไวขึ้น - $${physioCost.toLocaleString()})`,
+              ),
             ),
       );
       onUpdateState(res.player, world);
@@ -1067,6 +1091,93 @@ export function CareerHubPage({
                 </div>
               )}
             </section>
+
+            {/* Post-Retirement Club Ownership & Infrastructure Upgrades */}
+            {mgr.ownershipUpgrades && (
+              <section className="lg:col-span-2 pixel-panel-gold p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-400/35 pb-2">
+                  <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                    <PixelIcon id="building" size={16} />
+                    <span>
+                      {tr(
+                        language,
+                        'Club Ownership & Infrastructure Expansion',
+                        'การบริหารและอัปเกรดสิ่งอำนวยความสะดวกสโมสร',
+                      )}
+                    </span>
+                  </h2>
+                  <span className="text-xs font-bold bg-slate-950/90 border border-amber-400/50 text-amber-200 px-2.5 py-1 tabular-nums">
+                    {tr(language, 'Club Budget', 'งบพัฒนาสโมสร')}: $
+                    {mgr.ownershipUpgrades.clubBudget.toLocaleString()}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                  {(['stadium', 'academy', 'training', 'scouting', 'branding'] as ClubFacilityKey[]).map(
+                    (fKey) => {
+                      const meta = CLUB_FACILITY_META[fKey];
+                      const curLv =
+                        fKey === 'stadium'
+                          ? mgr.ownershipUpgrades!.stadiumLevel
+                          : fKey === 'academy'
+                            ? mgr.ownershipUpgrades!.academyLevel
+                            : fKey === 'training'
+                              ? mgr.ownershipUpgrades!.trainingLevel
+                              : fKey === 'scouting'
+                                ? mgr.ownershipUpgrades!.scoutingLevel
+                                : mgr.ownershipUpgrades!.brandingLevel;
+                      const cost = getOwnershipUpgradeCost(fKey, curLv, player.difficultyMode);
+                      const maxed = curLv >= 5;
+                      const canAfford = !maxed && mgr.ownershipUpgrades!.clubBudget >= cost;
+                      return (
+                        <div key={fKey} className="pixel-panel-dark p-3 flex flex-col justify-between gap-2">
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="text-xs font-bold text-white leading-tight">
+                                {tr(language, meta.en, meta.th)}
+                              </span>
+                              <span className="font-pixel text-[9px] bg-amber-400 text-slate-950 px-1.5 py-0.5 shrink-0">
+                                Lv.{curLv}/5
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-300 leading-snug">
+                              {tr(language, meta.descEn, meta.descTh)}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!canAfford}
+                            onClick={(e) => {
+                              const rect = e.currentTarget.getBoundingClientRect();
+                              const res = upgradeOwnedClubFacility(mgr, world, player, fKey);
+                              if (!res.ok) {
+                                pixelAudio.playSfx('groan');
+                                setFeedbackBanner(tr(language, res.messageEn, res.messageTh));
+                                return;
+                              }
+                              pixelAudio.playSfx('celebrate');
+                              emitSparks(rect.left + rect.width / 2, rect.top, 'gold', 6);
+                              setFeedbackBanner(tr(language, res.messageEn, res.messageTh));
+                              onUpdateState(res.player, res.world, res.manager);
+                            }}
+                            className={`pixel-btn w-full py-1.5 px-2 text-[11px] font-bold tabular-nums ${
+                              maxed
+                                ? 'pixel-btn-emerald opacity-75'
+                                : canAfford
+                                  ? 'pixel-btn-gold'
+                                  : 'pixel-btn-slate opacity-55'
+                            }`}
+                          >
+                            {maxed
+                              ? tr(language, 'Max Lv.5', 'สูงสุด Lv.5')
+                              : `$${cost.toLocaleString()}`}
+                          </button>
+                        </div>
+                      );
+                    },
+                  )}
+                </div>
+              </section>
+            )}
           </div>
         )}
 
@@ -1483,21 +1594,62 @@ export function CareerHubPage({
 
         {/* TAB 5: MANAGER TROPHY CABINET & GLOBAL COMPENDIUM */}
         {mgrTab === 'cabinet' && (
-          <TrophyCabinetPanel
-            language={language}
-            trophies={mgr.managedTrophies ?? []}
-            awards={(mgr.managerAwards ?? []).map((a, idx) => ({
-              season: a.season,
-              age: player.age,
-              awardId: a.trophyId ?? `mgr_aw_${idx}`,
-              trophyId: a.trophyId,
-              nameEn: a.nameEn,
-              nameTh: a.nameTh,
-              clubName: a.clubName,
-            }))}
-            titleEn="Managerial Silverware & Global Trophy Compendium"
-            titleTh="ตู้ถ้วยรางวัลผู้จัดการทีมและสารานุกรมแชมป์โลก"
-          />
+          <div className="space-y-4">
+            <TrophyCabinetPanel
+              language={language}
+              trophies={mgr.managedTrophies ?? []}
+              awards={(mgr.managerAwards ?? []).map((a, idx) => ({
+                season: a.season,
+                age: player.age,
+                awardId: a.trophyId ?? `mgr_aw_${idx}`,
+                trophyId: a.trophyId,
+                nameEn: a.nameEn,
+                nameTh: a.nameTh,
+                clubName: a.clubName,
+              }))}
+              titleEn="Managerial Silverware & Global Trophy Compendium"
+              titleTh="ตู้ถ้วยรางวัลผู้จัดการทีมและสารานุกรมแชมป์โลก"
+            />
+            {world.allTimeLeaderboards && (
+              <section className="pixel-panel p-4 space-y-3">
+                <h3 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                  <PixelIcon id="crown" size={16} />
+                  <span>
+                    {tr(
+                      language,
+                      'All-Time World Leaderboards & Era Archives',
+                      enforceThaiBilateralSpacing('ทำเนียบสถิติโลกตลอดกาลและทีมแห่งยุค'),
+                    )}
+                  </span>
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+                  {(
+                    [
+                      { titleEn: 'Career Goals', titleTh: 'ประตูตลอดกาล', rows: world.allTimeLeaderboards.goals, getVal: (e: { careerGoals: number }) => `${e.careerGoals}` },
+                      { titleEn: 'Career Assists', titleTh: 'แอสซิสต์ตลอดกาล', rows: world.allTimeLeaderboards.assists, getVal: (e: { careerAssists: number }) => `${e.careerAssists}` },
+                      { titleEn: 'Appearances', titleTh: 'ลงสนามตลอดกาล', rows: world.allTimeLeaderboards.appearances, getVal: (e: { careerApps: number }) => `${e.careerApps}` },
+                      { titleEn: 'Trophies', titleTh: 'แชมป์ตลอดกาล', rows: world.allTimeLeaderboards.trophies, getVal: (e: { trophiesCount: number }) => `${e.trophiesCount}` },
+                    ]
+                  ).map((col) => (
+                    <div key={col.titleEn} className="pixel-panel-dark p-2.5 space-y-1">
+                      <p className="text-[11px] font-bold text-emerald-300">{tr(language, col.titleEn, col.titleTh)}</p>
+                      {col.rows.slice(0, 4).map((e, i) => (
+                        <div
+                          key={`${col.titleEn}_${e.id}`}
+                          className={`flex items-center justify-between gap-1 px-1 py-0.5 ${
+                            e.isPlayer ? 'bg-amber-500/20 text-amber-200 font-bold' : 'text-slate-300'
+                          }`}
+                        >
+                          <span className="truncate">{i + 1}. {e.name}</span>
+                          <span className="tabular-nums shrink-0 font-bold">{col.getVal(e)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
         )}
       </div>
     );
@@ -1573,6 +1725,15 @@ export function CareerHubPage({
                 <span className="text-[11px] font-bold bg-slate-900 text-cyan-200 border border-cyan-500/45 px-2 py-0.5">
                   {getSquadRoleLabel(player.contract.squadRole, language)}
                 </span>
+                <span
+                  className="text-[10px] font-bold bg-slate-950/90 px-2 py-0.5 border"
+                  style={{
+                    color: difficultyProfile.badgeColor,
+                    borderColor: difficultyProfile.badgeColor,
+                  }}
+                >
+                  {tr(language, difficultyProfile.nameEn, difficultyProfile.nameTh)}
+                </span>
               </div>
               <div className="flex items-center gap-2 text-xs text-emerald-300 font-bold min-w-0">
                 <PixelClubCrest club={club} size={20} className="shrink-0" />
@@ -1596,7 +1757,7 @@ export function CareerHubPage({
                     {tr(language, I18N.weeklyActionsLabel.en, I18N.weeklyActionsLabel.th)}
                   </span>
                   <span className="inline-flex items-center gap-0.5">
-                    {Array.from({ length: MAX_BLOCK_ACTIONS }, (_, pip) => pip).map((pip) => (
+                    {Array.from({ length: allocatedActions }, (_, pip) => pip).map((pip) => (
                       <span
                         key={pip}
                         className={`w-1.5 h-2 border ${
@@ -1608,7 +1769,7 @@ export function CareerHubPage({
                     ))}
                   </span>
                   <span className="text-[10px] font-bold text-emerald-200 tabular-nums">
-                    {weeklyActionsLeft}/{MAX_WEEKLY_ACTIONS}
+                    {weeklyActionsLeft}/{allocatedActions}
                   </span>
                 </span>
               </div>
@@ -1678,7 +1839,15 @@ export function CareerHubPage({
                   className="pixel-btn pixel-btn-sapphire px-4 py-2.5 text-xs sm:text-sm font-bold flex items-center gap-1.5"
                 >
                   <PixelIcon id="fast_forward" size={16} />
-                  <span>{tr(language, I18N.advanceThreeWeeks.en, I18N.advanceThreeWeeks.th)}</span>
+                  <span>
+                    {tr(
+                      language,
+                      `Advance ${advancePreview.weeksToAdvance} Wk${advancePreview.weeksToAdvance > 1 ? 's' : ''} (+${advancePreview.allocatedAp} AP)`,
+                      enforceThaiBilateralSpacing(
+                        `ข้ามเวลา ${advancePreview.weeksToAdvance} สัปดาห์ (+ ${advancePreview.allocatedAp} AP)`,
+                      ),
+                    )}
+                  </span>
                 </button>
               )}
 
@@ -2129,6 +2298,152 @@ export function CareerHubPage({
               </div>
             </section>
 
+            {/* 4-Year International & World Championship Cycle */}
+            {world.internationalCycle && (
+              <section className="pixel-panel p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-700 pb-2">
+                  <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                    <PixelIcon id="flag" size={16} />
+                    <span>
+                      {tr(
+                        language,
+                        '4-Year World Championship Cycle',
+                        enforceThaiBilateralSpacing('วัฏจักรทีมชาติและฟุตบอลโลก 4 ปี'),
+                      )}
+                    </span>
+                  </h2>
+                  <span className="text-[11px] font-bold bg-sky-950 text-sky-200 border border-sky-500/40 px-2 py-0.5 tabular-nums">
+                    {tr(
+                      language,
+                      `Year ${world.internationalCycle.yearInCycle}/4 · Next WC S${world.internationalCycle.nextWorldCupSeason}`,
+                      enforceThaiBilateralSpacing(
+                        `ปีที่ ${world.internationalCycle.yearInCycle}/4 · ฟุตบอลโลก S${world.internationalCycle.nextWorldCupSeason}`,
+                      ),
+                    )}
+                  </span>
+                </div>
+                <div className="pixel-panel-dark p-3 space-y-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-white">
+                      {tr(
+                        language,
+                        world.internationalCycle.stageLabelEn,
+                        world.internationalCycle.stageLabelTh,
+                      )}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 border ${
+                        world.internationalCycle.callUpStatus === 'captain' ||
+                        world.internationalCycle.callUpStatus === 'key_starter'
+                          ? 'bg-emerald-950 text-emerald-200 border-emerald-400'
+                          : world.internationalCycle.callUpStatus === 'squad_member'
+                            ? 'bg-amber-950 text-amber-200 border-amber-400'
+                            : 'bg-slate-800 text-slate-300 border-slate-600'
+                      }`}
+                    >
+                      {world.internationalCycle.callUpStatus.replace('_', ' ').toUpperCase()}
+                    </span>
+                  </div>
+                  <p className="text-slate-300 leading-snug">
+                    {tr(
+                      language,
+                      world.internationalCycle.callUpReasonEn,
+                      world.internationalCycle.callUpReasonTh,
+                    )}
+                  </p>
+                  <div className="flex flex-wrap gap-3 pt-1 text-[11px] text-cyan-200 tabular-nums">
+                    <span>
+                      {tr(language, 'Caps', 'ลงเล่นทีมชาติ')}: {player.nationalCaps}
+                    </span>
+                    <span>
+                      {tr(language, 'Goals', 'ประตูทีมชาติ')}: {player.nationalGoals}
+                    </span>
+                    <span>
+                      {tr(language, 'World Cups', 'ฟุตบอลโลก')}: {player.worldCupsPlayed ?? 0} ({player.worldCupsWon ?? 0}{' '}
+                      {tr(language, 'Won', 'แชมป์')})
+                    </span>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* Lifelong AI Prodigy Rivals */}
+            {world.prodigyRivals && world.prodigyRivals.length > 0 && (
+              <section className="pixel-panel p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2 border-b-2 border-slate-700 pb-2">
+                  <h2 className="text-sm font-bold text-rose-300 flex items-center gap-2">
+                    <PixelIcon id="lightning" size={16} />
+                    <span>
+                      {tr(
+                        language,
+                        'Lifelong Generation Rivals',
+                        enforceThaiBilateralSpacing('คู่แข่งอัจฉริยะร่วมรุ่นตลอดกาล'),
+                      )}
+                    </span>
+                  </h2>
+                  <span className="text-[11px] text-slate-400 tabular-nums">
+                    {tr(language, 'You', 'คุณ')}: OVR {player.ovr} · {player.careerGoals}G
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {world.prodigyRivals.map((rv) => {
+                    const rvClub = resolveFixtureClub(rv.currentClubId, world);
+                    const rvNation = world.nations.find((n) => n.id === rv.nationId);
+                    return (
+                      <div key={rv.id} className="pixel-panel-dark p-3 space-y-2 text-xs">
+                        <div className="flex items-center gap-2.5">
+                          <PixelPortrait
+                            appearance={rv.appearance}
+                            kitPrimary={rvClub.primaryColor}
+                            kitSecondary={rvClub.secondaryColor}
+                            kitAccent={rvClub.accentColor}
+                            kitPattern={rvClub.kitPattern}
+                            size={44}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center justify-between gap-1">
+                              <p className="font-bold text-white truncate">{rv.name}</p>
+                              <span className="font-pixel text-[10px] text-amber-300 shrink-0 tabular-nums">
+                                OVR {rv.ovr}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-sky-300 truncate">
+                              {rv.primaryRole} · {rvNation ? tr(language, rvNation.nameEn, rvNation.nameTh) : ''} ·{' '}
+                              {getClubDisplayName(rvClub, language)}
+                            </p>
+                            <p className="text-[10px] text-slate-400 truncate">
+                              {tr(language, rv.personalityEn, rv.personalityTh)}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-4 gap-1 text-center text-[10px] bg-slate-950/80 p-1.5 border border-slate-800 tabular-nums">
+                          <div>
+                            <div className="text-slate-400">{tr(language, 'Age', 'อายุ')}</div>
+                            <div className="font-bold text-white">{rv.age}</div>
+                          </div>
+                          <div>
+                            <div className="text-slate-400">{tr(language, 'Goals', 'ประตู')}</div>
+                            <div className="font-bold text-emerald-300">{rv.careerGoals}</div>
+                          </div>
+                          <div>
+                            <div className="text-slate-400">{tr(language, 'Ast', 'จ่าย')}</div>
+                            <div className="font-bold text-sky-300">{rv.careerAssists}</div>
+                          </div>
+                          <div>
+                            <div className="text-slate-400">{tr(language, 'Troph', 'แชมป์')}</div>
+                            <div className="font-bold text-amber-300">
+                              {rv.trophiesCount}
+                              {rv.goldenBallWins > 0 ? ` (${rv.goldenBallWins} GB)` : ''}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
             {/* World News Feed */}
             <section className="pixel-panel p-4 space-y-2">
               <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
@@ -2296,7 +2611,7 @@ export function CareerHubPage({
                   {tr(language, I18N.weeklyActionsLabel.en, I18N.weeklyActionsLabel.th)}
                 </span>
                 <div className="flex items-center gap-0.5">
-                  {Array.from({ length: MAX_BLOCK_ACTIONS }, (_, pip) => pip).map((pip) => (
+                  {Array.from({ length: allocatedActions }, (_, pip) => pip).map((pip) => (
                     <span
                       key={pip}
                       className={`w-1.5 h-2.5 border ${
@@ -2308,7 +2623,7 @@ export function CareerHubPage({
                   ))}
                 </div>
                 <span className="text-[11px] font-bold text-emerald-300 tabular-nums">
-                  {weeklyActionsLeft}/{MAX_WEEKLY_ACTIONS}
+                  {weeklyActionsLeft}/{allocatedActions}
                 </span>
               </div>
             </div>
@@ -2512,27 +2827,27 @@ export function CareerHubPage({
               </div>
             )}
 
-            {/* Dedicated 3-Week Block Recovery & Paid Physiotherapy Limits */}
+            {/* Dedicated Block Recovery (0 AP Free Rests) & Paid Physiotherapy Limits */}
             <div className="pt-2 border-t-2 border-slate-700 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-bold text-emerald-300">
                   {tr(
                     language,
-                    'Recovery & Medical Rehab (3-Week Block Quota)',
-                    'การพักผ่อนและฟื้นฟูร่างกาย (โควตารอบ 3 สัปดาห์)',
+                    'Recovery & Medical Rehab (Period Quota)',
+                    'การพักผ่อนและฟื้นฟูร่างกาย (โควตาประจำรอบ)',
                   )}
                 </h3>
                 <span className="text-[11px] text-slate-400">
-                  {tr(language, 'Costs 1 Action', 'ใช้ 1 แต้ม')}
+                  {tr(language, 'Rest: 0 AP · Physio: 1 AP', enforceThaiBilateralSpacing('พักฟรี 0 AP · คลินิก 1 AP'))}
                 </span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
                   type="button"
-                  disabled={weeklyActionsLeft <= 0 || freeRestLimitReached}
+                  disabled={freeRestLimitReached}
                   onClick={(e) => handleTrain('recovery', e)}
                   className={`pixel-btn pixel-btn-emerald text-left p-2.5 space-y-1 ${
-                    weeklyActionsLeft <= 0 || freeRestLimitReached ? 'opacity-55' : ''
+                    freeRestLimitReached ? 'opacity-55' : ''
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
@@ -2541,17 +2856,21 @@ export function CareerHubPage({
                       <span>{tr(language, 'Rest & Recovery', 'พักผ่อนฟื้นฟูกล้ามเนื้อ')}</span>
                     </span>
                     <span className="text-[10px] font-bold bg-slate-950/60 px-1.5 py-0.5 tabular-nums">
-                      {freeRestsLeft}/{MAX_BLOCK_FREE_RESTS}
+                      {freeRestsLeft}/{allocatedFreeRests}
                     </span>
                   </div>
                   <p className="text-[11px] text-emerald-100/90 tabular-nums">
                     {freeRestLimitReached
-                      ? tr(language, 'Block quota used (3/3)', 'ใช้สิทธิ์ฟรีครบ 3/3 แล้ว')
+                      ? tr(
+                          language,
+                          `Block quota used (${allocatedFreeRests}/${allocatedFreeRests})`,
+                          enforceThaiBilateralSpacing(`ใช้สิทธิ์ฟรีครบ ${allocatedFreeRests}/${allocatedFreeRests} แล้ว`),
+                        )
                       : tr(
                           language,
-                          `+20 Energy · Free (${freeRestsLeft}/${MAX_BLOCK_FREE_RESTS})`,
+                          `+20 Energy · 0 AP (${freeRestsLeft}/${allocatedFreeRests})`,
                           enforceThaiBilateralSpacing(
-                            `+ 20 พลังงาน · ฟรี (เหลือ ${freeRestsLeft}/${MAX_BLOCK_FREE_RESTS} ครั้ง)`,
+                            `+ 20 พลังงาน · ฟรี 0 AP (เหลือ ${freeRestsLeft}/${allocatedFreeRests} ครั้ง)`,
                           ),
                         )}
                   </p>
@@ -2951,6 +3270,198 @@ export function CareerHubPage({
                 })}
               </div>
             </section>
+          )}
+
+          {/* Living World Era Leaderboards & Team of the Era */}
+          {world.allTimeLeaderboards && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <section className="pixel-panel p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                    <PixelIcon id="crown" size={16} />
+                    <span>
+                      {tr(
+                        language,
+                        'All-Time World Leaderboards',
+                        enforceThaiBilateralSpacing('ทำเนียบดาวซัลโวและสถิติโลกตลอดกาล'),
+                      )}
+                    </span>
+                  </h2>
+                  <span className="text-[11px] text-sky-300 tabular-nums">
+                    {tr(
+                      language,
+                      `${world.worldCohortStars?.length ?? 0} Active Cohort Stars`,
+                      enforceThaiBilateralSpacing(`ดาวเด่นในระบบ ${world.worldCohortStars?.length ?? 0} คน`),
+                    )}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  <div className="pixel-panel-dark p-2.5 space-y-1.5">
+                    <p className="text-[11px] font-bold text-emerald-300">
+                      {tr(language, 'Top Career Goals', 'ดาวซัลโวสูงสุดตลอดกาล')}
+                    </p>
+                    {world.allTimeLeaderboards.goals.slice(0, 5).map((e, idx) => (
+                      <div
+                        key={e.id}
+                        className={`flex items-center justify-between gap-1 px-1.5 py-1 ${
+                          e.isPlayer
+                            ? 'bg-emerald-950/70 border border-emerald-400 text-amber-300 font-bold'
+                            : 'text-slate-200'
+                        }`}
+                      >
+                        <span className="truncate">
+                          {idx + 1}. {e.name}
+                        </span>
+                        <span className="tabular-nums font-bold shrink-0">{e.careerGoals}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="pixel-panel-dark p-2.5 space-y-1.5">
+                    <p className="text-[11px] font-bold text-sky-300">
+                      {tr(language, 'Top Career Assists', 'จอมแอสซิสต์ตลอดกาล')}
+                    </p>
+                    {world.allTimeLeaderboards.assists.slice(0, 5).map((e, idx) => (
+                      <div
+                        key={e.id}
+                        className={`flex items-center justify-between gap-1 px-1.5 py-1 ${
+                          e.isPlayer
+                            ? 'bg-emerald-950/70 border border-emerald-400 text-amber-300 font-bold'
+                            : 'text-slate-200'
+                        }`}
+                      >
+                        <span className="truncate">
+                          {idx + 1}. {e.name}
+                        </span>
+                        <span className="tabular-nums font-bold shrink-0">{e.careerAssists}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="pixel-panel-dark p-2.5 space-y-1.5">
+                    <p className="text-[11px] font-bold text-amber-300">
+                      {tr(language, 'Appearances & Caps', 'ลงสนามและติดทีมชาติ')}
+                    </p>
+                    {world.allTimeLeaderboards.appearances.slice(0, 4).map((e, idx) => (
+                      <div
+                        key={`app_${e.id}`}
+                        className={`flex items-center justify-between gap-1 px-1.5 py-0.5 ${
+                          e.isPlayer ? 'text-amber-300 font-bold' : 'text-slate-200'
+                        }`}
+                      >
+                        <span className="truncate">
+                          {idx + 1}. {e.name}
+                        </span>
+                        <span className="tabular-nums font-bold shrink-0">{e.careerApps}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="pixel-panel-dark p-2.5 space-y-1.5">
+                    <p className="text-[11px] font-bold text-purple-300">
+                      {tr(language, 'Trophies & Best Season', 'แชมป์และฤดูกาลยอดเยี่ยม')}
+                    </p>
+                    {world.allTimeLeaderboards.trophies.slice(0, 4).map((e, idx) => (
+                      <div
+                        key={`trp_${e.id}`}
+                        className={`flex items-center justify-between gap-1 px-1.5 py-0.5 ${
+                          e.isPlayer ? 'text-amber-300 font-bold' : 'text-slate-200'
+                        }`}
+                      >
+                        <span className="truncate">
+                          {idx + 1}. {e.name}
+                        </span>
+                        <span className="tabular-nums font-bold shrink-0">
+                          {e.trophiesCount} / {e.bestSeasonGoals}G
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </section>
+
+              <section className="pixel-panel p-4 space-y-3">
+                <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                  <PixelIcon id="star" size={16} />
+                  <span>
+                    {tr(
+                      language,
+                      'Team of the Era & Living Club Dynasties',
+                      enforceThaiBilateralSpacing('ทีมยอดเยี่ยมแห่งยุคและวิวัฒนาการสโมสรโลก'),
+                    )}
+                  </span>
+                </h2>
+                {world.teamOfTheEraHistory && world.teamOfTheEraHistory.length > 0 ? (
+                  <div className="pixel-panel-dark p-3 space-y-2 text-xs">
+                    {(() => {
+                      const latestEra =
+                        world.teamOfTheEraHistory![world.teamOfTheEraHistory!.length - 1]!;
+                      return (
+                        <>
+                          <div className="flex items-center justify-between gap-2 text-[11px]">
+                            <span className="font-bold text-amber-300">
+                              {tr(language, 'Era', 'ยุค')} {latestEra.seasonRangeLabel}
+                            </span>
+                            <span className="text-cyan-200">
+                              {tr(language, 'Era Icon', 'นักเตะแห่งยุค')}: {latestEra.bestPlayerName}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {latestEra.xi.slice(0, 6).map((slot, sIdx) => (
+                              <span
+                                key={`${slot.role}_${sIdx}`}
+                                className={`text-[10px] px-1.5 py-0.5 border ${
+                                  slot.isPlayer
+                                    ? 'bg-amber-400 text-slate-950 border-amber-200 font-bold'
+                                    : 'bg-slate-900 text-slate-200 border-slate-700'
+                                }`}
+                              >
+                                {slot.role} {slot.name} ({slot.ovr})
+                              </span>
+                            ))}
+                          </div>
+                        </>
+                      );
+                    })()}
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400">
+                    {tr(
+                      language,
+                      'Every 4-season World Championship cycle permanently archives a global Team of the Era.',
+                      enforceThaiBilateralSpacing(
+                        'ทุกจบวัฏจักรฟุตบอลโลก 4 ฤดูกาล ระบบจะบันทึกทีมยอดเยี่ยมแห่งยุคไว้อย่างถาวร',
+                      ),
+                    )}
+                  </p>
+                )}
+
+                {world.clubEvolution && Object.keys(world.clubEvolution).length > 0 && (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                    {Object.values(world.clubEvolution)
+                      .slice()
+                      .sort((a, b) => b.titlesWon - a.titlesWon || b.wealthMomentum - a.wealthMomentum)
+                      .slice(0, 4)
+                      .map((evo) => {
+                        const evoClub = world.clubs[evo.clubId];
+                        if (!evoClub) return null;
+                        return (
+                          <div key={evo.clubId} className="pixel-panel-dark p-2 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-bold text-white truncate">
+                                {getClubDisplayName(evoClub, language)}
+                              </p>
+                              <p className="text-[10px] text-slate-400 truncate">
+                                {evo.managerName} · {getTacticalStyleLabel(evo.tacticalStyle, language)}
+                              </p>
+                            </div>
+                            <span className="text-amber-300 font-bold tabular-nums shrink-0">
+                              {evo.titlesWon}T
+                            </span>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </section>
+            </div>
           )}
         </div>
       )}
@@ -3362,6 +3873,95 @@ export function CareerHubPage({
               </p>
             </div>
 
+            {player.lastFinancialStatement && (
+              <div className="pixel-panel-dark p-3 space-y-2 text-[11px] tabular-nums">
+                <div className="flex items-center justify-between gap-2 border-b border-slate-700 pb-1">
+                  <span className="font-bold text-amber-300">
+                    {tr(
+                      language,
+                      `Financial Statement (S${player.lastFinancialStatement.season} W${player.lastFinancialStatement.startWeek}-${player.lastFinancialStatement.endWeek})`,
+                      enforceThaiBilateralSpacing(
+                        `งบการเงินรอบล่าสุด (S${player.lastFinancialStatement.season} W${player.lastFinancialStatement.startWeek}-${player.lastFinancialStatement.endWeek})`,
+                      ),
+                    )}
+                  </span>
+                  {(player.financialHistory?.length ?? 0) > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowLedgerHistory((s) => !s)}
+                      className="text-[10px] font-bold text-sky-300 underline"
+                    >
+                      {showLedgerHistory
+                        ? tr(language, 'Hide Log', 'ซ่อนประวัติ')
+                        : tr(language, `History (${player.financialHistory?.length})`, enforceThaiBilateralSpacing(`ประวัติ (${player.financialHistory?.length})`))}
+                    </button>
+                  )}
+                </div>
+                <div className="space-y-1 text-slate-300">
+                  <div className="flex justify-between">
+                    <span>{tr(language, 'Opening Balance', 'ยอดยกมา')}</span>
+                    <span className="text-white font-bold">${player.lastFinancialStatement.openingBalance.toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between text-emerald-300">
+                    <span>+ {tr(language, 'Wages & Bonuses', 'ค่าเหนื่อยและโบนัส')}</span>
+                    <span>+${(player.lastFinancialStatement.wageIncome + player.lastFinancialStatement.bonusIncome).toLocaleString()}</span>
+                  </div>
+                  {(player.lastFinancialStatement.sponsorIncome +
+                    player.lastFinancialStatement.businessIncome +
+                    player.lastFinancialStatement.rentalIncome) > 0 && (
+                    <div className="flex justify-between text-emerald-300">
+                      <span>+ {tr(language, 'Sponsors, Ventures & Rent', 'สปอนเซอร์ ธุรกิจ และค่าเช่า')}</span>
+                      <span>
+                        +$
+                        {(
+                          player.lastFinancialStatement.sponsorIncome +
+                          player.lastFinancialStatement.businessIncome +
+                          player.lastFinancialStatement.rentalIncome
+                        ).toLocaleString()}
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-rose-300">
+                    <span>- {tr(language, 'Living, Staff & Upkeep', 'ครองชีพ ทีมงาน และสัตว์เลี้ยง')}</span>
+                    <span>
+                      -$
+                      {(
+                        player.lastFinancialStatement.livingExpenses +
+                        player.lastFinancialStatement.staffExpenses +
+                        player.lastFinancialStatement.petAndUpkeepExpenses
+                      ).toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-rose-300">
+                    <span>- {tr(language, 'Tax & Agent Fees', 'ภาษีและค่านายหน้า')}</span>
+                    <span>
+                      -$
+                      {(
+                        player.lastFinancialStatement.taxPaid +
+                        player.lastFinancialStatement.agentCommissionPaid
+                      ).toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex justify-between border-t border-slate-700 pt-1 font-bold">
+                    <span className="text-amber-200">{tr(language, 'Closing Balance', 'ยอดคงเหลือสุทธิ')}</span>
+                    <span className="text-amber-300">${player.lastFinancialStatement.closingBalance.toLocaleString()}</span>
+                  </div>
+                </div>
+                {showLedgerHistory && player.financialHistory && (
+                  <div className="border-t border-slate-700 pt-1.5 space-y-1 max-h-32 overflow-y-auto">
+                    {player.financialHistory.slice(0, 6).map((stmt) => (
+                      <div key={stmt.periodKey} className="flex justify-between text-[10px] text-slate-400">
+                        <span>S{stmt.season} W{stmt.startWeek}-{stmt.endWeek}</span>
+                        <span className={stmt.netCashFlow >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+                          {stmt.netCashFlow >= 0 ? '+' : '-'}${Math.abs(stmt.netCashFlow).toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="pixel-panel-dark p-3 space-y-2 text-xs">
               <div className="flex items-center justify-between gap-2 font-bold">
                 <span className="flex items-center gap-1.5 text-slate-200">
@@ -3664,6 +4264,7 @@ export function CareerHubPage({
                 {LIFESTYLE_ASSETS.map((asset) => {
                   const owned = player.ownedAssetIds.includes(asset.id);
                   const cycle = owned ? offPitch.ventureCycles[asset.id] : undefined;
+                  const effCost = getAssetEffectiveCost(asset, player.difficultyMode);
                   return (
                     <div
                       key={asset.id}
@@ -3697,11 +4298,11 @@ export function CareerHubPage({
                       </div>
                       <div className="flex items-center justify-between pt-1">
                         <span className="text-xs font-bold text-amber-300 tabular-nums">
-                          ${asset.cost.toLocaleString()}
+                          ${effCost.toLocaleString()}
                         </span>
                         <button
                           type="button"
-                          disabled={owned || player.money < asset.cost}
+                          disabled={owned || player.money < effCost}
                           onClick={(e) => handleBuyAsset(asset.id, e)}
                           className={`pixel-btn px-3 py-1 text-xs font-bold ${
                             owned ? 'pixel-btn-emerald' : 'pixel-btn-sapphire'
@@ -3729,6 +4330,130 @@ export function CareerHubPage({
             trophies={player.trophiesWon}
             awards={player.awardsWon}
           />
+
+          {/* Retirement Statue Progress & 28-Goal Career Bucket List */}
+          {(() => {
+            const doneMap = player.legacyBucketList ?? {};
+            const doneCount = Object.keys(doneMap).length;
+            const statueTier = player.retirementStatueTier ?? computeRetirementStatueTier(doneMap);
+            const filteredBucket =
+              bucketCat === 'all'
+                ? LEGACY_BUCKET_LIST
+                : LEGACY_BUCKET_LIST.filter((item) => item.category === bucketCat);
+            const statueTitleEn =
+              statueTier === 'mythic'
+                ? 'MYTHIC IMMORTAL STATUE'
+                : statueTier === 'gold'
+                  ? 'GOLDEN LEGEND STATUE'
+                  : statueTier === 'silver'
+                    ? 'SILVER HERO STATUE'
+                    : 'BRONZE PIONEER STATUE';
+            const statueTitleTh = enforceThaiBilateralSpacing(
+              statueTier === 'mythic'
+                ? 'รูปปั้นตำนานระดับมหากาพย์ Mythic'
+                : statueTier === 'gold'
+                  ? 'รูปปั้นตำนานทองคำ'
+                  : statueTier === 'silver'
+                    ? 'รูปปั้นวีรบุรุษเงิน'
+                    : 'รูปปั้นผู้บุกเบิกสัมฤทธิ์',
+            );
+            return (
+              <section className="pixel-panel-gold p-4 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-amber-400/35 pb-3">
+                  <div className="flex items-center gap-3">
+                    <div className="pixel-well p-2 shrink-0">
+                      <PixelTrophy trophyId="retirement_statue" size={52} />
+                    </div>
+                    <div className="space-y-1">
+                      <h2 className="text-sm font-bold text-amber-300">
+                        {tr(
+                          language,
+                          `Career Bucket List & Retirement Statue (${doneCount}/${LEGACY_BUCKET_LIST.length})`,
+                          enforceThaiBilateralSpacing(
+                            `ทำเนียบภารกิจเกียรติยศและรูปปั้นตำนาน (${doneCount}/${LEGACY_BUCKET_LIST.length})`,
+                          ),
+                        )}
+                      </h2>
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-pixel text-[10px] bg-slate-950/90 text-amber-300 border border-amber-400/50 px-2 py-0.5">
+                          {tr(language, statueTitleEn, statueTitleTh)}
+                        </span>
+                        {(player.legendBadges ?? []).map((bid) => {
+                          const def = LEGEND_BADGE_CATALOG[bid];
+                          if (!def) return null;
+                          return (
+                            <span
+                              key={bid}
+                              className="text-[10px] font-bold bg-rose-950 text-amber-200 border border-amber-400 px-2 py-0.5"
+                            >
+                              {tr(language, def.nameEn, def.nameTh)}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { id: 'all', en: 'All', th: 'ทั้งหมด' },
+                        { id: 'club', en: 'Club', th: 'สโมสร' },
+                        { id: 'stats', en: 'Stats', th: 'สถิติ' },
+                        { id: 'international', en: 'Intl', th: 'ทีมชาติ' },
+                        { id: 'individual', en: 'Awards', th: 'รางวัล' },
+                        { id: 'wealth', en: 'Wealth', th: 'ทรัพย์สิน' },
+                        { id: 'legend', en: 'Legend', th: 'ตำนาน' },
+                      ] as const
+                    ).map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          pixelAudio.playSfx('click');
+                          setBucketCat(cat.id);
+                        }}
+                        className={`pixel-btn px-2 py-1 text-[10px] font-bold ${
+                          bucketCat === cat.id ? 'pixel-btn-gold' : 'pixel-btn-slate'
+                        }`}
+                      >
+                        {tr(language, cat.en, cat.th)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 max-h-80 overflow-y-auto pr-1">
+                  {filteredBucket.map((item) => {
+                    const completedAt = doneMap[item.id];
+                    const unlocked = Boolean(completedAt);
+                    return (
+                      <div
+                        key={item.id}
+                        className={`p-2.5 border-2 flex items-start gap-2.5 ${
+                          unlocked ? 'pixel-panel-emerald' : 'pixel-panel-dark opacity-65'
+                        }`}
+                      >
+                        <PixelIcon id={unlocked ? item.icon : 'lock'} size={18} className="shrink-0 mt-0.5" />
+                        <div className="min-w-0 space-y-0.5">
+                          <p className="text-xs font-bold text-white leading-snug">
+                            {tr(language, item.nameEn, item.nameTh)}
+                          </p>
+                          <p className="text-[11px] text-slate-300 leading-snug">
+                            {tr(language, item.descEn, item.descTh)}
+                          </p>
+                          <p className="text-[10px] font-bold text-amber-300 tabular-nums">
+                            +${item.cashReward.toLocaleString()} · +{item.fameReward} {tr(language, 'Fame', 'ชื่อเสียง')}
+                            {completedAt ? ` · S${completedAt.season}` : ''}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })()}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <section className="pixel-panel p-4 space-y-2.5">

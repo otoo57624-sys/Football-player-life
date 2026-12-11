@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { enforceThaiBilateralSpacing, tr } from '../../data/i18n';
+import { LEGACY_BUCKET_LIST, computeRetirementStatueTier } from '../../data/legacyBucketList';
 import { pixelAudio } from '../../engine/audio';
 import { resolveFixtureClub } from '../../engine/careerEngine';
+import { DIFFICULTY_PROFILES, LEGEND_BADGE_CATALOG } from '../../engine/difficultyConfig';
 import { formatCleanClubShortCode } from '../../engine/worldGen';
 import type {
   Club,
@@ -17,6 +19,7 @@ import type {
 import { AnimatedNumber, usePixelFx } from '../PixelFx';
 import { PixelIcon } from '../PixelIcon';
 import { PixelPortrait } from '../PixelPortrait';
+import { PixelTrophy } from '../PixelTrophy';
 import { TeamBanner } from '../TeamBanner';
 import { TrophyCabinetPanel } from '../TrophyCabinetPanel';
 
@@ -215,6 +218,82 @@ export function EndingPage({
           </div>
         </div>
 
+        {/* Retirement Statue, Legacy Bucket List & Legend Badges */}
+        {(() => {
+          const bktCount = Object.keys(player.legacyBucketList ?? {}).length;
+          const statueTier =
+            player.retirementStatueTier ?? computeRetirementStatueTier(player.legacyBucketList);
+          const diffProf = DIFFICULTY_PROFILES[player.difficultyMode ?? 'normal'];
+          const badges = player.legendBadges ?? [];
+          const tierBorder =
+            statueTier === 'mythic'
+              ? 'pixel-mythic-frame'
+              : statueTier === 'gold'
+                ? 'pixel-panel-gold'
+                : statueTier === 'silver'
+                  ? 'pixel-panel border-cyan-400'
+                  : 'pixel-panel border-amber-700';
+          const tierNameEn =
+            statueTier === 'mythic'
+              ? 'MYTHIC IMMORTAL STATUE'
+              : statueTier === 'gold'
+                ? 'GOLDEN LEGEND STATUE'
+                : statueTier === 'silver'
+                  ? 'SILVER HERO STATUE'
+                  : 'BRONZE PIONEER STATUE';
+          const tierNameTh = enforceThaiBilateralSpacing(
+            statueTier === 'mythic'
+              ? 'รูปปั้นตำนานระดับมหากาพย์ Mythic'
+              : statueTier === 'gold'
+                ? 'รูปปั้นตำนานทองคำ'
+                : statueTier === 'silver'
+                  ? 'รูปปั้นวีรบุรุษเงิน'
+                  : 'รูปปั้นผู้บุกเบิกสัมฤทธิ์',
+          );
+          return (
+            <div className={`${tierBorder} p-4 text-left flex flex-col sm:flex-row items-center gap-4`}>
+              <div className="pixel-well p-2.5 shrink-0 flex flex-col items-center">
+                <PixelTrophy trophyId="retirement_statue" size={64} />
+              </div>
+              <div className="flex-1 min-w-0 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-pixel text-[10px] text-amber-300">
+                    {tr(language, tierNameEn, tierNameTh)}
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 bg-slate-900 border border-slate-600 text-sky-200">
+                    {tr(language, diffProf.nameEn, diffProf.nameTh)}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-200 tabular-nums">
+                  {tr(
+                    language,
+                    `Career Bucket List Milestones Completed: ${bktCount} / ${LEGACY_BUCKET_LIST.length}`,
+                    enforceThaiBilateralSpacing(
+                      `ภารกิจทำเนียบเกียรติยศสำเร็จ: ${bktCount} / ${LEGACY_BUCKET_LIST.length}`,
+                    ),
+                  )}
+                </p>
+                {badges.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {badges.map((bid) => {
+                      const def = LEGEND_BADGE_CATALOG[bid];
+                      if (!def) return null;
+                      return (
+                        <span
+                          key={bid}
+                          className="text-[10px] font-bold px-2 py-0.5 bg-rose-950 border border-amber-400 text-amber-200"
+                        >
+                          {tr(language, def.nameEn, def.nameTh)}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Career Silverware Cabinet Preview */}
         <div className="text-left pt-2">
           <TrophyCabinetPanel
@@ -226,6 +305,81 @@ export function EndingPage({
             compact
           />
         </div>
+
+        {/* Post-Retirement World All-Time Records & Team of the Era */}
+        {world.allTimeLeaderboards && (
+          <div className="pixel-panel p-4 text-left space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sky-400/35 pb-2">
+              <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                <PixelIcon id="crown" size={16} />
+                <span>
+                  {tr(
+                    language,
+                    'All-Time World Records & Team of the Era',
+                    enforceThaiBilateralSpacing('ทำเนียบสถิติโลกตลอดกาลและทีมยอดเยี่ยมแห่งยุค'),
+                  )}
+                </span>
+              </h2>
+              <span className="text-[11px] text-sky-200 tabular-nums">
+                {tr(
+                  language,
+                  `${world.teamOfTheEraHistory?.length ?? 0} Archived Eras`,
+                  enforceThaiBilateralSpacing(`บันทึกทำเนียบ ${world.teamOfTheEraHistory?.length ?? 0} ยุคสมัย`),
+                )}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+              {(
+                [
+                  { titleEn: 'All-Time Goals', titleTh: 'ดาวยิงตลอดกาล', list: world.allTimeLeaderboards.goals, val: (e: { careerGoals: number }) => `${e.careerGoals}` },
+                  { titleEn: 'All-Time Assists', titleTh: 'แอสซิสต์ตลอดกาล', list: world.allTimeLeaderboards.assists, val: (e: { careerAssists: number }) => `${e.careerAssists}` },
+                  { titleEn: 'Most Appearances', titleTh: 'ลงสนามสูงสุด', list: world.allTimeLeaderboards.appearances, val: (e: { careerApps: number }) => `${e.careerApps}` },
+                  { titleEn: 'Most Trophies', titleTh: 'แชมป์มากที่สุด', list: world.allTimeLeaderboards.trophies, val: (e: { trophiesCount: number }) => `${e.trophiesCount}` },
+                ]
+              ).map((col) => (
+                <div key={col.titleEn} className="pixel-panel-dark p-2.5 space-y-1">
+                  <p className="text-[11px] font-bold text-emerald-300">{tr(language, col.titleEn, col.titleTh)}</p>
+                  {col.list.slice(0, 3).map((e, i) => (
+                    <div
+                      key={`${col.titleEn}_${e.id}`}
+                      className={`flex items-center justify-between gap-1 px-1 py-0.5 text-[11px] ${
+                        e.isPlayer ? 'bg-amber-500/20 text-amber-200 font-bold' : 'text-slate-300'
+                      }`}
+                    >
+                      <span className="truncate">{i + 1}. {e.name}</span>
+                      <span className="tabular-nums shrink-0 font-bold">{col.val(e)}</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+
+            {world.teamOfTheEraHistory && world.teamOfTheEraHistory.length > 0 && (
+              <div className="pixel-panel-dark p-2.5 space-y-1.5 text-xs">
+                <p className="text-[11px] font-bold text-sky-300">
+                  {tr(language, 'Archived Teams of the Era', 'ทีมยอดเยี่ยมแห่งยุคที่จารึกไว้')}
+                </p>
+                <div className="space-y-1 max-h-28 overflow-y-auto">
+                  {world.teamOfTheEraHistory.slice(-4).map((era) => {
+                    const champNation = world.nations.find((n) => n.id === era.worldChampionNationId);
+                    return (
+                      <div key={era.eraIndex} className="flex flex-wrap items-center justify-between gap-2 text-[11px] border-b border-slate-800 pb-1">
+                        <span className="text-amber-300 font-bold">{era.seasonRangeLabel}</span>
+                        <span className="text-slate-200">{tr(language, 'Icon', 'ตำนานยุค')}: {era.bestPlayerName}</span>
+                        {champNation && (
+                          <span className="text-emerald-300">
+                            WC: {tr(language, champNation.nameEn, champNation.nameTh)}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Post-Retirement Head Coach Pathway Selector */}
         <div className="pixel-panel p-4 text-left space-y-3">

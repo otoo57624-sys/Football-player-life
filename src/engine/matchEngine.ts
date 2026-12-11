@@ -1,6 +1,7 @@
 import { computeTalentModifiers } from '../data/birthTalentsCatalog';
 import { isDreamTeamClub, pickDreamTeamBanter } from '../data/dreamTeamCatalog';
 import { enforceThaiBilateralSpacing } from '../data/i18n';
+import { getDifficultyProfile } from './difficultyConfig';
 import { createRng } from './prng';
 import type {
   BallEventKind,
@@ -626,9 +627,12 @@ export function createMatchSession(params: {
   awayClub: Club;
   player: PlayerState;
   seed: string;
+  rivalInOpponentClub?: MatchSession['rivalInOpponentClub'];
 }): MatchSession {
-  const { fixture, homeClub, awayClub, player, seed } = params;
+  const { fixture, homeClub, awayClub, player, seed, rivalInOpponentClub } = params;
   const rng = createRng(`MATCH::${seed}::${fixture.id}`);
+  const difficultyMode = player.difficultyMode ?? 'normal';
+  const diffProfile = getDifficultyProfile(difficultyMode);
   const isHomeUser = fixture.isNationalTeam
     ? fixture.homeClubId === `nat_${player.birth.nationId}`
     : fixture.homeClubId === player.contract.clubId;
@@ -656,7 +660,11 @@ export function createMatchSession(params: {
   const derbyPrefixTh = fixture.isDerby ? 'ศึกดาร์บีแมตช์! ' : fixture.isNationalTeam ? 'ศึกทีมชาติ! ' : '';
 
   const oppClubObj = isHomeUser ? awayClub : homeClub;
-  const scoutingReport = buildOppositionScoutingReport(oppClubObj);
+  const rawScouting = buildOppositionScoutingReport(oppClubObj);
+  const scoutingReport = {
+    ...rawScouting,
+    oppStrength: Math.min(99, rawScouting.oppStrength + diffProfile.aiOpponentRatingBoost),
+  };
   const defaultOffBall =
     player.primaryRole === 'GK'
       ? 'hold_conserve'
@@ -684,6 +692,8 @@ export function createMatchSession(params: {
 
   return {
     fixture,
+    difficultyMode,
+    rivalInOpponentClub,
     isHomeUser,
     homeClub,
     awayClub,
@@ -769,6 +779,17 @@ export function createMatchSession(params: {
           type: 'info',
           textEn: `[${banter.speakerName}] ${banter.textEn}`,
           textTh: enforceThaiBilateralSpacing(`[${banter.speakerName}] ${banter.textTh}`),
+        });
+      }
+      if (rivalInOpponentClub) {
+        list.unshift({
+          id: 'c_rival_pre',
+          minute: 0,
+          type: 'info',
+          textEn: `RIVAL CLASH! Lifelong prodigy ${rivalInOpponentClub.rivalName} (OVR ${rivalInOpponentClub.rivalOvr}) starts for ${oppClubObj.name}!`,
+          textTh: enforceThaiBilateralSpacing(
+            `ศึกคู่แข่งตลอดกาล! ${rivalInOpponentClub.rivalName} (OVR ${rivalInOpponentClub.rivalOvr}) นำทัพ ${oppClubObj.nameTh ?? oppClubObj.name} ดวลกับคุณโดยตรงในนัดนี้`,
+          ),
         });
       }
       return list;
@@ -2863,7 +2884,10 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
   next.aiTacticalState = aiState;
 
   // Move ball & players dynamically on the 2D pitch
-  const aiAttMod = aiState.mentality === 'attacking' ? 3 : aiState.mentality === 'defensive' ? -2 : 0;
+  const diffAiBoost = !next.isManagerMatch
+    ? getDifficultyProfile(next.difficultyMode ?? player.difficultyMode).aiOpponentRatingBoost
+    : 0;
+  const aiAttMod = (aiState.mentality === 'attacking' ? 3 : aiState.mentality === 'defensive' ? -2 : 0) + diffAiBoost;
   const aiSubEnergyBoost = aiState.subsUsed * 0.8;
   const mgrTacAttackMod = next.isManagerMatch
     ? (next.mentality === 'attacking' ? 3.5 : next.mentality === 'defensive' ? -2.5 : 0) +
@@ -3406,13 +3430,15 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
     const homeGoalChance =
       next.ballX >= 64
         ? 0.026 +
-          (next.homeClub.attackRating - next.awayClub.defenseRating) * 0.001 +
+          (next.homeClub.attackRating - next.awayClub.defenseRating + (next.isHomeUser ? -diffAiBoost * 0.5 : diffAiBoost)) *
+            0.001 +
           (next.isHomeUser ? mgrOffBonus : -mgrDefBonus)
         : 0;
     const awayGoalChance =
       next.ballX <= 36
         ? 0.025 +
-          (next.awayClub.attackRating - next.homeClub.defenseRating) * 0.001 +
+          (next.awayClub.attackRating - next.homeClub.defenseRating + (!next.isHomeUser ? -diffAiBoost * 0.5 : diffAiBoost)) *
+            0.001 +
           (!next.isHomeUser ? mgrOffBonus : -mgrDefBonus)
         : 0;
 
@@ -3724,7 +3750,7 @@ export function resolveHighlightChoice(
       heroicCutIn: null,
     };
   }
-  const timingResult = evaluatePrecisionTiming(timingCursor);
+  const timingResult = evaluatePrecisionTiming(timingCursor, session.difficultyMode);
   const effectiveOdds =
     option.successOdds >= 100
       ? 100

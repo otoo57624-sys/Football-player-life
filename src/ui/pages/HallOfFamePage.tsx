@@ -1,7 +1,9 @@
 import { useState, type CSSProperties } from 'react';
 import { I18N, enforceThaiBilateralSpacing, tr } from '../../data/i18n';
+import { LEGACY_BUCKET_LIST } from '../../data/legacyBucketList';
 import { NATIONS } from '../../data/worldCatalog';
 import { pixelAudio } from '../../engine/audio';
+import { DIFFICULTY_PROFILES, LEGEND_BADGE_CATALOG } from '../../engine/difficultyConfig';
 import { COACHING_LICENSE_LABELS } from '../../engine/managerCareerEngine';
 import type { HallOfFameEntry, Language } from '../../engine/types';
 import { AnimatedNumber, PixelStatBar } from '../PixelFx';
@@ -123,9 +125,20 @@ export function HallOfFamePage({ language, entries, onBack }: HallOfFamePageProp
                 </div>
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className={`font-pixel text-[10px] px-2 py-0.5 border ${rankBadgeCls}`}>
-                      #{idx + 1}
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className={`font-pixel text-[10px] px-2 py-0.5 border ${rankBadgeCls}`}>
+                        #{idx + 1}
+                      </span>
+                      {entry.difficultyMode && (
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 bg-slate-900 border border-slate-600 text-sky-200">
+                          {tr(
+                            language,
+                            DIFFICULTY_PROFILES[entry.difficultyMode].nameEn,
+                            DIFFICULTY_PROFILES[entry.difficultyMode].nameTh,
+                          )}
+                        </span>
+                      )}
+                    </div>
                     <PixelNationCrest nation={nation} size={18} />
                   </div>
                   <h2 className="text-base font-bold text-white truncate">{entry.name}</h2>
@@ -139,6 +152,38 @@ export function HallOfFamePage({ language, entries, onBack }: HallOfFamePageProp
                       `${entry.primaryRole} · OVR ${entry.peakOvr} · ${entry.careerAppearances} นัด · ${entry.careerGoals} ประตู · ${entry.trophiesCount} ถ้วยแชมป์`,
                     )}
                   </p>
+
+                  {(entry.retirementStatueTier || entry.legacyBucketCount !== undefined) && (
+                    <div className="flex items-center gap-2 text-[11px] bg-slate-950/75 border border-amber-500/35 px-2 py-1">
+                      <PixelTrophy trophyId="retirement_statue" size={20} />
+                      <span className="text-amber-200 font-bold uppercase">
+                        {entry.retirementStatueTier ?? 'bronze'}
+                      </span>
+                      {entry.legacyBucketCount !== undefined && (
+                        <span className="text-slate-300 tabular-nums">
+                          · {entry.legacyBucketCount}/{LEGACY_BUCKET_LIST.length}{' '}
+                          {tr(language, 'Bucket Goals', 'เป้าหมายตำนาน')}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {entry.legendBadges && entry.legendBadges.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {entry.legendBadges.map((bid) => {
+                        const def = LEGEND_BADGE_CATALOG[bid];
+                        if (!def) return null;
+                        return (
+                          <span
+                            key={bid}
+                            className="text-[9px] font-bold px-1.5 py-0.5 bg-rose-950 border border-amber-400 text-amber-200"
+                          >
+                            {tr(language, def.nameEn, def.nameTh)}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   {mgrRec && licLabel && (
                     <div className="pixel-panel-dark p-2 flex items-center gap-2 text-[11px]">

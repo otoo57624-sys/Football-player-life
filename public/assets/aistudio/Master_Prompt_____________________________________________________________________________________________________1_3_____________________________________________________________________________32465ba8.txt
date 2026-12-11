@@ -1,0 +1,74 @@
+# MASTER PROMPT: ULTIMATE FOOTBALL LIFE SIMULATOR — ENDLESS CAREER & LIVING FOOTBALL WORLD (UNIFIED EDITION)
+
+Act as a Principal Game Systems Architect, Football Simulation Designer, Career Progression Specialist, Economy Balancer, Narrative Designer, and Senior TypeScript/React Engineer. Deliver **studio-grade, production-ready `TypeScript` + `React` code** that expands the game into an endlessly replayable `15`–`30+` season living football world—with strict `TypeScript`, zero `any` type shortcuts, zero stub/placeholder logic, zero duplicated systems, and 100% backward save-file compatibility.
+
+---
+
+## 1. REPOSITORY AUDIT & STRICT PRESERVATION
+
+Before modifying any files, inspect the entire repository and read `PROGRESS.md` to map existing state schemas, calendar mechanics, starting club offers, match simulation, club databases, retirement/injury flows, and UI components so you reuse and extend existing modules cleanly rather than duplicating them:
+* **Preserve All Existing Features & Clubs:** Keep the existing randomized starting club contract offer system, all existing clubs (including `Dream Team` and its established roster/identity), match speeds (`1x`–`5x`), viewport scaling (`Auto-Fit` and `Manual 50%`–`150%`), settings, procedural chiptune audio, injury/rehab systems, business/pet systems, and post-retirement club founder/manager systems intact.
+* **Preserve Core Project Standards:**
+  * Display only `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) on the Title screen.
+  * Keep the **Pixel Gear Settings Button** accessible on **every single screen and modal**.
+  * Keep birth nation, football culture tier, family background, dominant foot, and innate talents strictly non-selectable (rolled by seed with unlimited free rerolls) alongside the prominent gold-bordered motto plaque (`"ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!"` / `"You don't need to be born with everything—building your legacy from nothing is far more thrilling!"`).
+  * Maintain **100% bespoke `16`-bit pixel-art visuals** (`image-rendering: pixelated`, `shape-rendering="crispEdges"`) with **zero Unicode emojis anywhere**.
+  * Maintain **100% Thai/English bilingual parity** with **strict spaces both before and after every number and English/Latin word inside Thai strings**.
+
+---
+
+## 2. FIXTURE-DRIVEN `1`–`3` WEEK CALENDAR, ACTION QUOTA & WEEKLY ECONOMY
+
+1. **Dynamic Match-to-Match Calendar Advancement:**
+   * Advance the calendar dynamically to the next meaningful football fixture (`1` week for congested cup/league schedules, `2` weeks for standard league intervals, `3` weeks for international/cup breaks)—never skipping an unplayed mandatory match.
+2. **Exact Action Point Quota (`Weeks Elapsed × 3`):**
+   * Grant **`3` Action Points per elapsed week** (`1` week = `3` AP, `2` weeks = `6` AP, `3` weeks = `9` AP) alongside corresponding free rest opportunities without consuming training quota, and display a clear localized summary of elapsed weeks and unlocked actions.
+3. **Auditable Weekly Financial Accounting (`Weeks Elapsed × Weekly Cash Flow`):**
+   * Multiply all recurring income (**wages, appearance/goal/assist bonuses, sponsorship retainers, business profits, rental income**) and recurring expenses (**living costs, personal staff salaries, pet upkeep, agent fees, taxes**) by the exact number of elapsed weeks.
+   * Show a clear breakdown (`Opening Balance`, `Total Income`, `Bonuses`, `Total Expenses`, `Closing Balance`) and prevent duplicate financial processing when saving, loading, or advancing the same period.
+
+---
+
+## 3. CAREER DIFFICULTY & CHALLENGE MODES (`NORMAL` / `HARDCORE` / `LEGEND`)
+
+Introduce three balanced career difficulty modes selectable when starting a new career:
+* **Normal (`ปกติ`):** Balanced attribute growth, fair match difficulty, forgiving performance windows, achievable financial milestones, and accessible club ownership progression.
+* **Hardcore (`ยาก`):** Slower attribute XP curve, sharper opponent behavior, stricter manager expectations, higher taxes/financial pressure, and tougher business/ownership capital thresholds.
+* **Legend (`ตำนาน`):** Tight precision timing windows, highly competitive top-flight opponents, meaningful physical decline after age `31`, prestige-gated ownership opportunities, and exclusive **Legend Hall-of-Fame Badges**—without arbitrary unfair punishment.
+
+---
+
+## 4. LEGACY BUCKET LIST, LIFELONG RIVALS & INTERNATIONAL CYCLES
+
+1. **Legacy Bucket List & Hall of Fame (`25+` Persistent Career Milestones):**
+   * Track `25+` career milestones persistently (awarded once, never duplicated): winning league titles in `3+` countries, winning the European Champions Cup, winning the **World Golden Ball**, reaching `300` and `500` career goals, major assist milestones, captaining a club for `5+` seasons, winning the **World Football Championship**, becoming a club's all-time top scorer, breaking national records, winning trophies with underdogs, and building a successful club after retirement.
+   * Grant tangible rewards: cash bonuses, reputation increases, unique traits, exclusive `16`-bit pixel trophies, Hall of Fame induction, and a **Retirement Statue**.
+2. **Lifelong AI Prodigy Rivals (`1`–`2` Generational Rivals):**
+   * Generate `1`–`2` independent AI prodigy rivals from the player's generation with their own attributes, potential, personality, preferred position, transfer history, seasonal stats, and trophy cabinet.
+   * Rivals transfer independently between clubs, compete for Golden Boot and Golden Ball awards, experience form swings, spark contextual media headlines, and create memorable head-to-head clashes without staying artificially glued to the player's club.
+3. **4-Year International Football & World Championship Cycle:**
+   * Simulate national team call-ups, qualification campaigns, continental championships, friendlies, and the quadrennial **World Football Championship** (`4`-year cycle)—driven by nationality, form, reputation, and squad needs, with clean fixture scheduling and national career records.
+
+---
+
+## 5. LIVING FOOTBALL WORLD, GENERATIONAL AI & HISTORICAL ERAS
+
+1. **Dynamic Club, Manager & Transfer Market Evolution:**
+   * AI clubs evolve over time—improving or declining financially and sportingly, competing for promotion/relegation, developing tactical identities, promoting youth academy prospects, and making realistic transfers/loans/renewals based on budget, squad depth, age, potential, and tactical fit (preventing unrealistic mass transfers or infinite financial inflation).
+   * AI managers get hired, sacked, build reputations, and enforce tactical preferences that directly affect squad selection and playing opportunities.
+2. **Persistent Multi-Generation Footballers & Historical Record Books:**
+   * Continuously generate new youth cohorts and wonderkids as older stars age and retire, maintaining fast performance across `30+` seasons without unbounded memory bloat.
+   * Preserve permanent **All-Time Leaderboards & Historical Records** (all-time goals, assists, appearances, trophies, league titles, caps, longest scoring streaks, best single seasons, club legends, national legends, and Team-of-the-Era awards) accessible both during play and after retirement.
+3. **Procedural Contextual Media, Career Decisions & Club Dynasty Growth:**
+   * Generate contextual headlines, press interviews, transfer rumors, captaincy offers, sponsor negotiations, and high-stakes career dilemmas (loyalty vs. giant club move, playing time vs. wages, personal records vs. team trophies) with meaningful trade-offs and deterministic seeds.
+   * Extend post-retirement club ownership with long-term stadium, academy, training, scouting, and branding investments capable of elevating a small club into a global powerhouse.
+4. **Anti-Grind Long-Term Balance:**
+   * Ensure every season brings fresh storylines, rivalries, records, and comeback paths—avoiding repetitive filler tasks, artificial waiting, or runaway stat/economy inflation.
+
+---
+
+## 6. SAVE MIGRATION, TESTING & HANDOVER
+
+1. Implement backward-compatible save migrations with safe defaults so existing saves load seamlessly without losing progress or duplicating weekly transactions.
+2. Run `npm run typecheck`, the full automated test suite, and `npm run build`, verifying `1`–`3` week progression, exact weekly finances, difficulty modes, rivals, multi-generation AI, international cycles, leaderboards, post-retirement ownership, and Thai/English localization (`zero` Unicode emojis and strict Thai bilateral spacing).
+3. Update `PROGRESS.md` in both English and Thai once all checks pass with zero errors.

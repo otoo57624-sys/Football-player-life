@@ -1,7 +1,9 @@
 import { enforceThaiBilateralSpacing } from '../data/i18n';
+import { getDifficultyProfile } from './difficultyConfig';
 import { createRng } from './prng';
 import type {
   Club,
+  DifficultyMode,
   HalftimeAdjustment,
   HighlightScenarioType,
   MatchScoutingReport,
@@ -507,7 +509,10 @@ export function generateHighlightTacticalCue(
   };
 }
 
-export function evaluatePrecisionTiming(timingCursor?: number): {
+export function evaluatePrecisionTiming(
+  timingCursor?: number,
+  difficultyMode?: DifficultyMode,
+): {
   grade: 'sweet_spot' | 'good' | 'mistimed';
   oddsDelta: number;
   ratingDelta: number;
@@ -516,13 +521,14 @@ export function evaluatePrecisionTiming(timingCursor?: number): {
   if (timingCursor === undefined || !Number.isFinite(timingCursor)) {
     return { grade: 'good', oddsDelta: 0, ratingDelta: 0, score: 50 };
   }
+  const prof = getDifficultyProfile(difficultyMode);
   const clamped = Math.max(0, Math.min(1, timingCursor));
   const dist = Math.abs(clamped - 0.5);
   const score = Math.round((1 - dist * 2) * 100);
-  if (dist <= 0.13) {
+  if (dist <= prof.sweetSpotHalfWidth) {
     return { grade: 'sweet_spot', oddsDelta: 11, ratingDelta: 0.15, score };
   }
-  if (dist <= 0.29) {
+  if (dist <= prof.goodWindowHalfWidth) {
     return { grade: 'good', oddsDelta: 3, ratingDelta: 0, score };
   }
   return { grade: 'mistimed', oddsDelta: -10, ratingDelta: -0.1, score };

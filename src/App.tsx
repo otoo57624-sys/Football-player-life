@@ -24,6 +24,7 @@ import type {
   AppearanceConfig,
   BirthDestiny,
   CustomClubDraft,
+  DifficultyMode,
   Fixture,
   GameScreen,
   Gender,
@@ -224,6 +225,7 @@ export function App() {
     preferredPosition: PositionGroup;
     appearance: AppearanceConfig;
     birth: BirthDestiny;
+    difficultyMode?: DifficultyMode;
   }) => {
     const newWorld = generateWorldUniverse(params.birth.seed, params.gender, params.birth);
     const newPlayer = createInitialPlayerState({ ...params, world: newWorld });
@@ -263,12 +265,27 @@ export function App() {
     if (!player || !world) return;
     const homeClub = resolveFixtureClub(fixture.homeClubId, world);
     const awayClub = resolveFixtureClub(fixture.awayClubId, world);
+    const isHomeUser = fixture.isNationalTeam
+      ? fixture.homeClubId === `nat_${player.birth.nationId}`
+      : fixture.homeClubId === player.contract.clubId;
+    const oppClubId = isHomeUser ? fixture.awayClubId : fixture.homeClubId;
+    const matchedRival = !fixture.isNationalTeam
+      ? (world.prodigyRivals ?? []).find((r) => r.currentClubId === oppClubId)
+      : undefined;
     const session = createMatchSession({
       fixture,
       homeClub,
       awayClub,
       player,
       seed: world.seed,
+      rivalInOpponentClub: matchedRival
+        ? {
+            rivalId: matchedRival.id,
+            rivalName: matchedRival.name,
+            rivalOvr: matchedRival.ovr,
+            rivalGoals: 0,
+          }
+        : null,
     });
     setMatchSession(session);
     setScreen('MATCH');
@@ -512,7 +529,12 @@ export function App() {
               onUpdateState={(nextPlayer, nextWorld, nextMgr) => {
                 setPlayer(nextPlayer);
                 setWorld(nextWorld);
-                if (nextMgr !== undefined) setManagerMode(nextMgr);
+                if (nextMgr !== undefined) {
+                  setManagerMode(nextMgr);
+                  if (nextMgr && nextPlayer.retired) {
+                    setHofEntries(updateHallOfFameManagerRecord(nextPlayer, nextMgr, nextWorld));
+                  }
+                }
                 persistActiveState(
                   nextPlayer,
                   nextWorld,

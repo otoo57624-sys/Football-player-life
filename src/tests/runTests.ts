@@ -54,6 +54,7 @@ import {
   getTrackTitle,
   getTracksByMood,
 } from '../data/musicCatalog.ts';
+import { LEGACY_BUCKET_LIST, computeRetirementStatueTier, evaluateLegacyBucketList } from '../data/legacyBucketList.ts';
 import {
   TROPHY_BY_ID,
   TROPHY_COMPENDIUM,
@@ -85,6 +86,7 @@ import {
   createManagerModeFromCareer,
   generateStartingClubOffers,
   generateTransferOffers,
+  getAssetEffectiveCost,
   getAttributeXpThreshold,
   getBootRepairCost,
   getEffectivePotentialCeiling,
@@ -92,6 +94,7 @@ import {
   getWeeklyTaxRate,
   hasPlayableMatchInWeek,
   normalizeLoadedSlot,
+  previewNextFixtureAdvance,
   purchaseLifestyleAsset,
   repairMatchBoots,
   resolveFixtureClub,
@@ -101,7 +104,17 @@ import {
   simulateManagerMatchWeek,
   updateHallOfFameManagerRecord,
 } from '../engine/careerEngine.ts';
+import { DIFFICULTY_PROFILES, evaluateLegendBadges } from '../engine/difficultyConfig.ts';
 import {
+  buildInternationalCycleState,
+  resolveSeasonWorldCupAndContinentalCycle,
+} from '../engine/internationalCycleEngine.ts';
+import {
+  evolveLivingWorldSeason,
+  stepRivalsWeekly,
+} from '../engine/rivalsAndHistoryEngine.ts';
+import {
+  CLUB_FACILITY_META,
   COACHING_LICENSE_ORDER,
   FORMATION_LAYOUTS,
   MANAGER_FORMATIONS,
@@ -112,9 +125,11 @@ import {
   enrollCoachingLicenseCourse,
   finalizeManagerMatch,
   getNextManagerFixture,
+  getOwnershipUpgradeCost,
   promoteAcademyWonderkid,
   setManagerTactics,
   toggleSquadStarter,
+  upgradeOwnedClubFacility,
 } from '../engine/managerCareerEngine.ts';
 import {
   applyManagerTouchlineShout,
@@ -185,6 +200,7 @@ import type {
   Gender,
   MatchSession,
   PlayerRole,
+  PlayerState,
   SaveSlot,
   SettingsState,
   SquadRole,
@@ -1173,15 +1189,27 @@ function testProgressionBalanceOverhaul(): void {
     world,
   });
   const club = world.clubs[player.contract.clubId]!;
-  assert.equal(player.weeklyActionsRemaining, 9);
+  assert.ok(
+    player.weeklyActionsRemaining === 3 ||
+      player.weeklyActionsRemaining === 6 ||
+      player.weeklyActionsRemaining === 9,
+  );
+  assert.equal(player.weeklyActionsRemaining, player.allocatedBlockActions);
   assert.equal(player.weeklyFreeRestsUsed, 0);
   assert.equal(player.weeklyPaidPhysiosUsed, 0);
   assert.equal(player.weeklyFreeRestUsed, false);
   assert.equal(player.weeklyPaidPhysioUsed, false);
   assert.equal(player.bootDurability, 100);
 
-  // 1. Free rest cap (3/block, +20 energy, costs 1 AP) + Paid Physio Clinic cap (3/block, +10 energy, costs funds)
-  let curP = { ...player, energy: 15, money: 50000 };
+  // 1. Free rest cap (3/block, +20 energy, costs 0 AP!) + Paid Physio Clinic cap (3/block, +10 energy, costs 1 AP + funds)
+  let curP: PlayerState = {
+    ...player,
+    energy: 15,
+    money: 50000,
+    weeklyActionsRemaining: 9,
+    allocatedBlockActions: 9,
+    allocatedFreeRests: 3,
+  };
   for (let i = 1; i <= 3; i++) {
     const restRes = applyTraining(curP, 'recovery', club);
     assert.equal(restRes.blockedReason, undefined, `Free rest #${i} should succeed`);
@@ -1189,7 +1217,7 @@ function testProgressionBalanceOverhaul(): void {
     assert.equal(curP.weeklyFreeRestsUsed, i);
   }
   assert.equal(curP.weeklyFreeRestUsed, true);
-  assert.equal(curP.weeklyActionsRemaining, 6);
+  assert.equal(curP.weeklyActionsRemaining, 9, 'Free rest must cost 0 AP');
   const rest4 = applyTraining(curP, 'recovery', club);
   assert.equal(rest4.blockedReason, 'rest_limit', 'Fourth free rest in the same 3-week block must be blocked');
 
@@ -1202,24 +1230,27 @@ function testProgressionBalanceOverhaul(): void {
     assert.equal(curP.weeklyPaidPhysiosUsed, i);
   }
   assert.equal(curP.weeklyPaidPhysioUsed, true);
-  assert.equal(curP.weeklyActionsRemaining, 3);
+  assert.equal(curP.weeklyActionsRemaining, 6);
   const physio4 = applyTraining(curP, 'physio_clinic', club);
   assert.equal(physio4.blockedReason, 'physio_limit', 'Fourth paid physio clinic in the same 3-week block must be blocked');
 
-  // Remaining 3 actions succeed (total 9/9), 10th action blocked by no_actions until advanceWeek resets to 9
-  const act7 = applyTraining(curP, 'shooting', club);
-  assert.equal(act7.blockedReason, undefined);
-  const act8 = applyTraining(act7.player, 'passing', club);
-  assert.equal(act8.blockedReason, undefined);
-  const act9 = applyTraining(act8.player, 'dribbling', club);
-  assert.equal(act9.blockedReason, undefined);
-  assert.equal(act9.player.weeklyActionsRemaining, 0);
+  // Remaining 6 actions succeed (total 9/9 including 3 physio + 6 drills), 10th action blocked by no_actions until advanceWeek resets to 1-week quota (3 AP)
+  curP = { ...curP, energy: 99 };
+  const focuses = ['shooting', 'passing', 'dribbling', 'tactics', 'video_analysis', 'defending'] as const;
+  for (const f of focuses) {
+    const act = applyTraining(curP, f, club);
+    assert.equal(act.blockedReason, undefined, `Drill ${f} should succeed`);
+    curP = act.player;
+  }
+  assert.equal(curP.weeklyActionsRemaining, 0);
 
-  const act10 = applyTraining(act9.player, 'passing', club);
+  const act10 = applyTraining(curP, 'passing', club);
   assert.equal(act10.blockedReason, 'no_actions');
 
-  const nextWeekRes = advanceWeek(act9.player, world);
-  assert.equal(nextWeekRes.player.weeklyActionsRemaining, 9);
+  const nextWeekRes = advanceWeek(curP, world);
+  assert.equal(nextWeekRes.player.weeklyActionsRemaining, 3);
+  assert.equal(nextWeekRes.player.allocatedBlockActions, 3);
+  assert.equal(nextWeekRes.player.allocatedFreeRests, 1);
   assert.equal(nextWeekRes.player.weeklyFreeRestsUsed, 0);
   assert.equal(nextWeekRes.player.weeklyPaidPhysiosUsed, 0);
   assert.equal(nextWeekRes.player.weeklyFreeRestUsed, false);
@@ -3170,7 +3201,9 @@ function testThreeWeekBlockOffersAndDreamTeam(): void {
   assert.equal(stopRes.weeksAdvanced, 2);
   assert.equal(stopRes.world.week, 3);
   assert.equal(hasPlayableMatchInWeek(stopRes.player, stopRes.world), true);
-  assert.equal(stopRes.player.weeklyActionsRemaining, 9);
+  assert.equal(stopRes.player.weeklyActionsRemaining, 6, '2-week advance grants 2 x 3 = 6 AP');
+  assert.equal(stopRes.player.allocatedBlockActions, 6);
+  assert.equal(stopRes.player.allocatedFreeRests, 2);
 
   // No-match 3-week block advances full 3 weeks
   const noMatchWorld: WorldState = {
@@ -3266,6 +3299,260 @@ function testThreeWeekBlockOffersAndDreamTeam(): void {
   assert.ok(matchSrc.includes('activeBanterBubble'));
 }
 
+function testUnifiedEditionSystems(): void {
+  const birth = rollBirthDestiny('UNIFIED-EDITION-SEED-2026');
+  const world = generateWorldUniverse(birth.seed, 'male', birth);
+  const basePlayer = createInitialPlayerState({
+    name: 'Unified Legend',
+    gender: 'male',
+    preferredPosition: 'FWD',
+    appearance: rollRandomAppearance('UNIFIED-LOOK', 'male'),
+    birth,
+    world,
+    difficultyMode: 'legend',
+  });
+
+  // 1. Difficulty Mode scaling, timing window & Legend Badges
+  assert.equal(basePlayer.difficultyMode, 'legend');
+  assert.equal(evaluatePrecisionTiming(0.59, 'normal').grade, 'sweet_spot');
+  assert.notEqual(
+    evaluatePrecisionTiming(0.595, 'legend').grade,
+    'sweet_spot',
+    'Legend difficulty has tighter timing sweet spot (0.085 vs 0.13)',
+  );
+  assert.ok(
+    getWeeklyTaxRate(15000, 'legend') > getWeeklyTaxRate(15000, 'normal'),
+    'Legend difficulty tax rate must exceed Normal',
+  );
+  const villaAsset = LIFESTYLE_ASSETS.find((a) => a.id === 'house_villa') ?? LIFESTYLE_ASSETS.find((a) => a.category === 'rental')!;
+  if (villaAsset.category === 'rental' || villaAsset.category === 'investment') {
+    assert.ok(
+      getAssetEffectiveCost(villaAsset, 'legend') > getAssetEffectiveCost(villaAsset, 'normal'),
+      'Hardcore/Legend business & rental costs must scale above Normal',
+    );
+  }
+  const legendWithHonors = {
+    ...basePlayer,
+    careerAppearances: 200,
+    careerGoals: 320,
+    trophiesWon: [
+      { season: 4, nameEn: 'World Crown', nameTh: 'แชมป์โลก', type: 'world_cup' as const },
+      { season: 5, nameEn: 'League Crown', nameTh: 'แชมป์ลีก', type: 'league' as const },
+    ],
+  };
+  const legendBadges = evaluateLegendBadges(legendWithHonors);
+  assert.ok(legendBadges.includes('legend_survivor') && legendBadges.includes('legend_300_goals') && legendBadges.includes('legend_world_champion'));
+
+  // 2. Fixture-driven advance preview & AP-free rests
+  const preview = previewNextFixtureAdvance(basePlayer, world);
+  assert.ok(preview.weeksToAdvance >= 1 && preview.weeksToAdvance <= 3);
+  assert.equal(preview.allocatedAp, preview.weeksToAdvance * 3);
+  assert.equal(preview.allocatedRests, preview.weeksToAdvance);
+
+  // 3. Auditable FinancialPeriodBreakdown & idempotency
+  const advRes = advanceThreeWeekBlock(
+    { ...basePlayer, money: 10000, contract: { ...basePlayer.contract, weeklyWage: 2500 } },
+    world,
+  );
+  const stmt = advRes.player.lastFinancialStatement;
+  assert.ok(stmt, 'Advancing time must record FinancialPeriodBreakdown');
+  assert.equal(
+    stmt.openingBalance + stmt.totalIncome - stmt.totalExpenses,
+    stmt.closingBalance,
+    'Financial ledger arithmetic must balance exactly',
+  );
+  assert.equal(advRes.player.money, stmt.closingBalance);
+  const dupKeyCheck = advanceThreeWeekBlock(advRes.player, world);
+  assert.equal(dupKeyCheck.player.lastFinancialStatement?.periodKey, stmt.periodKey);
+  assert.equal(dupKeyCheck.player.money, stmt.closingBalance, 'Re-running same periodKey must be idempotent');
+
+  // Verify match bonus settlement does not double-count into next weekly ledger
+  const sampleClub = resolveFixtureClub(basePlayer.contract.clubId, world);
+  const bonusFix: Fixture = {
+    id: 'fx_bonus_audit',
+    week: world.week,
+    competitionType: 'league',
+    competitionNameEn: 'Audit League',
+    competitionNameTh: 'ลีกทดสอบบัญชี',
+    homeClubId: sampleClub.id,
+    awayClubId: sampleClub.id,
+    played: false,
+    homeGoals: 0,
+    awayGoals: 0,
+  };
+  const bonusSess: MatchSession = {
+    ...createMatchSession({
+      fixture: bonusFix,
+      homeClub: sampleClub,
+      awayClub: sampleClub,
+      player: basePlayer,
+      seed: world.seed,
+    }),
+    phase: 'fulltime',
+    homeGoals: 2,
+    awayGoals: 0,
+    playerGoals: 2,
+    playerRating: 8.4,
+  };
+  const postBonus = applyMatchResult(
+    { ...basePlayer, money: 10000, contract: { ...basePlayer.contract, appearanceBonus: 300, goalBonus: 400 } },
+    world,
+    bonusSess,
+  );
+  const mStmt = postBonus.player.lastFinancialStatement;
+  assert.ok(mStmt && mStmt.bonusIncome > 0);
+  assert.equal(mStmt.openingBalance + mStmt.totalIncome - mStmt.totalExpenses, mStmt.closingBalance);
+  const afterMatchAdv = advanceThreeWeekBlock(postBonus.player, postBonus.world);
+  const aStmt = afterMatchAdv.player.lastFinancialStatement!;
+  assert.equal(aStmt.openingBalance + aStmt.totalIncome - aStmt.totalExpenses, aStmt.closingBalance);
+  assert.equal(afterMatchAdv.player.money, aStmt.closingBalance);
+
+  // 4. 28-Goal Legacy Bucket List & Retirement Statue tiers
+  assert.equal(LEGACY_BUCKET_LIST.length, 28, 'Unified Edition must define 28 Legacy Bucket List milestones');
+  const richHero: PlayerState = {
+    ...legendWithHonors,
+    ovr: 92,
+    careerAppearances: 520,
+    careerAssists: 160,
+    bestSeasonGoals: 42,
+    oneClubSeasons: 9,
+    captainSeasons: 6,
+    nationalTeamCapped: true,
+    nationalCaps: 110,
+    nationalGoals: 65,
+    nationalCaptain: true,
+    careerEarnings: 55_000_000,
+    money: 15_000_000,
+    worldCupsWon: 1,
+    trophiesWon: [
+      ...legendWithHonors.trophiesWon,
+      { season: 5, nameEn: 'Domestic Cup', nameTh: 'บอลถ้วยในประเทศ', type: 'domestic_cup' as const },
+    ],
+    awardsWon: [
+      { season: 5, age: 23, awardId: 'world_best', nameEn: 'World Golden Ball', nameTh: 'ลูกบอลทองคำ', clubName: 'Dream Team' },
+      { season: 5, age: 23, awardId: 'golden_boot', nameEn: 'Golden Boot', nameTh: 'รองเท้าทองคำ', clubName: 'Dream Team' },
+      { season: 6, age: 24, awardId: 'golden_boot', nameEn: 'Golden Boot', nameTh: 'รองเท้าทองคำ', clubName: 'Dream Team' },
+    ],
+  };
+  const bktEval = evaluateLegacyBucketList(richHero, world);
+  assert.ok(Object.keys(bktEval.player.legacyBucketList ?? {}).length >= 12);
+  const mythicTier = computeRetirementStatueTier(
+    Object.fromEntries(LEGACY_BUCKET_LIST.slice(0, 22).map((b) => [b.id, { season: 10, week: 1 }])),
+  );
+  assert.equal(mythicTier, 'mythic');
+
+  // 5. Lifelong AI Prodigy Rivals & Head-to-Head Match Detection
+  assert.equal(world.prodigyRivals?.length, 2, 'World must generate 2 lifelong AI prodigy rivals');
+  const rival0 = world.prodigyRivals![0]!;
+  const rivalClub = resolveFixtureClub(rival0.currentClubId, world);
+  const dummyFix: Fixture = {
+    id: 'fx_rival_clash',
+    week: world.week,
+    competitionType: 'league',
+    competitionNameEn: 'Clash League',
+    competitionNameTh: 'ลีกปะทะคู่แข่ง',
+    homeClubId: basePlayer.contract.clubId,
+    awayClubId: rivalClub.id,
+    played: false,
+    homeGoals: 0,
+    awayGoals: 0,
+  };
+  const clashSess = createMatchSession({
+    fixture: dummyFix,
+    homeClub: resolveFixtureClub(basePlayer.contract.clubId, world),
+    awayClub: rivalClub,
+    player: basePlayer,
+    seed: world.seed,
+    rivalInOpponentClub: {
+      rivalId: rival0.id,
+      rivalName: rival0.name,
+      rivalOvr: rival0.ovr,
+      rivalGoals: 0,
+    },
+  });
+  assert.equal(clashSess.rivalInOpponentClub?.rivalName, rival0.name);
+
+  // 6. 4-Year World Championship Cycle & 30-Season Living World Bounds
+  assert.ok(world.internationalCycle, 'World must initialize internationalCycle');
+  let simWorld: WorldState = {
+    ...world,
+    season: 4,
+    internationalCycle: buildInternationalCycleState(4, world, richHero),
+  };
+  const wcRes = resolveSeasonWorldCupAndContinentalCycle(richHero, simWorld);
+  assert.ok((wcRes.internationalCycle.worldCupWinnersHistory.length ?? 0) >= 1, 'Season 4 must archive World Cup champion');
+
+  let longPlayer = { ...richHero };
+  for (let s = 1; s <= 32; s++) {
+    const stepRivals = stepRivalsWeekly(simWorld, longPlayer, 20);
+    simWorld = {
+      ...simWorld,
+      season: s,
+      prodigyRivals: stepRivals.rivals,
+    };
+    const evo = evolveLivingWorldSeason(longPlayer, simWorld);
+    simWorld = {
+      ...simWorld,
+      ...evo,
+    };
+  }
+  assert.ok((simWorld.worldCohortStars?.length ?? 0) <= 44, 'Active AI star cohort must remain strictly bounded <= 44 across 32 seasons');
+  assert.ok((simWorld.teamOfTheEraHistory?.length ?? 0) >= 7, 'Every 4-season World Cup cycle must archive Team of the Era');
+  assert.ok((simWorld.allTimeLeaderboards?.goals.length ?? 0) >= 5, 'All-time leaderboards must remain populated');
+
+  // 7. Post-Retirement Club Ownership Upgrades
+  const retired = retirePlayerAndCreateEnding(longPlayer, simWorld);
+  const mgrInit = createManagerCareerWithPath(retired.player, simWorld, 'current_club');
+  const upgCost = getOwnershipUpgradeCost('stadium', 1, retired.player.difficultyMode);
+  assert.ok(upgCost > 0);
+  const richMgr = {
+    ...mgrInit.manager,
+    ownershipUpgrades: {
+      ...(mgrInit.manager.ownershipUpgrades ?? {
+        clubBudget: 5_000_000,
+        stadiumLevel: 1,
+        academyLevel: 1,
+        trainingLevel: 1,
+        scoutingLevel: 1,
+        brandingLevel: 1,
+        totalInvested: 0,
+      }),
+      clubBudget: 5_000_000,
+    },
+  };
+  const upgRes = upgradeOwnedClubFacility(richMgr, simWorld, retired.player, 'stadium');
+  assert.equal(upgRes.ok, true);
+  assert.equal(upgRes.manager.ownershipUpgrades?.stadiumLevel, 2);
+  assert.ok(Object.keys(CLUB_FACILITY_META).length === 5);
+
+  // 8. Legacy Save Slot Migration
+  const oldSaveSlot: SaveSlot = {
+    slotId: 'old_pre_unified',
+    updatedAt: new Date().toISOString(),
+    player: {
+      ...basePlayer,
+      difficultyMode: undefined,
+      allocatedBlockActions: undefined,
+      allocatedFreeRests: undefined,
+      legacyBucketList: undefined,
+    },
+    world: {
+      ...world,
+      prodigyRivals: undefined,
+      internationalCycle: undefined,
+      worldCohortStars: undefined,
+      allTimeLeaderboards: undefined,
+    },
+    managerMode: null,
+  };
+  const migrated = normalizeLoadedSlot(oldSaveSlot);
+  assert.equal(migrated.player.difficultyMode, 'normal');
+  assert.ok((migrated.world.prodigyRivals?.length ?? 0) === 2);
+  assert.ok(migrated.world.internationalCycle);
+  assert.ok((migrated.world.worldCohortStars?.length ?? 0) <= 44);
+  assert.ok((DIFFICULTY_PROFILES.legend.ownershipThresholdMult ?? 1) > 1);
+}
+
 testZeroUnicodeEmojis();
 testThaiBilateralSpacing();
 testEtheriaCatalogAndContent();
@@ -3283,6 +3570,8 @@ testCrestsBannersAndAllPositionDecisions();
 testMatchQualityPhysicsSpritesAndClubCodes();
 testNextLevelStadiumSetPiecesAndMomentum();
 testThreeWeekBlockOffersAndDreamTeam();
-console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, 3-Week Block (9/9 AP), Starting Club Offers, Dream Team 22-Man Squad & Banter, Tactic-Switch continuity, Viewport Portals, Coherent Pitch Physics, 4-Direction Sprites, Clean Club Codes, Set Pieces, Momentum, Sunset Atmosphere, and Contract Age verified.');
+testUnifiedEditionSystems();
+console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, Unified Edition 1-3 Week Fixture Block, AP-Free Rests, Difficulty Modes & Legend Badges, Auditable Financial Ledger, 28-Goal Bucket List & Retirement Statue, Lifelong AI Rivals, 4-Year World Cup Cycle, 30+ Season Living World Bounds, and Post-Retirement Club Ownership verified.');
+
 
 

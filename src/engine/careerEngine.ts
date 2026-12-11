@@ -4,8 +4,17 @@ import { DREAM_TEAM_CLUB_ID, DREAM_TEAM_STAFF } from '../data/dreamTeamCatalog';
 import { ACHIEVEMENTS, evaluateCareerEnding } from '../data/eventsAndAchievements';
 import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog';
 import { enforceThaiBilateralSpacing } from '../data/i18n';
+import {
+  computeRetirementStatueTier,
+  evaluateLegacyBucketList,
+} from '../data/legacyBucketList';
 import { resolveCompetitionTrophyId } from '../data/trophyCompendium';
 import { AGENTS, LIFESTYLE_ASSETS, NATIONS, PLAYSTYLE_TRAITS } from '../data/worldCatalog';
+import { evaluateLegendBadges, getDifficultyProfile } from './difficultyConfig';
+import {
+  buildInternationalCycleState,
+  resolveSeasonWorldCupAndContinentalCycle,
+} from './internationalCycleEngine';
 import { pickWeeklyLifeEvent } from './lifeEventsEngine';
 import {
   enrichManagerModeState,
@@ -15,6 +24,13 @@ import {
 import { ensureOffPitchProfile, processWeeklyOffPitchEconomy } from './offPitchEngine';
 import { createRng, seededRandom } from './prng';
 import { createStructuredInjury } from './rehabEngine';
+import {
+  buildAllTimeLeaderboards,
+  evolveLivingWorldSeason,
+  generateInitialCohortStars,
+  generateInitialProdigyRivals,
+  stepRivalsWeekly,
+} from './rivalsAndHistoryEngine';
 import { syncSquadRivalry } from './squadRivalrySystem';
 import {
   buildEnrichedTransferOffer,
@@ -27,12 +43,15 @@ import type {
   BirthDestiny,
   Club,
   ContinentId,
+  DifficultyMode,
+  FinancialPeriodBreakdown,
   HallOfFameEntry,
   InjuryState,
   Language,
   League,
   LifeEvent,
   LifeEventChoice,
+  LifestyleAsset,
   ManagerModeState,
   MatchSession,
   PlayerState,
@@ -335,6 +354,69 @@ export const MAX_WEEKLY_ACTIONS = MAX_BLOCK_ACTIONS;
 export const MAX_BLOCK_FREE_RESTS = 3;
 export const MAX_BLOCK_PAID_PHYSIOS = 3;
 
+export function previewNextFixtureAdvance(
+  player: PlayerState,
+  world: WorldState,
+): {
+  weeksToAdvance: 1 | 2 | 3;
+  reason: 'matchday' | 'season_end' | 'off_window';
+  allocatedAp: number;
+  allocatedRests: number;
+  nextFixtureWeek: number | null;
+} {
+  const clubId = player.contract.clubId;
+  let weeksToAdvance = 0;
+  let reason: 'matchday' | 'season_end' | 'off_window' = 'off_window';
+  let nextFixtureWeek: number | null = null;
+
+  for (let step = 1; step <= MAX_BLOCK_WEEKS; step++) {
+    weeksToAdvance = step;
+    const candidateWeek = world.week + step;
+    if (candidateWeek > 40) {
+      reason = 'season_end';
+      break;
+    }
+    const willBeClearedByStep =
+      !player.injury ||
+      player.injury.weeksRemaining <=
+        step * (player.ownedAssetIds.includes('staff_physio') ? 2 : 1);
+    const hasMatchAtWeek =
+      willBeClearedByStep &&
+      world.fixtures.some(
+        (f) =>
+          !f.played &&
+          f.week === candidateWeek &&
+          (f.isNationalTeam
+            ? player.nationalTeamCapped &&
+              (f.homeClubId === `nat_${player.birth.nationId}` ||
+                f.awayClubId === `nat_${player.birth.nationId}`)
+            : f.homeClubId === clubId || f.awayClubId === clubId),
+      );
+    if (hasMatchAtWeek) {
+      reason = 'matchday';
+      nextFixtureWeek = candidateWeek;
+      break;
+    }
+  }
+
+  const clamped = Math.max(1, Math.min(3, weeksToAdvance)) as 1 | 2 | 3;
+  return {
+    weeksToAdvance: clamped,
+    reason,
+    allocatedAp: clamped * 3,
+    allocatedRests: clamped,
+    nextFixtureWeek,
+  };
+}
+
+export function getAssetEffectiveCost(asset: LifestyleAsset, difficulty?: DifficultyMode): number {
+  const profile = getDifficultyProfile(difficulty);
+  if (asset.category === 'investment' || asset.category === 'rental') {
+    return Math.round(asset.cost * profile.businessCostMult);
+  }
+  return asset.cost;
+}
+
 export function getPhysioClinicCost(player: PlayerState): number {
   return Math.max(80, Math.min(2500, Math.round((player.contract?.weeklyWage ?? 200) * 0.35)));
 }
@@ -373,11 +455,12 @@ export function getEffectivePotentialCeiling(player: PlayerState): number {
   );
 }
 
-export function getWeeklyTaxRate(weeklyWage: number): number {
-  if (weeklyWage >= 25000) return 0.24;
-  if (weeklyWage >= 8000) return 0.18;
-  if (weeklyWage >= 2000) return 0.12;
-  return 0.06;
+export function getWeeklyTaxRate(weeklyWage: number, difficulty?: DifficultyMode): number {
+  const extra = getDifficultyProfile(difficulty).progressiveTaxAdder;
+  if (weeklyWage >= 25000) return Math.min(0.45, 0.24 + extra);
+  if (weeklyWage >= 8000) return Math.min(0.4, 0.18 + extra);
+  if (weeklyWage >= 2000) return Math.min(0.35, 0.12 + extra * 0.75);
+  return Math.min(0.25, 0.06 + extra * 0.5);
 }
 
 function applyAttributeXpGains(
@@ -444,15 +527,14 @@ export function applyTraining(
   blockedReason?: TrainingBlockedReason;
   overtrainingInjury?: InjuryState | null;
 } {
-  const actionsLeft = player.weeklyActionsRemaining ?? MAX_WEEKLY_ACTIONS;
-  if (actionsLeft <= 0) {
-    return { player, gainedStats: [], xpGainedStats: [], blockedReason: 'no_actions' };
-  }
+  const actionsLeft = player.weeklyActionsRemaining ?? player.allocatedBlockActions ?? MAX_WEEKLY_ACTIONS;
 
+  // Free Rest (Recovery) corresponds to elapsed weeks and DOES NOT consume Training AP
   if (focus === 'recovery') {
+    const maxFreeRests = player.allocatedFreeRests ?? MAX_BLOCK_FREE_RESTS;
     const restsUsed =
-      player.weeklyFreeRestsUsed ?? (player.weeklyFreeRestUsed ? MAX_BLOCK_FREE_RESTS : 0);
-    if (restsUsed >= MAX_BLOCK_FREE_RESTS) {
+      player.weeklyFreeRestsUsed ?? (player.weeklyFreeRestUsed ? maxFreeRests : 0);
+    if (restsUsed >= maxFreeRests) {
       return { player, gainedStats: [], xpGainedStats: [], blockedReason: 'rest_limit' };
     }
     const nextRests = restsUsed + 1;
@@ -478,13 +560,17 @@ export function applyTraining(
         comebackPending: justCleared ? true : player.comebackPending,
         lastCompletedInjuryNameEn: justCleared ? prevInjury?.nameEn : player.lastCompletedInjuryNameEn,
         lastCompletedInjuryNameTh: justCleared ? prevInjury?.nameTh : player.lastCompletedInjuryNameTh,
-        weeklyActionsRemaining: actionsLeft - 1,
+        weeklyActionsRemaining: actionsLeft,
         weeklyFreeRestsUsed: nextRests,
-        weeklyFreeRestUsed: nextRests >= MAX_BLOCK_FREE_RESTS,
+        weeklyFreeRestUsed: nextRests >= maxFreeRests,
       },
       gainedStats: ['energy'],
       xpGainedStats: ['energy'],
     };
+  }
+
+  if (actionsLeft <= 0) {
+    return { player, gainedStats: [], xpGainedStats: [], blockedReason: 'no_actions' };
   }
 
   if (focus === 'physio_clinic') {
@@ -582,6 +668,7 @@ export function applyTraining(
   const effectiveCeiling = getEffectivePotentialCeiling(player);
 
   const staffSkillsFactor = player.ownedAssetIds.includes('staff_skills_coach') ? 1.15 : 1.0;
+  const diffProfile = getDifficultyProfile(player.difficultyMode);
 
   const xpMap: Partial<Record<keyof Attributes, number>> = {};
   for (const stat of pool) {
@@ -600,7 +687,8 @@ export function applyTraining(
           ceilingFactor *
           fatigueFactor *
           staffSkillsFactor *
-          tMods.trainingXpMult,
+          tMods.trainingXpMult *
+          diffProfile.trainingXpMult,
       ),
     );
   }
@@ -754,7 +842,13 @@ export function applyMatchResult(
   );
 
   const isMotm = session.motmName === player.name;
-  const trustDelta = safeRating >= 7.5 ? 5 : safeRating >= 6.5 ? 2 : -4;
+  const diffProfile = getDifficultyProfile(player.difficultyMode);
+  const trustDelta =
+    safeRating >= 7.5
+      ? 5
+      : safeRating >= 6.5
+        ? 2
+        : -diffProfile.managerTrustDecayPerPoorMatch;
   const baseFameDelta =
     safeGoals * 2 +
     (isMotm ? 3 : 0) +
@@ -764,7 +858,8 @@ export function applyMatchResult(
   const fameDelta = Math.round(baseFameDelta * tMods.fameMult);
 
   // Match XP contribution & boot durability wear
-  const ratingMult = safeRating >= 8.0 ? 1.4 : safeRating >= 7.0 ? 1.1 : 0.75;
+  const ratingMult =
+    (safeRating >= 8.0 ? 1.4 : safeRating >= 7.0 ? 1.1 : 0.75) * diffProfile.matchXpMult;
   const matchXpMap: Partial<Record<keyof Attributes, number>> = {
     stamina: Math.round(16 * ratingMult),
     positioning: Math.round(18 * ratingMult),
@@ -794,7 +889,9 @@ export function applyMatchResult(
   const nextBootDurability = Math.max(0, (player.bootDurability ?? 100) - bootWear);
 
   // Squad Hierarchy earned promotion evaluation
-  const clubMid = (club.attackRating + club.midfieldRating + club.defenseRating) / 3;
+  const clubMid =
+    ((club.attackRating + club.midfieldRating + club.defenseRating) / 3) *
+    diffProfile.managerTargetStrictness;
   const nextAppsSeason = player.seasonAppearances + 1;
   const nextTrust = Math.min(100, Math.max(5, player.managerTrust + trustDelta));
   const nextOvrAfterMatch = calculateOvr(matchXpRes.nextAttrs, player.primaryRole);
@@ -849,6 +946,43 @@ export function applyMatchResult(
     delete nextStoryFlags.rushed_rehab_risk;
   }
 
+  const nextSeasonGoals = player.seasonGoals + safeGoals;
+  const nextStreak = safeGoals > 0 ? (player.currentScoringStreak ?? 0) + 1 : 0;
+  const nextBestStreak = Math.max(player.bestScoringStreak ?? 0, nextStreak);
+  const nextBestSeasonGoals = Math.max(player.bestSeasonGoals ?? 0, nextSeasonGoals);
+
+  const matchPeriodKey = `MATCH_S${world.season}_W${session.fixture.week}_${session.fixture.id}`;
+  const matchAlreadyBilled = (player.processedPeriodKeys ?? []).includes(matchPeriodKey);
+  const effectiveNetBonus = matchAlreadyBilled ? 0 : netBonus;
+  const effectiveBonusPay = matchAlreadyBilled ? 0 : bonusPay;
+  const effectiveBonusAgentFee = matchAlreadyBilled ? 0 : Math.max(0, bonusPay - netBonus);
+  const nextMoneyAfterMatch = Math.max(0, player.money + effectiveNetBonus);
+  const matchLedger: FinancialPeriodBreakdown | null =
+    effectiveBonusPay > 0
+      ? {
+          periodKey: matchPeriodKey,
+          season: world.season,
+          startWeek: session.fixture.week,
+          endWeek: session.fixture.week,
+          weeksElapsed: 0,
+          openingBalance: player.money,
+          wageIncome: 0,
+          bonusIncome: effectiveBonusPay,
+          sponsorIncome: 0,
+          businessIncome: 0,
+          rentalIncome: 0,
+          totalIncome: effectiveBonusPay,
+          livingExpenses: 0,
+          staffExpenses: 0,
+          petAndUpkeepExpenses: 0,
+          taxPaid: 0,
+          agentCommissionPaid: effectiveBonusAgentFee,
+          totalExpenses: effectiveBonusAgentFee,
+          netCashFlow: nextMoneyAfterMatch - player.money,
+          closingBalance: nextMoneyAfterMatch,
+        }
+      : null;
+
   let nextPlayer: PlayerState = {
     ...player,
     attributes: matchXpRes.nextAttrs,
@@ -884,8 +1018,16 @@ export function applyMatchResult(
       ),
     ),
     managerTrust: nextTrust,
-    money: Math.max(0, player.money + netBonus),
-    careerEarnings: Math.max(0, player.careerEarnings + Math.max(0, netBonus)),
+    money: nextMoneyAfterMatch,
+    careerEarnings: Math.max(0, player.careerEarnings + Math.max(0, effectiveNetBonus)),
+    pendingPeriodBonus: 0,
+    processedPeriodKeys: matchAlreadyBilled
+      ? player.processedPeriodKeys
+      : [...(player.processedPeriodKeys ?? []), matchPeriodKey].slice(-80),
+    lastFinancialStatement: matchLedger ?? player.lastFinancialStatement ?? null,
+    financialHistory: matchLedger
+      ? [matchLedger, ...(player.financialHistory ?? [])].slice(0, 20)
+      : player.financialHistory,
     injury: newlyInjured ?? player.injury,
     comebackPending: newlyInjured ? false : clearedComeback ? false : player.comebackPending,
     storyFlags: nextStoryFlags,
@@ -899,12 +1041,15 @@ export function applyMatchResult(
     careerYellows: player.careerYellows + safeYellows,
     careerReds: player.careerReds + (session.redCarded ? 1 : 0),
     seasonAppearances: nextAppsSeason,
-    seasonGoals: player.seasonGoals + safeGoals,
+    seasonGoals: nextSeasonGoals,
     seasonAssists: player.seasonAssists + safeAssists,
     seasonCleanSheets: player.seasonCleanSheets + (cleanSheet ? 1 : 0),
     seasonSaves: player.seasonSaves + safeSaves,
     seasonRatingSum: Number((player.seasonRatingSum + safeRating).toFixed(2)),
     seasonMotm: player.seasonMotm + (isMotm ? 1 : 0),
+    currentScoringStreak: nextStreak,
+    bestScoringStreak: nextBestStreak,
+    bestSeasonGoals: nextBestSeasonGoals,
     recentMatchRatings: [...(player.recentMatchRatings ?? []), safeRating].slice(-5),
   };
   nextPlayer = checkAndUnlockTraits(nextPlayer);
@@ -1040,7 +1185,19 @@ export function applyMatchResult(
     };
   }
 
+  nextWorld.allTimeLeaderboards = buildAllTimeLeaderboards(nextPlayer, nextWorld);
+  nextWorld.internationalCycle = buildInternationalCycleState(
+    nextWorld.season,
+    nextWorld,
+    nextPlayer,
+    nextWorld.internationalCycle?.worldCupWinnersHistory,
+  );
   nextPlayer = checkAndUnlockAchievements(nextPlayer, nextWorld, session);
+  const bktRes = evaluateLegacyBucketList(nextPlayer, nextWorld);
+  nextPlayer = {
+    ...bktRes.player,
+    legendBadges: evaluateLegendBadges(bktRes.player),
+  };
   return { player: nextPlayer, world: nextWorld, newlyInjured };
 }
 
@@ -1110,6 +1267,9 @@ export function acceptTransferOffer(
     fanApproval: Math.max(5, player.fanApproval + fanHit),
     managerTrust: 58,
     clubsPlayedCount: player.clubsPlayedCount + 1,
+    clubCountriesPlayed: Array.from(
+      new Set([...(player.clubCountriesPlayed ?? []), newClub.nationId]),
+    ),
     oneClubSeasons: 1,
     contract: {
       clubId: newClub.id,
@@ -1177,28 +1337,42 @@ export function advanceWeek(
   world: WorldState;
   triggeredEvent: LifeEvent | null;
   seasonEnded: boolean;
+  periodBreakdown?: FinancialPeriodBreakdown;
 } {
   const rng = createRng(`WK::${world.seed}::${world.season}::${world.week}`);
-  const assetUpkeep = player.ownedAssetIds.reduce((sum, id) => {
+  const diffProfile = getDifficultyProfile(player.difficultyMode);
+  const periodKey = `S${world.season}_W${world.week}`;
+  const alreadyProcessed = (player.processedPeriodKeys ?? []).includes(periodKey);
+
+  let staffExpenses = 0;
+  let petAndUpkeepExpenses = 0;
+  let baseBusinessIncome = 0;
+  let rentalIncome = 0;
+  let assetRecovery = 0;
+
+  for (const id of player.ownedAssetIds) {
     const a = LIFESTYLE_ASSETS.find((x) => x.id === id);
-    return sum + (a ? a.weeklyUpkeep : 0);
-  }, 0);
-  const assetIncome = player.ownedAssetIds.reduce((sum, id) => {
-    const a = LIFESTYLE_ASSETS.find((x) => x.id === id);
-    return sum + (a ? a.weeklyIncome : 0);
-  }, 0);
-  const assetRecovery = player.ownedAssetIds.reduce((sum, id) => {
-    const a = LIFESTYLE_ASSETS.find((x) => x.id === id);
-    return sum + (a ? a.recoveryBonus : 0);
-  }, 0);
+    if (!a) continue;
+    assetRecovery += a.recoveryBonus;
+    if (a.category === 'staff') {
+      staffExpenses += a.weeklyUpkeep;
+    } else {
+      petAndUpkeepExpenses += a.weeklyUpkeep;
+    }
+    if (a.category === 'rental') {
+      rentalIncome += a.weeklyIncome;
+    } else {
+      baseBusinessIncome += a.weeklyIncome;
+    }
+  }
 
   const tMods = computeTalentModifiers(player.birth?.talents);
   const agent = AGENTS.find((a) => a.id === player.agentId) ?? AGENTS[0]!;
   const effectiveWeeklyWage = Math.round(player.contract.weeklyWage * tMods.wageBonusMult);
-  const afterAgentWage = Math.round(effectiveWeeklyWage * (1 - agent.commissionPct / 100));
-  const taxPaid = Math.round(afterAgentWage * getWeeklyTaxRate(effectiveWeeklyWage));
-  const netWage = Math.max(0, afterAgentWage - taxPaid);
-  const netCashFlow = netWage + assetIncome - player.weeklyLivingCost - assetUpkeep;
+  const agentCommissionOnWage = effectiveWeeklyWage - Math.round(effectiveWeeklyWage * (1 - agent.commissionPct / 100));
+  const afterAgentWage = effectiveWeeklyWage - agentCommissionOnWage;
+  const taxPaid = Math.round(afterAgentWage * getWeeklyTaxRate(effectiveWeeklyWage, player.difficultyMode));
+  const livingExpenses = Math.round(player.weeklyLivingCost * diffProfile.livingCostMult);
 
   const healSpeed = player.ownedAssetIds.includes('staff_physio') ? 2 : 1;
   const prevInjury = player.injury;
@@ -1240,14 +1414,29 @@ export function advanceWeek(
   }
 
   const analystSharpnessBonus = player.ownedAssetIds.includes('staff_video_analyst') ? 2 : 0;
+  const openingBalance = player.money;
+
+  const bonusIncome = alreadyProcessed ? 0 : (player.pendingPeriodBonus ?? 0);
+  const bonusAgentFee = bonusIncome > 0 ? Math.round(bonusIncome * (agent.commissionPct / 100)) : 0;
+  const totalAgentFee = agentCommissionOnWage + bonusAgentFee;
+  const baseWeeklyIncome = effectiveWeeklyWage + bonusIncome + baseBusinessIncome + rentalIncome;
+  const baseWeeklyExpenses = livingExpenses + staffExpenses + petAndUpkeepExpenses + taxPaid + totalAgentFee;
+  const preOffPitchMoney = alreadyProcessed
+    ? openingBalance
+    : Math.max(0, openingBalance + baseWeeklyIncome - baseWeeklyExpenses);
+
   let nextPlayer: PlayerState = {
     ...player,
     attributes: rustAttrs,
     attributeXp: rustXp,
     attributeWeeksNeglected: rustNeglected,
     ovr: calculateOvr(rustAttrs, player.primaryRole),
-    money: Math.max(0, player.money + netCashFlow),
-    careerEarnings: player.careerEarnings + Math.max(0, netWage + assetIncome),
+    money: preOffPitchMoney,
+    careerEarnings:
+      player.careerEarnings +
+      (alreadyProcessed
+        ? 0
+        : Math.max(0, afterAgentWage + (bonusIncome - bonusAgentFee) - taxPaid + baseBusinessIncome + rentalIncome)),
     energy: Math.min(100, player.energy + 12 + assetRecovery + tMods.energyRecoveryBonus),
     sharpness: Math.min(100, Math.max(25, player.sharpness - 2 + analystSharpnessBonus)),
     morale: clearedInjuryThisWeek ? Math.min(100, player.morale + 8) : player.morale,
@@ -1255,15 +1444,65 @@ export function advanceWeek(
     comebackPending: clearedInjuryThisWeek ? true : player.comebackPending,
     lastCompletedInjuryNameEn: clearedInjuryThisWeek ? prevInjury?.nameEn : player.lastCompletedInjuryNameEn,
     lastCompletedInjuryNameTh: clearedInjuryThisWeek ? prevInjury?.nameTh : player.lastCompletedInjuryNameTh,
-    weeklyActionsRemaining: MAX_BLOCK_ACTIONS,
+    weeklyActionsRemaining: 3,
+    allocatedBlockActions: 3,
+    allocatedFreeRests: 1,
     weeklyFreeRestUsed: false,
     weeklyPaidPhysioUsed: false,
     weeklyFreeRestsUsed: 0,
     weeklyPaidPhysiosUsed: 0,
+    processedPeriodKeys: alreadyProcessed
+      ? player.processedPeriodKeys
+      : [...(player.processedPeriodKeys ?? []), periodKey].slice(-80),
   };
 
-  const offPitchEcon = processWeeklyOffPitchEconomy(nextPlayer, world, world.seed);
-  nextPlayer = offPitchEcon.player;
+  let sponsorIncome = 0;
+  let businessDelta = 0;
+  if (!alreadyProcessed) {
+    const offPitchEcon = processWeeklyOffPitchEconomy(nextPlayer, world, world.seed);
+    nextPlayer = offPitchEcon.player;
+    sponsorIncome = offPitchEcon.sponsorPayout;
+    businessDelta = offPitchEcon.businessDelta;
+  }
+
+  const businessIncome = Math.max(0, baseBusinessIncome + businessDelta);
+  const totalIncome = alreadyProcessed
+    ? 0
+    : effectiveWeeklyWage + bonusIncome + sponsorIncome + businessIncome + rentalIncome;
+  const totalExpenses = alreadyProcessed
+    ? 0
+    : livingExpenses + staffExpenses + petAndUpkeepExpenses + taxPaid + totalAgentFee;
+  const closingBalance = nextPlayer.money;
+
+  const periodBreakdown: FinancialPeriodBreakdown = {
+    periodKey,
+    season: world.season,
+    startWeek: world.week,
+    endWeek: world.week,
+    weeksElapsed: 1,
+    openingBalance,
+    wageIncome: alreadyProcessed ? 0 : effectiveWeeklyWage,
+    bonusIncome: alreadyProcessed ? 0 : bonusIncome,
+    sponsorIncome: alreadyProcessed ? 0 : sponsorIncome,
+    businessIncome: alreadyProcessed ? 0 : businessIncome,
+    rentalIncome: alreadyProcessed ? 0 : rentalIncome,
+    totalIncome,
+    livingExpenses: alreadyProcessed ? 0 : livingExpenses,
+    staffExpenses: alreadyProcessed ? 0 : staffExpenses,
+    petAndUpkeepExpenses: alreadyProcessed ? 0 : petAndUpkeepExpenses,
+    taxPaid: alreadyProcessed ? 0 : taxPaid,
+    agentCommissionPaid: alreadyProcessed ? 0 : totalAgentFee,
+    totalExpenses,
+    netCashFlow: closingBalance - openingBalance,
+    closingBalance,
+  };
+
+  nextPlayer = {
+    ...nextPlayer,
+    pendingPeriodBonus: 0,
+    lastFinancialStatement: periodBreakdown,
+    financialHistory: [periodBreakdown, ...(player.financialHistory ?? [])].slice(0, 20),
+  };
 
   // Auto-resolve any unplayed league matches in the current week & sync global standings
   const club = world.clubs[player.contract.clubId] ?? resolveFixtureClub(player.contract.clubId, world);
@@ -1345,6 +1584,16 @@ export function advanceWeek(
         ? world.loyaltyCounterOffer
         : null,
   };
+
+  // Evolve AI prodigy rivals weekly
+  const rivalStep = stepRivalsWeekly(nextWorld, nextPlayer, 1);
+  if (rivalStep.rivals.length > 0) {
+    nextWorld = {
+      ...nextWorld,
+      prodigyRivals: rivalStep.rivals,
+      newsFeed: [...rivalStep.newsItems, ...nextWorld.newsFeed].slice(0, 24),
+    };
+  }
 
   nextPlayer = {
     ...nextPlayer,
@@ -1437,7 +1686,9 @@ export function advanceWeek(
   }
 
   nextPlayer = checkAndUnlockAchievements(nextPlayer, nextWorld);
-  return { player: nextPlayer, world: nextWorld, triggeredEvent, seasonEnded };
+  const bktRes = evaluateLegacyBucketList(nextPlayer, nextWorld);
+  nextPlayer = bktRes.player;
+  return { player: nextPlayer, world: nextWorld, triggeredEvent, seasonEnded, periodBreakdown };
 }
 
 export function hasPlayableMatchInWeek(player: PlayerState, world: WorldState): boolean {
@@ -1465,6 +1716,7 @@ export function advanceThreeWeekBlock(
   stoppedForMatch: boolean;
   seasonEnded: boolean;
   triggeredEvents: LifeEvent[];
+  periodBreakdown: FinancialPeriodBreakdown;
 } {
   let curPlayer = player;
   let curWorld = world;
@@ -1472,12 +1724,19 @@ export function advanceThreeWeekBlock(
   let stoppedForMatch = false;
   let seasonEnded = false;
   const triggeredEvents: LifeEvent[] = [];
+  const stepLedgers: FinancialPeriodBreakdown[] = [];
+  const startSeason = world.season;
+  const startWeek = world.week;
+  const initialOpening = player.money;
 
   for (let step = 0; step < MAX_BLOCK_WEEKS; step++) {
     const res = advanceWeek(curPlayer, curWorld);
     curPlayer = res.player;
     curWorld = res.world;
     weeksAdvanced += 1;
+    if (res.periodBreakdown) {
+      stepLedgers.push(res.periodBreakdown);
+    }
     if (res.triggeredEvent) {
       triggeredEvents.push(res.triggeredEvent);
     }
@@ -1491,6 +1750,49 @@ export function advanceThreeWeekBlock(
     }
   }
 
+  // Exact quota formula: Weeks Elapsed x 3 AP (3/6/9), plus Weeks Elapsed free rests (1/2/3)
+  const allocatedAp = Math.max(3, Math.min(9, weeksAdvanced * 3));
+  const allocatedRests = Math.max(1, Math.min(3, weeksAdvanced));
+
+  const aggregatedLedger: FinancialPeriodBreakdown = {
+    periodKey: `BLK_S${startSeason}_W${startWeek}_W${startWeek + weeksAdvanced - 1}`,
+    season: startSeason,
+    startWeek,
+    endWeek: Math.min(40, startWeek + weeksAdvanced - 1),
+    weeksElapsed: weeksAdvanced,
+    openingBalance: initialOpening,
+    wageIncome: stepLedgers.reduce((s, x) => s + x.wageIncome, 0),
+    bonusIncome: stepLedgers.reduce((s, x) => s + x.bonusIncome, 0),
+    sponsorIncome: stepLedgers.reduce((s, x) => s + x.sponsorIncome, 0),
+    businessIncome: stepLedgers.reduce((s, x) => s + x.businessIncome, 0),
+    rentalIncome: stepLedgers.reduce((s, x) => s + x.rentalIncome, 0),
+    totalIncome: stepLedgers.reduce((s, x) => s + x.totalIncome, 0),
+    livingExpenses: stepLedgers.reduce((s, x) => s + x.livingExpenses, 0),
+    staffExpenses: stepLedgers.reduce((s, x) => s + x.staffExpenses, 0),
+    petAndUpkeepExpenses: stepLedgers.reduce((s, x) => s + x.petAndUpkeepExpenses, 0),
+    taxPaid: stepLedgers.reduce((s, x) => s + x.taxPaid, 0),
+    agentCommissionPaid: stepLedgers.reduce((s, x) => s + x.agentCommissionPaid, 0),
+    totalExpenses: stepLedgers.reduce((s, x) => s + x.totalExpenses, 0),
+    netCashFlow: curPlayer.money - initialOpening,
+    closingBalance: curPlayer.money,
+  };
+
+  curPlayer = {
+    ...curPlayer,
+    weeklyActionsRemaining: allocatedAp,
+    allocatedBlockActions: allocatedAp,
+    allocatedFreeRests: allocatedRests,
+    weeklyFreeRestsUsed: 0,
+    weeklyFreeRestUsed: false,
+    weeklyPaidPhysiosUsed: 0,
+    weeklyPaidPhysioUsed: false,
+    lastFinancialStatement: aggregatedLedger,
+    financialHistory: [
+      aggregatedLedger,
+      ...(player.financialHistory ?? []),
+    ].slice(0, 20),
+  };
+
   return {
     player: curPlayer,
     world: curWorld,
@@ -1498,6 +1800,7 @@ export function advanceThreeWeekBlock(
     stoppedForMatch,
     seasonEnded,
     triggeredEvents,
+    periodBreakdown: aggregatedLedger,
   };
 }
 
@@ -1951,15 +2254,21 @@ function processEndOfSeason(
     });
   }
 
-  // Aging curve: age >= 30 gradual physical decline vs veteran mental resilience
+  // Aging curve: age >= 30 gradual physical decline scaled by DifficultyMode vs veteran mental resilience
+  const diffProfile = getDifficultyProfile(player.difficultyMode);
   const nextAttrs: Attributes = { ...player.attributes };
   if (player.age >= 30) {
-    const declineChance = player.discipline >= 85 ? 0.35 : 0.65;
+    const declineChance = Math.min(
+      0.95,
+      (player.discipline >= 85 ? 0.35 : 0.65) * diffProfile.ageDeclineMult,
+    );
     if (rng.chance(declineChance)) {
-      const drop = player.age >= 34 ? 2 : 1;
+      const baseDrop = player.age >= 34 ? 2 : 1;
+      const drop =
+        player.age >= 31 && diffProfile.ageDeclineMult >= 1.3 ? baseDrop + 1 : baseDrop;
       nextAttrs.acceleration = Math.max(30, nextAttrs.acceleration - drop);
       nextAttrs.sprintSpeed = Math.max(30, nextAttrs.sprintSpeed - drop);
-      nextAttrs.stamina = Math.max(35, nextAttrs.stamina - 1);
+      nextAttrs.stamina = Math.max(35, nextAttrs.stamina - (drop > 1 ? 2 : 1));
       nextAttrs.agility = Math.max(35, nextAttrs.agility - 1);
     }
     if (player.seasonAppearances >= 10 && rng.chance(0.55)) {
@@ -1998,16 +2307,23 @@ function processEndOfSeason(
     nextPlayerClub.id,
   );
 
-  const nextPlayer: PlayerState = {
+  let nextPlayer: PlayerState = {
     ...player,
     age: player.age + 1,
     attributes: nextAttrs,
     ovr: calculateOvr(nextAttrs, player.primaryRole),
     potentialCeilingBonus: nextCeilingBonus,
-    weeklyActionsRemaining: MAX_WEEKLY_ACTIONS,
+    weeklyActionsRemaining: 3,
+    allocatedBlockActions: 3,
+    allocatedFreeRests: 1,
     weeklyFreeRestUsed: false,
     weeklyPaidPhysioUsed: false,
+    weeklyFreeRestsUsed: 0,
+    weeklyPaidPhysiosUsed: 0,
     oneClubSeasons: player.oneClubSeasons + 1,
+    captainSeasons:
+      (player.captainSeasons ?? 0) +
+      (player.contract.squadRole === 'captain' || player.nationalCaptain ? 1 : 0),
     contract: {
       ...player.contract,
       yearsRemaining: Math.max(1, player.contract.yearsRemaining - 1),
@@ -2043,17 +2359,55 @@ function processEndOfSeason(
     seasonMotm: 0,
   };
 
+  // Resolve 4-year World Football Championship / Continental Cycle
+  const intlRes = resolveSeasonWorldCupAndContinentalCycle(nextPlayer, {
+    ...world,
+    clubs: updatedClubs,
+    leagues: resetLeagues,
+  });
+  nextPlayer = intlRes.player;
+
+  // Evolve living football world, AI prodigy rivals, bounded era cohort & all-time leaderboards
+  const livingWorld = evolveLivingWorldSeason(nextPlayer, {
+    ...world,
+    clubs: updatedClubs,
+    leagues: resetLeagues,
+    internationalCycle: intlRes.internationalCycle,
+  });
+
   const baseEndWorld: WorldState = {
     ...world,
     season: nextSeason,
     week: 1,
-    clubs: updatedClubs,
+    clubs: livingWorld.clubs,
     leagues: resetLeagues,
     fixtures: freshFixtures,
     loyaltyCounterOffer: null,
-    transferOffers: generateTransferOffers(nextPlayer, { ...world, clubs: updatedClubs, leagues: resetLeagues }),
+    prodigyRivals: livingWorld.prodigyRivals,
+    worldCohortStars: livingWorld.worldCohortStars,
+    clubEvolution: livingWorld.clubEvolution,
+    teamOfTheEraHistory: livingWorld.teamOfTheEraHistory,
+    allTimeLeaderboards: livingWorld.allTimeLeaderboards,
+    internationalCycle: intlRes.internationalCycle,
+    transferOffers: generateTransferOffers(nextPlayer, {
+      ...world,
+      clubs: livingWorld.clubs,
+      leagues: resetLeagues,
+    }),
     newsFeed: [
       ...promoNews,
+      ...(intlRes.headlineEn && intlRes.headlineTh
+        ? [
+            {
+              id: `news_wc_cycle_${world.season}`,
+              week: 1,
+              season: nextSeason,
+              textEn: intlRes.headlineEn,
+              textTh: intlRes.headlineTh,
+            },
+          ]
+        : []),
+      ...livingWorld.newsItems,
       {
         id: `news_eos_${nextSeason}`,
         week: 1,
@@ -2064,12 +2418,18 @@ function processEndOfSeason(
         ),
       },
       ...world.newsFeed,
-    ].slice(0, 20),
+    ].slice(0, 24),
   };
 
   const nextWorld: WorldState = {
     ...baseEndWorld,
     scoutWatchlist: computeScoutWatchlist(nextPlayer, baseEndWorld),
+  };
+
+  const bktEnd = evaluateLegacyBucketList(nextPlayer, nextWorld);
+  nextPlayer = {
+    ...bktEnd.player,
+    legendBadges: evaluateLegendBadges(bktEnd.player),
   };
 
   return { player: nextPlayer, world: nextWorld };
@@ -2107,12 +2467,16 @@ export function resolveLifeEventChoice(
 
 export function purchaseLifestyleAsset(player: PlayerState, assetId: string): PlayerState {
   const asset = LIFESTYLE_ASSETS.find((a) => a.id === assetId);
-  if (!asset || player.ownedAssetIds.includes(assetId) || player.money < asset.cost) {
+  if (!asset || player.ownedAssetIds.includes(assetId)) {
+    return player;
+  }
+  const effectiveCost = getAssetEffectiveCost(asset, player.difficultyMode);
+  if (player.money < effectiveCost) {
     return player;
   }
   return {
     ...player,
-    money: player.money - asset.cost,
+    money: player.money - effectiveCost,
     ownedAssetIds: [...player.ownedAssetIds, assetId],
     morale: Math.min(100, player.morale + asset.moraleBonus),
     fame: Math.min(100, player.fame + asset.reputationBonus),
@@ -2140,35 +2504,50 @@ export function retirePlayerAndCreateEnding(
   player: PlayerState,
   world: WorldState,
 ): { player: PlayerState; hofEntry: HallOfFameEntry } {
-  const ending = evaluateCareerEnding(player, world);
-  const club = world.clubs[player.contract.clubId] ?? resolveFixtureClub(player.contract.clubId, world);
+  const bktRes = evaluateLegacyBucketList(player, world);
+  const evaluatedPlayer = {
+    ...bktRes.player,
+    legendBadges: evaluateLegendBadges(bktEndOrPlayer(bktRes.player)),
+  };
+  const ending = evaluateCareerEnding(evaluatedPlayer, world);
+  const club = world.clubs[evaluatedPlayer.contract.clubId] ?? resolveFixtureClub(evaluatedPlayer.contract.clubId, world);
+  const statueTier = computeRetirementStatueTier(evaluatedPlayer.legacyBucketList);
   const retiredPlayer: PlayerState = {
-    ...player,
+    ...evaluatedPlayer,
     retired: true,
     ending,
+    retirementStatueTier: statueTier,
   };
   const hofEntry: HallOfFameEntry = {
-    id: `hof_${Date.now()}_${player.birth.seed}`,
-    name: player.name,
-    gender: player.gender,
-    nationId: player.birth.nationId,
-    primaryRole: player.primaryRole,
-    peakOvr: player.ovr,
-    careerAppearances: player.careerAppearances,
-    careerGoals: player.careerGoals,
-    careerAssists: player.careerAssists,
-    trophiesCount: player.trophiesWon.length,
-    awardsCount: player.awardsWon.length,
+    id: `hof_${Date.now()}_${evaluatedPlayer.birth.seed}`,
+    name: evaluatedPlayer.name,
+    gender: evaluatedPlayer.gender,
+    nationId: evaluatedPlayer.birth.nationId,
+    primaryRole: evaluatedPlayer.primaryRole,
+    difficultyMode: evaluatedPlayer.difficultyMode ?? 'normal',
+    peakOvr: evaluatedPlayer.ovr,
+    careerAppearances: evaluatedPlayer.careerAppearances,
+    careerGoals: evaluatedPlayer.careerGoals,
+    careerAssists: evaluatedPlayer.careerAssists,
+    trophiesCount: evaluatedPlayer.trophiesWon.length,
+    awardsCount: evaluatedPlayer.awardsWon.length,
+    legacyBucketCount: Object.keys(evaluatedPlayer.legacyBucketList ?? {}).length,
+    retirementStatueTier: statueTier,
+    legendBadges: evaluatedPlayer.legendBadges ?? [],
     endingId: ending.id,
     endingTitleEn: ending.titleEn,
     endingTitleTh: ending.titleTh,
     legacyScore: ending.legacyScore,
-    appearance: player.appearance,
+    appearance: evaluatedPlayer.appearance,
     kitPrimary: club.primaryColor,
     kitSecondary: club.secondaryColor,
     inductedDate: new Date().toISOString().slice(0, 10),
   };
   return { player: retiredPlayer, hofEntry };
+}
+
+function bktEndOrPlayer(p: PlayerState): PlayerState {
+  return p;
 }
 
 export function createManagerModeFromCareer(
@@ -2404,6 +2783,10 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
 
   const normalizedPlayer: PlayerState = {
     ...p,
+    difficultyMode:
+      p?.difficultyMode === 'hardcore' || p?.difficultyMode === 'legend'
+        ? p.difficultyMode
+        : 'normal',
     birth: {
       ...p.birth,
       seed: resolvedBirthSeed,
@@ -2428,6 +2811,12 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
     weeklyActionsRemaining: Math.round(
       clampFinite(p?.weeklyActionsRemaining, MAX_BLOCK_ACTIONS, 0, MAX_BLOCK_ACTIONS),
     ),
+    allocatedBlockActions: Math.round(
+      clampFinite(p?.allocatedBlockActions, MAX_BLOCK_ACTIONS, 3, MAX_BLOCK_ACTIONS),
+    ),
+    allocatedFreeRests: Math.round(
+      clampFinite(p?.allocatedFreeRests, MAX_BLOCK_FREE_RESTS, 1, MAX_BLOCK_FREE_RESTS),
+    ),
     weeklyFreeRestsUsed: Math.round(
       clampFinite(
         p?.weeklyFreeRestsUsed,
@@ -2446,7 +2835,7 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
     ),
     weeklyFreeRestUsed:
       typeof p?.weeklyFreeRestsUsed === 'number'
-        ? p.weeklyFreeRestsUsed >= MAX_BLOCK_FREE_RESTS
+        ? p.weeklyFreeRestsUsed >= (p?.allocatedFreeRests ?? MAX_BLOCK_FREE_RESTS)
         : Boolean(p?.weeklyFreeRestUsed),
     weeklyPaidPhysioUsed:
       typeof p?.weeklyPaidPhysiosUsed === 'number'
@@ -2485,6 +2874,10 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
     weeklyLivingCost: Math.max(0, clampFinite(p?.weeklyLivingCost, 50, 0, 500000)),
     nationalCaps: Math.max(0, Math.round(clampFinite(p?.nationalCaps, 0, 0, 500))),
     nationalGoals: Math.max(0, Math.round(clampFinite(p?.nationalGoals, 0, 0, 500))),
+    nationalAssists: Math.max(0, Math.round(clampFinite(p?.nationalAssists, 0, 0, 500))),
+    worldCupsPlayed: Math.max(0, Math.round(clampFinite(p?.worldCupsPlayed, 0, 0, 20))),
+    worldCupsWon: Math.max(0, Math.round(clampFinite(p?.worldCupsWon, 0, 0, 10))),
+    continentalCupsWon: Math.max(0, Math.round(clampFinite(p?.continentalCupsWon, 0, 0, 10))),
     careerAppearances: Math.max(0, Math.round(clampFinite(p?.careerAppearances, 0, 0, 2000))),
     careerGoals: Math.max(0, Math.round(clampFinite(p?.careerGoals, 0, 0, 2000))),
     careerAssists: Math.max(0, Math.round(clampFinite(p?.careerAssists, 0, 0, 2000))),
@@ -2500,8 +2893,26 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
     seasonSaves: Math.max(0, Math.round(clampFinite(p?.seasonSaves, 0, 0, 1000))),
     seasonRatingSum: Math.max(0, clampFinite(p?.seasonRatingSum, 0, 0, 1000)),
     seasonMotm: Math.max(0, Math.round(clampFinite(p?.seasonMotm, 0, 0, 100))),
+    currentScoringStreak: Math.max(0, Math.round(clampFinite(p?.currentScoringStreak, 0, 0, 100))),
+    bestScoringStreak: Math.max(0, Math.round(clampFinite(p?.bestScoringStreak, 0, 0, 100))),
+    bestSeasonGoals: Math.max(0, Math.round(clampFinite(p?.bestSeasonGoals, p?.seasonGoals ?? 0, 0, 200))),
+    pendingPeriodBonus: Math.max(0, clampFinite(p?.pendingPeriodBonus, 0, 0, 99999999)),
+    processedPeriodKeys: Array.isArray(p?.processedPeriodKeys) ? p.processedPeriodKeys : [],
+    lastFinancialStatement: p?.lastFinancialStatement ?? null,
+    financialHistory: Array.isArray(p?.financialHistory) ? p.financialHistory : [],
+    legacyBucketList:
+      p?.legacyBucketList && typeof p.legacyBucketList === 'object' ? p.legacyBucketList : {},
+    retirementStatueTier:
+      p?.retirementStatueTier ?? computeRetirementStatueTier(p?.legacyBucketList),
+    legendBadges: Array.isArray(p?.legendBadges) ? p.legendBadges : [],
     oneClubSeasons: Math.max(0, Math.round(clampFinite(p?.oneClubSeasons, 0, 0, 50))),
     clubsPlayedCount: Math.max(1, Math.round(clampFinite(p?.clubsPlayedCount, 1, 1, 50))),
+    clubCountriesPlayed: Array.isArray(p?.clubCountriesPlayed)
+      ? p.clubCountriesPlayed
+      : normalizedClubs[resolvedClubId]
+        ? [normalizedClubs[resolvedClubId]!.nationId]
+        : [],
+    captainSeasons: Math.max(0, Math.round(clampFinite(p?.captainSeasons, 0, 0, 40))),
     scandalsCount: Math.max(0, Math.round(clampFinite(p?.scandalsCount, 0, 0, 100))),
     unlockedTraits: Array.isArray(p?.unlockedTraits) ? p.unlockedTraits : [],
     equippedTraits: Array.isArray(p?.equippedTraits) ? p.equippedTraits : [],
@@ -2540,11 +2951,16 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
     appearance: normalizeAppearance(tm.appearance),
   }));
 
+  const normNations = slot.world?.nations?.length ? slot.world.nations : NATIONS;
+  const normSeason = Math.max(1, Math.round(clampFinite(slot.world?.season, 1, 1, 99)));
+  const normSeed = slot.world?.seed || resolvedBirthSeed;
+
   const normalizedWorld: WorldState = {
     ...slot.world,
-    season: Math.max(1, Math.round(clampFinite(slot.world?.season, 1, 1, 99))),
+    seed: normSeed,
+    season: normSeason,
     week: Math.min(40, Math.max(1, Math.round(clampFinite(slot.world?.week, 1, 1, 40)))),
-    nations: slot.world?.nations?.length ? slot.world.nations : NATIONS,
+    nations: normNations,
     clubs: normalizedClubs,
     leagues: normalizedLeagues,
     fixtures: Array.isArray(slot.world?.fixtures) ? slot.world.fixtures : [],
@@ -2552,6 +2968,30 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
     scoutWatchlist: Array.isArray(slot.world?.scoutWatchlist) ? slot.world.scoutWatchlist : [],
     loyaltyCounterOffer: slot.world?.loyaltyCounterOffer ?? null,
     aiReport: slot.world?.aiReport ?? { recentMoves: [], lastProcessedWeek: 0 },
+    prodigyRivals:
+      Array.isArray(slot.world?.prodigyRivals) && slot.world.prodigyRivals.length > 0
+        ? slot.world.prodigyRivals
+        : generateInitialProdigyRivals({
+            seed: normSeed,
+            player: normalizedPlayer,
+            nations: normNations,
+            clubs: normalizedClubs,
+          }),
+    worldCohortStars:
+      Array.isArray(slot.world?.worldCohortStars) && slot.world.worldCohortStars.length > 0
+        ? slot.world.worldCohortStars
+        : generateInitialCohortStars({
+            seed: normSeed,
+            nations: normNations,
+            clubs: normalizedClubs,
+          }),
+    teamOfTheEraHistory: Array.isArray(slot.world?.teamOfTheEraHistory)
+      ? slot.world.teamOfTheEraHistory
+      : [],
+    clubEvolution:
+      slot.world?.clubEvolution && typeof slot.world.clubEvolution === 'object'
+        ? slot.world.clubEvolution
+        : {},
     newsFeed: Array.isArray(slot.world?.newsFeed)
       ? slot.world.newsFeed.map((item) => ({
           ...item,
@@ -2569,6 +3009,11 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
       : [],
     teammates: normalizedTeammates,
   };
+
+  normalizedWorld.internationalCycle =
+    slot.world?.internationalCycle ??
+    buildInternationalCycleState(normSeason, normalizedWorld, normalizedPlayer);
+  normalizedWorld.allTimeLeaderboards = buildAllTimeLeaderboards(normalizedPlayer, normalizedWorld);
 
   if (!normalizedPlayer.squadRivalry) {
     normalizedPlayer.squadRivalry = syncSquadRivalry(
@@ -2702,6 +3147,14 @@ export function updateHallOfFameManagerRecord(
       matched = true;
       return {
         ...e,
+        legacyBucketCount: Math.max(
+          e.legacyBucketCount ?? 0,
+          Object.keys(player.legacyBucketList ?? {}).length,
+        ),
+        retirementStatueTier:
+          player.retirementStatueTier ??
+          e.retirementStatueTier ??
+          computeRetirementStatueTier(player.legacyBucketList),
         managerRecord: {
           seasonsManaged: manager.seasonsManaged,
           wins: manager.wins,

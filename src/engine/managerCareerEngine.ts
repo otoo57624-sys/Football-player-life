@@ -1,13 +1,18 @@
 import { DREAM_TEAM_SQUAD_SPECS, isDreamTeamClub } from '../data/dreamTeamCatalog';
 import { enforceThaiBilateralSpacing, TACTICAL_STYLE_LABELS } from '../data/i18n';
+import { evaluateLegacyBucketList } from '../data/legacyBucketList';
 import { resolveCompetitionMetadata, resolveCompetitionTrophyId } from '../data/trophyCompendium';
 import { NATIONS } from '../data/worldCatalog';
+import { getDifficultyProfile } from './difficultyConfig';
 import { createRng } from './prng';
 import type {
   Club,
+  ClubFacilityKey,
+  ClubOwnershipUpgrades,
   CoachingLicenseTier,
   CustomClubDraft,
   DefensiveLineHeight,
+  DifficultyMode,
   Fixture,
   League,
   ManagerAttributes,
@@ -615,6 +620,15 @@ export function enrichManagerModeState(
     seasonDraws: base.seasonDraws ?? 0,
     seasonLosses: base.seasonLosses ?? 0,
     managerMatchWeekIndex: base.managerMatchWeekIndex ?? world.week,
+    ownershipUpgrades: base.ownershipUpgrades ?? {
+      clubBudget: Math.max(280000, Math.round(club.budget * 0.45)),
+      stadiumLevel: 1,
+      academyLevel: 1,
+      trainingLevel: 1,
+      scoutingLevel: 1,
+      brandingLevel: 1,
+      totalInvested: 0,
+    },
   };
   if (!Array.isArray(enriched.jobOffers) || enriched.jobOffers.length === 0) {
     enriched.jobOffers = generateManagerJobOffers(enriched, world);
@@ -1438,6 +1452,21 @@ export function finalizeManagerMatch(params: {
     seasonLosses = 0;
   }
 
+  const prevOwn: ClubOwnershipUpgrades = manager.ownershipUpgrades ?? {
+    clubBudget: Math.max(280000, Math.round(club.budget * 0.45)),
+    stadiumLevel: 1,
+    academyLevel: 1,
+    trainingLevel: 1,
+    scoutingLevel: 1,
+    brandingLevel: 1,
+    totalInvested: 0,
+  };
+  const weeklyClubRev =
+    prevOwn.stadiumLevel * 24000 +
+    prevOwn.brandingLevel * 20000 +
+    (won ? 28000 : drew ? 12000 : 5000) +
+    (wonTrophy ? 180000 : 0);
+
   const nextManager: ManagerModeState = {
     ...manager,
     clubId: nextClubId,
@@ -1458,6 +1487,10 @@ export function finalizeManagerMatch(params: {
     seasonDraws,
     seasonLosses,
     managerMatchWeekIndex: nextWeek,
+    ownershipUpgrades: {
+      ...prevOwn,
+      clubBudget: prevOwn.clubBudget + weeklyClubRev,
+    },
   };
   nextManager.jobOffers = generateManagerJobOffers(nextManager, world);
 
@@ -1502,4 +1535,209 @@ export function resolveMetadataForCustomTrophy(
     clubReputation: club.reputation,
     club,
   });
+}
+
+export const CLUB_FACILITY_META: Record<
+  ClubFacilityKey,
+  {
+    en: string;
+    th: string;
+    descEn: string;
+    descTh: string;
+    baseCost: number;
+  }
+> = {
+  stadium: {
+    en: 'Stadium Expansion',
+    th: enforceThaiBilateralSpacing('ขยายความจุสนามเหย้า'),
+    descEn: '+5,000 seats, higher matchday gate revenue & club prestige.',
+    descTh: enforceThaiBilateralSpacing('เพิ่มความจุ + 5,000 ที่นั่ง รายได้วันแข่งและชื่อเสียงสโมสร'),
+    baseCost: 160000,
+  },
+  academy: {
+    en: 'Youth Academy',
+    th: enforceThaiBilateralSpacing('ศูนย์ฝึกเยาวชน'),
+    descEn: 'Accelerates U21 squad OVR growth and boosts club depth.',
+    descTh: enforceThaiBilateralSpacing('ปั้นดาวรุ่ง U 21 พัฒนาพลัง OVR เร็วขึ้นพร้อมเสริมความแกร่งทีม'),
+    baseCost: 140000,
+  },
+  training: {
+    en: 'Training Complex',
+    th: enforceThaiBilateralSpacing('ศูนย์ฝึกซ้อมครบวงจร'),
+    descEn: 'Boosts attack, midfield & defense ratings plus squad fitness.',
+    descTh: enforceThaiBilateralSpacing('ยกระดับค่าพลังรุก กลาง รับ และความฟิตนักเตะยกทีม'),
+    baseCost: 150000,
+  },
+  scouting: {
+    en: 'Global Scouting Network',
+    th: enforceThaiBilateralSpacing('เครือข่ายแมวมองโลก'),
+    descEn: 'Raises club reputation and unlocks stronger manager offers.',
+    descTh: enforceThaiBilateralSpacing('ขยายอิทธิพลแมวมอง เพิ่มชื่อเสียงและข้อเสนองานระดับทวีป'),
+    baseCost: 130000,
+  },
+  branding: {
+    en: 'Commercial & Branding',
+    th: enforceThaiBilateralSpacing('การตลาดและแบรนด์สโมสร'),
+    descEn: 'Increases weekly commercial income and injects brand sponsorship cash.',
+    descTh: enforceThaiBilateralSpacing('เพิ่มรายได้พาณิชย์รายสัปดาห์และดึงดูดสปอนเซอร์ก้อนใหม่'),
+    baseCost: 135000,
+  },
+};
+
+export function getOwnershipUpgradeCost(
+  facility: ClubFacilityKey,
+  currentLevel: number,
+  difficulty?: DifficultyMode,
+): number {
+  const base = CLUB_FACILITY_META[facility].baseCost;
+  const mult = getDifficultyProfile(difficulty).ownershipThresholdMult;
+  return Math.round(base * Math.pow(1.45, Math.max(0, currentLevel - 1)) * mult);
+}
+
+function getFacilityFieldKey(
+  facility: ClubFacilityKey,
+): keyof Pick<
+  ClubOwnershipUpgrades,
+  'stadiumLevel' | 'academyLevel' | 'trainingLevel' | 'scoutingLevel' | 'brandingLevel'
+> {
+  switch (facility) {
+    case 'stadium':
+      return 'stadiumLevel';
+    case 'academy':
+      return 'academyLevel';
+    case 'training':
+      return 'trainingLevel';
+    case 'scouting':
+      return 'scoutingLevel';
+    case 'branding':
+    default:
+      return 'brandingLevel';
+  }
+}
+
+export function upgradeOwnedClubFacility(
+  manager: ManagerModeState,
+  world: WorldState,
+  player: PlayerState,
+  facility: ClubFacilityKey,
+): {
+  ok: boolean;
+  manager: ManagerModeState;
+  world: WorldState;
+  player: PlayerState;
+  messageEn: string;
+  messageTh: string;
+} {
+  const club = resolveClub(manager.clubId, world);
+  const upg: ClubOwnershipUpgrades = manager.ownershipUpgrades ?? {
+    clubBudget: Math.max(280000, Math.round(club.budget * 0.45)),
+    stadiumLevel: 1,
+    academyLevel: 1,
+    trainingLevel: 1,
+    scoutingLevel: 1,
+    brandingLevel: 1,
+    totalInvested: 0,
+  };
+  const fieldKey = getFacilityFieldKey(facility);
+  const curLevel = upg[fieldKey];
+  if (curLevel >= 5) {
+    return {
+      ok: false,
+      manager,
+      world,
+      player,
+      messageEn: `${CLUB_FACILITY_META[facility].en} is already at max Lv.5.`,
+      messageTh: enforceThaiBilateralSpacing(`${CLUB_FACILITY_META[facility].th} อยู่ในระดับสูงสุด Lv.5 แล้ว`),
+    };
+  }
+  const cost = getOwnershipUpgradeCost(facility, curLevel, player.difficultyMode);
+  if (upg.clubBudget < cost) {
+    return {
+      ok: false,
+      manager,
+      world,
+      player,
+      messageEn: `Insufficient club budget ($${upg.clubBudget.toLocaleString()} / $${cost.toLocaleString()}).`,
+      messageTh: enforceThaiBilateralSpacing(
+        `งบสโมสรไม่พอ (${upg.clubBudget.toLocaleString()} / ${cost.toLocaleString()})`,
+      ),
+    };
+  }
+
+  const nextLevel = curLevel + 1;
+  let nextBudget = upg.clubBudget - cost;
+  let nextClub: Club = { ...club };
+  let nextSquad = (manager.squad ?? []).map((p) => ({ ...p }));
+
+  if (facility === 'stadium') {
+    nextClub = {
+      ...nextClub,
+      stadiumCapacity: nextClub.stadiumCapacity + 5000,
+      reputation: Math.min(99, nextClub.reputation + 1),
+    };
+  } else if (facility === 'academy') {
+    nextClub = {
+      ...nextClub,
+      midfieldRating: Math.min(99, nextClub.midfieldRating + 1),
+    };
+    nextSquad = nextSquad.map((sq) =>
+      sq.age <= 22 ? { ...sq, ovr: Math.min(99, sq.ovr + 2), potential: Math.min(99, sq.potential + 2) } : sq,
+    );
+  } else if (facility === 'training') {
+    nextClub = {
+      ...nextClub,
+      attackRating: Math.min(99, nextClub.attackRating + 1),
+      midfieldRating: Math.min(99, nextClub.midfieldRating + 1),
+      defenseRating: Math.min(99, nextClub.defenseRating + 1),
+    };
+    nextSquad = nextSquad.map((sq) => ({
+      ...sq,
+      stamina: Math.min(100, sq.stamina + 8),
+      form: Number(Math.min(9.5, sq.form + 0.2).toFixed(1)),
+    }));
+  } else if (facility === 'scouting') {
+    nextClub = {
+      ...nextClub,
+      reputation: Math.min(99, nextClub.reputation + 2),
+      ambition: Math.min(99, (nextClub.ambition ?? 60) + 2),
+    };
+  } else if (facility === 'branding') {
+    nextBudget += 95000;
+    nextClub = {
+      ...nextClub,
+      reputation: Math.min(99, nextClub.reputation + 2),
+    };
+  }
+
+  const nextUpgrades: ClubOwnershipUpgrades = {
+    ...upg,
+    clubBudget: nextBudget,
+    totalInvested: (upg.totalInvested ?? 0) + cost,
+    [fieldKey]: nextLevel,
+  };
+  const nextWorld: WorldState = {
+    ...world,
+    clubs: {
+      ...world.clubs,
+      [nextClub.id]: nextClub,
+    },
+  };
+  const nextManager: ManagerModeState = {
+    ...manager,
+    squad: nextSquad,
+    reputation: Math.min(99, (manager.reputation ?? 50) + 1),
+    ownershipUpgrades: nextUpgrades,
+  };
+  nextManager.jobOffers = generateManagerJobOffers(nextManager, nextWorld);
+
+  const bktRes = evaluateLegacyBucketList(player, nextWorld, nextManager);
+
+  return {
+    ok: true,
+    manager: nextManager,
+    world: nextWorld,
+    player: bktRes.player,
+    messageEn: `Upgraded ${CLUB_FACILITY_META[facility].en} to Lv.${nextLevel}!`,
+    messageTh: enforceThaiBilateralSpacing(`อัปเกรด ${CLUB_FACILITY_META[facility].th} เป็นระดับ Lv.${nextLevel} สำเร็จ!`),
+  };
 }

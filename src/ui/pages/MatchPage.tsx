@@ -14,6 +14,7 @@ import {
   getClubDisplayName,
   getStadiumDisplayName,
 } from '../../engine/careerEngine';
+import { getDifficultyProfile } from '../../engine/difficultyConfig';
 import {
   applyManagerTouchlineShout,
   deliverManagerMatchTeamTalk,
@@ -538,6 +539,17 @@ export function MatchPage({
                   language,
                   session.psychologicalTagEn,
                   session.psychologicalTagTh ?? session.psychologicalTagEn,
+                )}
+              </span>
+            )}
+            {session.rivalInOpponentClub && (
+              <span className="bg-amber-950 text-amber-200 border border-amber-400/70 px-2 py-0.5 font-bold">
+                {tr(
+                  language,
+                  `RIVAL CLASH: vs ${session.rivalInOpponentClub.rivalName} (OVR ${session.rivalInOpponentClub.rivalOvr})`,
+                  enforceThaiBilateralSpacing(
+                    `ศึกคู่แข่งตลอดกาล: พบ ${session.rivalInOpponentClub.rivalName} (OVR ${session.rivalInOpponentClub.rivalOvr})`,
+                  ),
                 )}
               </span>
             )}
@@ -1541,14 +1553,25 @@ export function MatchPage({
             </div>
 
             <div className="relative h-3.5 bg-[#060a14] border-2 border-slate-600 overflow-hidden shadow-[inset_0_2px_4px_rgba(0,0,0,0.85)]">
-              <div
-                className="absolute top-0 bottom-0 bg-amber-500/30"
-                style={{ left: '21%', width: '58%' }}
-              />
-              <div
-                className="absolute top-0 bottom-0 bg-emerald-400/75 border-x border-emerald-200"
-                style={{ left: '37%', width: '26%' }}
-              />
+              {(() => {
+                const prof = getDifficultyProfile(session.difficultyMode);
+                const goodLeft = Math.round((0.5 - prof.goodWindowHalfWidth) * 100);
+                const goodWidth = Math.round(prof.goodWindowHalfWidth * 200);
+                const sweetLeft = Math.round((0.5 - prof.sweetSpotHalfWidth) * 100);
+                const sweetWidth = Math.round(prof.sweetSpotHalfWidth * 200);
+                return (
+                  <>
+                    <div
+                      className="absolute top-0 bottom-0 bg-amber-500/30"
+                      style={{ left: `${goodLeft}%`, width: `${goodWidth}%` }}
+                    />
+                    <div
+                      className="absolute top-0 bottom-0 bg-emerald-400/75 border-x border-emerald-200"
+                      style={{ left: `${sweetLeft}%`, width: `${sweetWidth}%` }}
+                    />
+                  </>
+                );
+              })()}
               {[25, 50, 75].map((pct) => (
                 <div
                   key={pct}
