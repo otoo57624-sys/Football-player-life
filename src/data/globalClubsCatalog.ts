@@ -685,6 +685,7 @@ export const GLOBAL_LEAGUE_CATALOG: LeagueCatalogSpec[] = [
     promoteCount: 0,
     relegateCount: 2,
     clubs: [
+      c('DRM', 'Dream Team', 'ดรีมทีม', 'Daniel Golden Dome', 'สนามแดเนียล โกลเดน โดม', 24000, 79, ['#1e3a8a', '#fbbf24', '#f8fafc'], 'sash', { shape: 'crowned', pattern: 'sash', symbol: 'star' }, 'wing_play', 'BKK_A'),
       c('BRM_T', 'Buriram Thunder', 'บุรีรัมย์ ธันเดอร์', 'Khao Kradong Thunder Bowl', 'สนามเขากระโดง ธันเดอร์', 32600, 77, ['#1e3a8a', '#f8fafc', '#facc15'], 'solid', { shape: 'shield', pattern: 'chevron', symbol: 'bolt' }, 'gegenpress', 'NRK'),
       c('BKK_A', 'Bangkok Angels', 'แบงค็อก แองเจิลส์', 'Rangsit North Arena', 'สนามรังสิต นอร์ท', 25000, 76, ['#dc2626', '#1e3a8a', '#f8fafc'], 'halved', { shape: 'heater', pattern: 'split', symbol: 'phoenix' }, 'tiki_taka', 'NTH'),
       c('PTM_R', 'Pathum Rabbit', 'ปทุม แรบบิท', 'Khlong Sam Glass Bowl', 'สนามคลองสาม กลาส', 15000, 76, ['#1d4ed8', '#38bdf8', '#f8fafc'], 'solid', { shape: 'circle', pattern: 'sash', symbol: 'rabbit' }, 'tiki_taka', 'PRT_T'),

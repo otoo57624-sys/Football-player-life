@@ -1,5 +1,6 @@
 import { EXPANDED_APPEARANCE_LIMITS } from '../data/appearanceCatalog';
 import { computeTalentModifiers, rollBirthTalents } from '../data/birthTalentsCatalog';
+import { DREAM_TEAM_CLUB_ID, DREAM_TEAM_STAFF } from '../data/dreamTeamCatalog';
 import { ACHIEVEMENTS, evaluateCareerEnding } from '../data/eventsAndAchievements';
 import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog';
 import { enforceThaiBilateralSpacing } from '../data/i18n';
@@ -23,6 +24,7 @@ import {
 import { runWeeklyGlobalClubAi } from './worldAiEngine';
 import type {
   Attributes,
+  BirthDestiny,
   Club,
   ContinentId,
   HallOfFameEntry,
@@ -36,6 +38,7 @@ import type {
   PlayerState,
   SaveSlot,
   SquadRole,
+  StartingClubOffer,
   TrainingFocus,
   TransferOffer,
   WorldState,
@@ -157,23 +160,33 @@ function simulateGlobalStandingsToWeek(
     const n = lg.clubIds.length;
     if (n < 2) return lg;
 
-    const totalRounds = (n <= 6 ? 3 : 2) * (n - 1);
+    const padded = n % 2 === 1 ? [...lg.clubIds, '__BYE__'] : [...lg.clubIds];
+    const m = padded.length;
+    const roundsPerHalf = m - 1;
+    const totalRounds = (n <= 6 ? 3 : 2) * roundsPerHalf;
     const targetPlayed = Math.min(totalRounds, Math.max(1, Math.round((clampedWeek / 40) * totalRounds)));
+    const currentMaxPlayed = lg.standings.reduce((mx, r) => Math.max(mx, r.played), 0);
     const currentMinPlayed = lg.standings.reduce(
       (min, r) => Math.min(min, r.played),
       lg.standings[0]?.played ?? 0,
     );
-    if (currentMinPlayed >= targetPlayed) return lg;
+    const startRound = n % 2 === 1 ? currentMaxPlayed : currentMinPlayed;
+    if (startRound >= targetPlayed) return lg;
 
     const rows = lg.standings.map((r) => ({ ...r }));
     const rowById = new Map(rows.map((r) => [r.clubId, r]));
 
-    for (let roundIdx = currentMinPlayed; roundIdx < targetPlayed; roundIdx++) {
+    for (let roundIdx = startRound; roundIdx < targetPlayed; roundIdx++) {
       const rng = createRng(`GLB::${seed}::${season}::${lg.id}::${roundIdx}`);
-      const shuffled = rng.shuffle([...lg.clubIds]);
-      for (let i = 0; i + 1 < shuffled.length; i += 2) {
-        const homeId = shuffled[i]!;
-        const awayId = shuffled[i + 1]!;
+      const half = Math.floor(roundIdx / roundsPerHalf);
+      const rInHalf = roundIdx % roundsPerHalf;
+      const rot = padded.slice(1);
+      const rotated = [...rot.slice(rot.length - rInHalf), ...rot.slice(0, rot.length - rInHalf)];
+      const roundOrder = [padded[0]!, ...rotated];
+      for (let i = 0; i < m / 2; i++) {
+        const homeId = half % 2 === 0 ? roundOrder[i]! : roundOrder[m - 1 - i]!;
+        const awayId = half % 2 === 0 ? roundOrder[m - 1 - i]! : roundOrder[i]!;
+        if (homeId === '__BYE__' || awayId === '__BYE__') continue;
         const h = clubs[homeId];
         const a = clubs[awayId];
         const hRow = rowById.get(homeId);
@@ -316,7 +329,11 @@ export function checkAndUnlockAchievements(
   return { ...player, unlockedAchievementIds: unlocked };
 }
 
-export const MAX_WEEKLY_ACTIONS = 3;
+export const MAX_BLOCK_WEEKS = 3;
+export const MAX_BLOCK_ACTIONS = 9;
+export const MAX_WEEKLY_ACTIONS = MAX_BLOCK_ACTIONS;
+export const MAX_BLOCK_FREE_RESTS = 3;
+export const MAX_BLOCK_PAID_PHYSIOS = 3;
 
 export function getPhysioClinicCost(player: PlayerState): number {
   return Math.max(80, Math.min(2500, Math.round((player.contract?.weeklyWage ?? 200) * 0.35)));
@@ -433,9 +450,12 @@ export function applyTraining(
   }
 
   if (focus === 'recovery') {
-    if (player.weeklyFreeRestUsed) {
+    const restsUsed =
+      player.weeklyFreeRestsUsed ?? (player.weeklyFreeRestUsed ? MAX_BLOCK_FREE_RESTS : 0);
+    if (restsUsed >= MAX_BLOCK_FREE_RESTS) {
       return { player, gainedStats: [], xpGainedStats: [], blockedReason: 'rest_limit' };
     }
+    const nextRests = restsUsed + 1;
     const healBoost = player.ownedAssetIds.includes('staff_physio') ? 1 : 0;
     const prevInjury = player.injury;
     const nextInjury = prevInjury
@@ -459,7 +479,8 @@ export function applyTraining(
         lastCompletedInjuryNameEn: justCleared ? prevInjury?.nameEn : player.lastCompletedInjuryNameEn,
         lastCompletedInjuryNameTh: justCleared ? prevInjury?.nameTh : player.lastCompletedInjuryNameTh,
         weeklyActionsRemaining: actionsLeft - 1,
-        weeklyFreeRestUsed: true,
+        weeklyFreeRestsUsed: nextRests,
+        weeklyFreeRestUsed: nextRests >= MAX_BLOCK_FREE_RESTS,
       },
       gainedStats: ['energy'],
       xpGainedStats: ['energy'],
@@ -467,13 +488,16 @@ export function applyTraining(
   }
 
   if (focus === 'physio_clinic') {
-    if (player.weeklyPaidPhysioUsed) {
+    const physiosUsed =
+      player.weeklyPaidPhysiosUsed ?? (player.weeklyPaidPhysioUsed ? MAX_BLOCK_PAID_PHYSIOS : 0);
+    if (physiosUsed >= MAX_BLOCK_PAID_PHYSIOS) {
       return { player, gainedStats: [], xpGainedStats: [], blockedReason: 'physio_limit' };
     }
     const cost = getPhysioClinicCost(player);
     if (player.money < cost) {
       return { player, gainedStats: [], xpGainedStats: [], blockedReason: 'no_funds' };
     }
+    const nextPhysios = physiosUsed + 1;
     const healBoost = player.ownedAssetIds.includes('staff_physio') ? 1 : 0;
     const prevInjury = player.injury;
     const nextInjury = prevInjury
@@ -498,7 +522,8 @@ export function applyTraining(
         lastCompletedInjuryNameEn: justCleared ? prevInjury?.nameEn : player.lastCompletedInjuryNameEn,
         lastCompletedInjuryNameTh: justCleared ? prevInjury?.nameTh : player.lastCompletedInjuryNameTh,
         weeklyActionsRemaining: actionsLeft - 1,
-        weeklyPaidPhysioUsed: true,
+        weeklyPaidPhysiosUsed: nextPhysios,
+        weeklyPaidPhysioUsed: nextPhysios >= MAX_BLOCK_PAID_PHYSIOS,
       },
       gainedStats: ['energy'],
       xpGainedStats: ['energy'],
@@ -1185,6 +1210,8 @@ export function advanceWeek(
           weeksRemaining: prevInjury.weeksRemaining - healSpeed,
           rehabChosenThisWeek: false,
           sidelinedStudyUsedThisWeek: false,
+          rehabSessionsUsed: 0,
+          sidelinedStudySessionsUsed: 0,
         }
     : null;
   const clearedInjuryThisWeek = Boolean(prevInjury && !nextInjury);
@@ -1228,9 +1255,11 @@ export function advanceWeek(
     comebackPending: clearedInjuryThisWeek ? true : player.comebackPending,
     lastCompletedInjuryNameEn: clearedInjuryThisWeek ? prevInjury?.nameEn : player.lastCompletedInjuryNameEn,
     lastCompletedInjuryNameTh: clearedInjuryThisWeek ? prevInjury?.nameTh : player.lastCompletedInjuryNameTh,
-    weeklyActionsRemaining: MAX_WEEKLY_ACTIONS,
+    weeklyActionsRemaining: MAX_BLOCK_ACTIONS,
     weeklyFreeRestUsed: false,
     weeklyPaidPhysioUsed: false,
+    weeklyFreeRestsUsed: 0,
+    weeklyPaidPhysiosUsed: 0,
   };
 
   const offPitchEcon = processWeeklyOffPitchEconomy(nextPlayer, world, world.seed);
@@ -1409,6 +1438,280 @@ export function advanceWeek(
 
   nextPlayer = checkAndUnlockAchievements(nextPlayer, nextWorld);
   return { player: nextPlayer, world: nextWorld, triggeredEvent, seasonEnded };
+}
+
+export function hasPlayableMatchInWeek(player: PlayerState, world: WorldState): boolean {
+  if (player.injury) return false;
+  const clubId = player.contract.clubId;
+  return world.fixtures.some(
+    (f) =>
+      !f.played &&
+      f.week === world.week &&
+      (f.isNationalTeam
+        ? player.nationalTeamCapped &&
+          (f.homeClubId === `nat_${player.birth.nationId}` ||
+            f.awayClubId === `nat_${player.birth.nationId}`)
+        : f.homeClubId === clubId || f.awayClubId === clubId),
+  );
+}
+
+export function advanceThreeWeekBlock(
+  player: PlayerState,
+  world: WorldState,
+): {
+  player: PlayerState;
+  world: WorldState;
+  weeksAdvanced: number;
+  stoppedForMatch: boolean;
+  seasonEnded: boolean;
+  triggeredEvents: LifeEvent[];
+} {
+  let curPlayer = player;
+  let curWorld = world;
+  let weeksAdvanced = 0;
+  let stoppedForMatch = false;
+  let seasonEnded = false;
+  const triggeredEvents: LifeEvent[] = [];
+
+  for (let step = 0; step < MAX_BLOCK_WEEKS; step++) {
+    const res = advanceWeek(curPlayer, curWorld);
+    curPlayer = res.player;
+    curWorld = res.world;
+    weeksAdvanced += 1;
+    if (res.triggeredEvent) {
+      triggeredEvents.push(res.triggeredEvent);
+    }
+    if (res.seasonEnded) {
+      seasonEnded = true;
+      break;
+    }
+    if (hasPlayableMatchInWeek(curPlayer, curWorld)) {
+      stoppedForMatch = true;
+      break;
+    }
+  }
+
+  return {
+    player: curPlayer,
+    world: curWorld,
+    weeksAdvanced,
+    stoppedForMatch,
+    seasonEnded,
+    triggeredEvents,
+  };
+}
+
+export function generateStartingClubOffers(
+  player: PlayerState,
+  birth: BirthDestiny,
+  world: WorldState,
+): StartingClubOffer[] {
+  const rng = createRng(`START_OFFERS::${world.seed}::${birth.seed}::${player.ovr}`);
+  const allClubs = Object.values(world.clubs);
+  const homeClubs = allClubs.filter((c) => c.nationId === birth.nationId);
+  const thaiDiv1 = allClubs.filter((c) => c.nationId === 'tha' && c.tier === 1);
+  const thaiDiv2 = allClubs.filter((c) => c.nationId === 'tha' && c.tier === 2);
+  const dreamTeam = world.clubs[DREAM_TEAM_CLUB_ID];
+
+  const chosenClubs: Club[] = [];
+  const usedIds = new Set<string>();
+  const addClub = (club?: Club) => {
+    if (!club || usedIds.has(club.id)) return false;
+    usedIds.add(club.id);
+    chosenClubs.push(club);
+    return true;
+  };
+
+  // 1. Always offer the homeland grassroots/lower-tier starter club
+  const homeLower = rng.shuffle(homeClubs.filter((c) => c.tier === 0 || c.tier === 3));
+  addClub(homeLower[0] ?? homeClubs[0]);
+
+  // 2. Include Dream Team when born in Thailand or picked up by Asian youth scouting
+  const dreamTeamEligible =
+    birth.nationId === 'tha' ||
+    birth.hiddenPotentialCeiling >= 74 ||
+    rng.chance(0.55);
+  if (dreamTeam && dreamTeamEligible && (birth.nationId === 'tha' || rng.chance(0.65))) {
+    addClub(dreamTeam);
+  }
+
+  // 3. Thai Div 1 / Div 2 realistic offers (priority for Thai births, scouted wildcard for global births)
+  if (birth.nationId === 'tha') {
+    const thaT1Others = rng.shuffle(thaiDiv1.filter((c) => c.id !== DREAM_TEAM_CLUB_ID));
+    const thaT2Shuffled = rng.shuffle(thaiDiv2);
+    addClub(thaT2Shuffled[0]);
+    if (birth.hiddenPotentialCeiling >= 76 || birth.familyWealth === 'wealthy' || rng.chance(0.6)) {
+      addClub(thaT1Others[0]);
+    }
+    addClub(thaT2Shuffled[1] ?? rng.shuffle(homeClubs)[0]);
+  } else {
+    // Domestic tier 2/3 academy bridge in birth nation
+    const homePro = rng.shuffle(homeClubs.filter((c) => c.tier >= 1 && c.tier <= 3));
+    addClub(homePro[0]);
+    if (birth.hiddenPotentialCeiling >= 80 || rng.chance(0.45)) {
+      addClub(homePro[1]);
+    }
+    // Realistic Thai Div 1 & 2 international youth scouting offer
+    const thaiScoutingPool = rng.shuffle([...thaiDiv2, ...thaiDiv1]);
+    addClub(thaiScoutingPool[0]);
+  }
+
+  // 4. International development wildcard matching player potential
+  const foreignPool = rng.shuffle(
+    allClubs.filter(
+      (c) =>
+        !usedIds.has(c.id) &&
+        c.nationId !== birth.nationId &&
+        c.tier >= 1 &&
+        c.tier <= 3 &&
+        c.reputation <= Math.min(84, birth.hiddenPotentialCeiling + 6),
+    ),
+  );
+  const desiredCount = rng.int(4, 5);
+  for (const cand of [...foreignPool, ...rng.shuffle(homeClubs), ...rng.shuffle(allClubs)]) {
+    if (chosenClubs.length >= desiredCount) break;
+    addClub(cand);
+  }
+
+  return chosenClubs.slice(0, 5).map((club, idx) => {
+    const isDream = club.id === DREAM_TEAM_CLUB_ID;
+    const isHome = club.nationId === birth.nationId;
+    const wageBase =
+      club.tier === 0
+        ? rng.int(110, 170)
+        : club.tier === 3
+          ? rng.int(380, 620)
+          : club.tier === 2
+            ? rng.int(750, 1350)
+            : isDream
+              ? rng.int(1800, 2600)
+              : rng.int(1450, 2400);
+    const signingBonus = isDream
+      ? 3500
+      : club.tier === 1
+        ? 2200
+        : club.tier === 2
+          ? 1200
+          : club.tier === 3
+            ? 500
+            : 150;
+    const squadRole: SquadRole =
+      club.tier === 0
+        ? 'rotation'
+        : player.ovr >= club.midfieldRating - 6 || club.tier >= 2
+          ? 'rotation'
+          : 'prospect';
+    const tagEn = isDream
+      ? 'Dream Team Golden Trial'
+      : isHome
+        ? club.tier === 0
+          ? 'Hometown Academy'
+          : 'Domestic Club Offer'
+        : 'Overseas Youth Scout';
+    const tagTh = enforceThaiBilateralSpacing(
+      isDream
+        ? 'โอกาสทองสโมสร ดรีมทีม'
+        : isHome
+          ? club.tier === 0
+            ? 'อคาเดมีบ้านเกิด'
+            : 'ข้อเสนอสโมสรในประเทศ'
+          : 'แมวมองต่างแดนชวนร่วมทัพ',
+    );
+
+    return {
+      id: `start_offer_${idx}_${club.id}`,
+      clubId: club.id,
+      nationId: club.nationId,
+      tier: club.tier,
+      reputation: club.reputation,
+      managerName: isDream ? DREAM_TEAM_STAFF.managerName : club.managerName,
+      tacticalStyle: club.tacticalStyle,
+      weeklyWage: wageBase,
+      signingBonus,
+      years: club.tier <= 1 ? 3 : 2,
+      releaseClause:
+        club.tier === 0 ? 18000 : club.tier === 3 ? 65000 : club.tier === 2 ? 140000 : 320000,
+      squadRole,
+      tagEn,
+      tagTh,
+    };
+  });
+}
+
+export function selectStartingClubOffer(
+  player: PlayerState,
+  world: WorldState,
+  offer: StartingClubOffer,
+): { player: PlayerState; world: WorldState } {
+  const newClub = world.clubs[offer.clubId] ?? resolveFixtureClub(offer.clubId, world);
+  const newLeague =
+    world.leagues.find((l) => l.clubIds.includes(newClub.id)) ??
+    world.leagues.find((l) => l.id === newClub.leagueId) ??
+    world.leagues[0];
+  const homeNation = world.nations.find((n) => n.id === player.birth.nationId) ?? NATIONS[0]!;
+  const newFixtures = newLeague
+    ? generateSeasonFixturesForLeague(newLeague, world.clubs, world.season, homeNation, newClub.id)
+    : world.fixtures;
+  const newTeammates = generateTeammatesForClub(
+    newClub,
+    player.gender,
+    `TEAM::${world.seed}::${newClub.id}`,
+  );
+
+  let nextPlayer: PlayerState = {
+    ...player,
+    money: Math.max(0, player.money + offer.signingBonus),
+    careerEarnings: Math.max(0, player.careerEarnings + offer.signingBonus),
+    contract: {
+      clubId: newClub.id,
+      weeklyWage: offer.weeklyWage,
+      yearsRemaining: offer.years,
+      appearanceBonus: newClub.tier === 0 ? 30 : newClub.tier >= 2 ? 95 : 180,
+      goalBonus: newClub.tier === 0 ? 50 : newClub.tier >= 2 ? 160 : 320,
+      releaseClause: offer.releaseClause,
+      squadRole: offer.squadRole,
+      signedSeason: world.season,
+      loyaltySeasons: 1,
+    },
+  };
+
+  const clubNameTh = getClubDisplayName(newClub, 'th');
+  const isDream = newClub.id === DREAM_TEAM_CLUB_ID;
+  const nextNews = [
+    {
+      id: `news_start_sign_${newClub.id}`,
+      week: world.week,
+      season: world.season,
+      textEn: isDream
+        ? `${player.name} joins Dream Team under Coach Pathapee at Daniel Golden Dome ($${offer.weeklyWage.toLocaleString()}/wk)!`
+        : `${player.name} signs starting career contract with ${newClub.name} ($${offer.weeklyWage.toLocaleString()}/wk).`,
+      textTh: enforceThaiBilateralSpacing(
+        isDream
+          ? `${player.name} เปิดตัวร่วมทัพ ดรีมทีม ภายใต้การคุมทีมของโค้ช ปฐพี ที่ สนามแดเนียล โกลเดน โดม ($${offer.weeklyWage.toLocaleString()} ต่อสัปดาห์)`
+          : `${player.name} เซ็นสัญญาเริ่มต้นอาชีพกับ ${clubNameTh} ($${offer.weeklyWage.toLocaleString()} ต่อสัปดาห์)`,
+      ),
+    },
+    ...world.newsFeed.filter((n) => n.id !== 'news_init'),
+  ].slice(0, 20);
+
+  const nextWorld: WorldState = {
+    ...world,
+    teammates: newTeammates,
+    fixtures: newFixtures,
+    newsFeed: nextNews,
+  };
+  nextWorld.scoutWatchlist = computeScoutWatchlist(nextPlayer, nextWorld);
+  nextPlayer = {
+    ...nextPlayer,
+    squadRivalry: syncSquadRivalry(
+      nextPlayer,
+      newTeammates,
+      newClub,
+      `${world.seed}_riv_start_${newClub.id}`,
+    ),
+  };
+  nextPlayer = checkAndUnlockAchievements(nextPlayer, nextWorld);
+  return { player: nextPlayer, world: nextWorld };
 }
 
 function processEndOfSeason(
@@ -2122,9 +2425,54 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
     managerTrust: clampFinite(p?.managerTrust, 55, 0, 100),
     familyBond: clampFinite(p?.familyBond, 75, 0, 100),
     longTermWear: clampFinite(p?.longTermWear, 0, 0, 100),
-    weeklyActionsRemaining: Math.round(clampFinite(p?.weeklyActionsRemaining, MAX_WEEKLY_ACTIONS, 0, MAX_WEEKLY_ACTIONS)),
-    weeklyFreeRestUsed: Boolean(p?.weeklyFreeRestUsed),
-    weeklyPaidPhysioUsed: Boolean(p?.weeklyPaidPhysioUsed),
+    weeklyActionsRemaining: Math.round(
+      clampFinite(p?.weeklyActionsRemaining, MAX_BLOCK_ACTIONS, 0, MAX_BLOCK_ACTIONS),
+    ),
+    weeklyFreeRestsUsed: Math.round(
+      clampFinite(
+        p?.weeklyFreeRestsUsed,
+        p?.weeklyFreeRestUsed ? MAX_BLOCK_FREE_RESTS : 0,
+        0,
+        MAX_BLOCK_FREE_RESTS,
+      ),
+    ),
+    weeklyPaidPhysiosUsed: Math.round(
+      clampFinite(
+        p?.weeklyPaidPhysiosUsed,
+        p?.weeklyPaidPhysioUsed ? MAX_BLOCK_PAID_PHYSIOS : 0,
+        0,
+        MAX_BLOCK_PAID_PHYSIOS,
+      ),
+    ),
+    weeklyFreeRestUsed:
+      typeof p?.weeklyFreeRestsUsed === 'number'
+        ? p.weeklyFreeRestsUsed >= MAX_BLOCK_FREE_RESTS
+        : Boolean(p?.weeklyFreeRestUsed),
+    weeklyPaidPhysioUsed:
+      typeof p?.weeklyPaidPhysiosUsed === 'number'
+        ? p.weeklyPaidPhysiosUsed >= MAX_BLOCK_PAID_PHYSIOS
+        : Boolean(p?.weeklyPaidPhysioUsed),
+    injury: p?.injury
+      ? {
+          ...p.injury,
+          rehabSessionsUsed: Math.round(
+            clampFinite(
+              p.injury.rehabSessionsUsed,
+              p.injury.rehabChosenThisWeek ? 3 : 0,
+              0,
+              3,
+            ),
+          ),
+          sidelinedStudySessionsUsed: Math.round(
+            clampFinite(
+              p.injury.sidelinedStudySessionsUsed,
+              p.injury.sidelinedStudyUsedThisWeek ? 3 : 0,
+              0,
+              3,
+            ),
+          ),
+        }
+      : null,
     attributeXp: p?.attributeXp && typeof p.attributeXp === 'object' ? p.attributeXp : {},
     attributeWeeksNeglected:
       p?.attributeWeeksNeglected && typeof p.attributeWeeksNeglected === 'object'

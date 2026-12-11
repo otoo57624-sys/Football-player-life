@@ -573,6 +573,62 @@ export function MatchPage({
             playOutElapsedMs={playOutElapsedMs}
           />
 
+          {/* Live Dream Team Squad & Touchline Speech Bubble */}
+          {session.activeBanterBubble && (
+            <div
+              className={`p-2.5 flex items-start gap-2.5 text-xs animate-stagger-in border-2 ${
+                session.activeBanterBubble.tone === 'roast'
+                  ? 'bg-rose-950/90 border-rose-400 text-rose-100'
+                  : session.activeBanterBubble.tone === 'burnout'
+                    ? 'bg-slate-900/95 border-sky-400 text-sky-100'
+                    : session.activeBanterBubble.tone === 'chaos'
+                      ? 'bg-amber-950/90 border-amber-400 text-amber-100'
+                      : 'bg-emerald-950/90 border-emerald-400 text-emerald-100'
+              }`}
+            >
+              <div className="shrink-0 mt-0.5 bg-slate-950/85 border border-white/25 p-1.5">
+                <PixelIcon
+                  id={
+                    session.activeBanterBubble.tone === 'story'
+                      ? 'tactics'
+                      : session.activeBanterBubble.tone === 'roast'
+                        ? 'mic'
+                        : 'megaphone'
+                  }
+                  size={15}
+                />
+              </div>
+              <div className="min-w-0 flex-1 space-y-0.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-bold text-amber-300">
+                      {session.activeBanterBubble.speakerName}
+                    </span>
+                    <span className="text-[10px] px-1.5 py-0.5 bg-slate-950/75 border border-white/20 text-slate-200">
+                      {tr(
+                        language,
+                        session.activeBanterBubble.roleLabelEn,
+                        session.activeBanterBubble.roleLabelTh,
+                      )}
+                    </span>
+                  </div>
+                  <span className="font-pixel text-[10px] text-amber-300 tabular-nums shrink-0">
+                    {session.activeBanterBubble.minute}&apos;
+                  </span>
+                </div>
+                <p className="text-xs leading-snug text-slate-100">
+                  &ldquo;
+                  {tr(
+                    language,
+                    session.activeBanterBubble.textEn,
+                    session.activeBanterBubble.textTh,
+                  )}
+                  &rdquo;
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Active Replay / Broadcast Action Flash Strip */}
           {session.lastAnimation && (
             <div

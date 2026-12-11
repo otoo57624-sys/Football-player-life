@@ -1,4 +1,5 @@
 import { computeTalentModifiers } from '../data/birthTalentsCatalog';
+import { isDreamTeamClub, pickDreamTeamBanter } from '../data/dreamTeamCatalog';
 import { enforceThaiBilateralSpacing } from '../data/i18n';
 import { createRng } from './prng';
 import type {
@@ -36,6 +37,12 @@ import {
   getPreMatchAndHalftimeOddsDelta,
 } from './matchTacticsEngine';
 import { getForeignLanguageFluency } from './offPitchEngine';
+
+function getDreamTeamSideInSession(homeClub: Club, awayClub: Club): 'home' | 'away' | null {
+  if (isDreamTeamClub(homeClub)) return 'home';
+  if (isDreamTeamClub(awayClub)) return 'away';
+  return null;
+}
 
 export function getMatchHalfBadge(
   minute: number,
@@ -325,6 +332,31 @@ export function createManagerMatchSession(params: {
   const derbyPrefixEn = fixture.isDerby ? 'DERBY DAY! ' : fixture.isNationalTeam ? 'INTERNATIONAL MATCH! ' : '';
   const derbyPrefixTh = fixture.isDerby ? 'ศึกดาร์บีแมตช์! ' : fixture.isNationalTeam ? 'ศึกทีมชาติ! ' : '';
 
+  const dtSideMgr = getDreamTeamSideInSession(homeClub, awayClub);
+  const dtMgrBanter = dtSideMgr
+    ? pickDreamTeamBanter(rng.int(1, 999), 'pre_match', dtSideMgr, 0)
+    : null;
+  const mgrCommentary: MatchSession['commentary'] = [
+    {
+      id: 'c_mgr_pre',
+      minute: 0,
+      type: 'info',
+      textEn: `${derbyPrefixEn}TOUCHLINE COACHING: ${homeClub.name} vs ${awayClub.name} at ${homeClub.stadiumName}. Formation ${formation} is set!`,
+      textTh: enforceThaiBilateralSpacing(
+        `${derbyPrefixTh}คุมเกมข้างสนาม: ${homeNameTh} พบ ${awayNameTh} ที่ ${stadiumNameTh} จัดแผน ${formation} พร้อมลุยแล้ว`,
+      ),
+    },
+  ];
+  if (dtMgrBanter) {
+    mgrCommentary.unshift({
+      id: 'c_mgr_dt_pre',
+      minute: 0,
+      type: 'info',
+      textEn: `[${dtMgrBanter.speakerName}] ${dtMgrBanter.textEn}`,
+      textTh: enforceThaiBilateralSpacing(`[${dtMgrBanter.speakerName}] ${dtMgrBanter.textTh}`),
+    });
+  }
+
   return {
     fixture,
     isHomeUser,
@@ -374,6 +406,7 @@ export function createManagerMatchSession(params: {
     managerFeedbackEn: '',
     managerFeedbackTh: '',
     activeHighlight: null,
+    activeBanterBubble: dtMgrBanter,
     lastAnimation: null,
     matchMoraleShift: 0,
     isManagerMatch: true,
@@ -393,17 +426,7 @@ export function createManagerMatchSession(params: {
       subsUsed: 0,
       lastAdaptationMinute: 0,
     },
-    commentary: [
-      {
-        id: 'c_mgr_pre',
-        minute: 0,
-        type: 'info',
-        textEn: `${derbyPrefixEn}TOUCHLINE COACHING: ${homeClub.name} vs ${awayClub.name} at ${homeClub.stadiumName}. Formation ${formation} is set!`,
-        textTh: enforceThaiBilateralSpacing(
-          `${derbyPrefixTh}คุมเกมข้างสนาม: ${homeNameTh} พบ ${awayNameTh} ที่ ${stadiumNameTh} จัดแผน ${formation} พร้อมลุยแล้ว`,
-        ),
-      },
-    ],
+    commentary: mgrCommentary,
     highlightsRemaining: [],
   };
 }
@@ -709,6 +732,10 @@ export function createMatchSession(params: {
     managerFeedbackEn: '',
     managerFeedbackTh: '',
     activeHighlight: null,
+    activeBanterBubble: (() => {
+      const side = getDreamTeamSideInSession(homeClub, awayClub);
+      return side ? pickDreamTeamBanter(rng.int(1, 999), 'pre_match', side, 0) : null;
+    })(),
     lastAnimation: null,
     momentumHome: 50,
     matchMoraleShift: 0,
@@ -721,17 +748,31 @@ export function createMatchSession(params: {
       subsUsed: 0,
       lastAdaptationMinute: 0,
     },
-    commentary: [
-      {
-        id: 'c_pre',
-        minute: 0,
-        type: 'info',
-        textEn: `${derbyPrefixEn}${homeClub.name} vs ${awayClub.name} at ${homeClub.stadiumName} (${homeClub.stadiumCapacity.toLocaleString()} seats). Teams line up for kickoff!`,
-        textTh: enforceThaiBilateralSpacing(
-          `${derbyPrefixTh}${homeNameTh} พบกับ ${awayNameTh} ที่สนาม ${stadiumNameTh} ความจุ ${homeClub.stadiumCapacity.toLocaleString()} ที่นั่ง ทั้ง 2 ฝั่งพร้อมลงสนามแล้ว`,
-        ),
-      },
-    ],
+    commentary: (() => {
+      const list: MatchSession['commentary'] = [
+        {
+          id: 'c_pre',
+          minute: 0,
+          type: 'info',
+          textEn: `${derbyPrefixEn}${homeClub.name} vs ${awayClub.name} at ${homeClub.stadiumName} (${homeClub.stadiumCapacity.toLocaleString()} seats). Teams line up for kickoff!`,
+          textTh: enforceThaiBilateralSpacing(
+            `${derbyPrefixTh}${homeNameTh} พบกับ ${awayNameTh} ที่สนาม ${stadiumNameTh} ความจุ ${homeClub.stadiumCapacity.toLocaleString()} ที่นั่ง ทั้ง 2 ฝั่งพร้อมลงสนามแล้ว`,
+          ),
+        },
+      ];
+      const dtSide = getDreamTeamSideInSession(homeClub, awayClub);
+      if (dtSide) {
+        const banter = pickDreamTeamBanter(rng.int(1, 999), 'pre_match', dtSide, 0);
+        list.unshift({
+          id: 'c_dt_pre',
+          minute: 0,
+          type: 'info',
+          textEn: `[${banter.speakerName}] ${banter.textEn}`,
+          textTh: enforceThaiBilateralSpacing(`[${banter.speakerName}] ${banter.textTh}`),
+        });
+      }
+      return list;
+    })(),
     highlightsRemaining: highlightMinutes,
   };
 }
@@ -3482,6 +3523,47 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
     }
   }
 
+  // Dream Team live touchline & squad banter rotation
+  const dtSide = getDreamTeamSideInSession(next.homeClub, next.awayClub);
+  if (dtSide) {
+    const dtScoredNow =
+      (dtSide === 'home' && next.homeGoals > session.homeGoals) ||
+      (dtSide === 'away' && next.awayGoals > session.awayGoals);
+    const shouldBanter =
+      dtScoredNow ||
+      nextMinute === 3 ||
+      nextMinute === 47 ||
+      nextMinute % 14 === 0;
+    if (shouldBanter) {
+      const ctx = dtScoredNow
+        ? 'goal'
+        : nextMinute === 3
+          ? 'pre_match'
+          : (dtSide === 'home' ? next.ballX >= 60 : next.ballX <= 40)
+            ? 'attack'
+            : nextMinute % 28 === 0
+              ? 'miss_or_save'
+              : 'any';
+      const bubble = pickDreamTeamBanter(
+        nextMinute * 17 + next.homeGoals * 7 + next.awayGoals * 5,
+        ctx,
+        dtSide,
+        nextMinute,
+      );
+      next.activeBanterBubble = bubble;
+      next.commentary.unshift({
+        id: `c_dt_${nextMinute}_${bubble.id}`,
+        minute: nextMinute,
+        type: 'info',
+        textEn: `[${bubble.speakerName}] ${bubble.textEn}`,
+        textTh: enforceThaiBilateralSpacing(`[${bubble.speakerName}] ${bubble.textTh}`),
+      });
+    } else if (next.activeBanterBubble && nextMinute - next.activeBanterBubble.minute >= 9) {
+      next.activeBanterBubble = null;
+    }
+    next.commentary = next.commentary.slice(0, 45);
+  }
+
   // Check halftime
   if (nextMinute === 45 && session.minute < 45) {
     next.phase = 'halftime';
@@ -4803,6 +4885,29 @@ export function resolveHighlightChoice(
               : -4 * userMomSign;
   const prevMom = Number.isFinite(next.momentumHome) ? (next.momentumHome ?? 50) : 50;
   next.momentumHome = Math.round(Math.min(90, Math.max(10, prevMom + momDelta)));
+
+  const dtSideHl = getDreamTeamSideInSession(next.homeClub, next.awayClub);
+  if (dtSideHl) {
+    const banterCtx =
+      outcome === 'goal'
+        ? 'goal'
+        : outcome === 'miss' || outcome === 'saved'
+          ? 'miss_or_save'
+          : 'attack';
+    const bubble = pickDreamTeamBanter(hl.minute * 13 + roll, banterCtx, dtSideHl, hl.minute);
+    next.activeBanterBubble = bubble;
+    if (outcome === 'goal' || outcome === 'miss' || outcome === 'foul_card') {
+      next.commentary.unshift({
+        id: `c_dt_hl_${hl.minute}_${roll}`,
+        minute: hl.minute,
+        type: 'info',
+        textEn: `[${bubble.speakerName}] ${bubble.textEn}`,
+        textTh: enforceThaiBilateralSpacing(`[${bubble.speakerName}] ${bubble.textTh}`),
+      });
+    }
+  }
+
+  next.commentary = next.commentary.slice(0, 45);
 
   return { nextSession: next, outcome, heroicCutIn };
 }

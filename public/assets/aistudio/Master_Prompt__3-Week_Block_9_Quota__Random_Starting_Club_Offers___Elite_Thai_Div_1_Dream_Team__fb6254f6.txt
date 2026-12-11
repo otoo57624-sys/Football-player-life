@@ -1,0 +1,75 @@
+# MASTER PROMPT: 3-WEEK TIME PROGRESSION BLOCK (9 TRAINING/ACTION QUOTA), RANDOMIZED STARTING CLUB OFFERS & ELITE THAI DIVISION 1 CLUB "DREAM TEAM" WITH CUSTOM ROSTER, PERSONALITIES & TRASH-TALK BANTER
+
+Act as a Principal Game Systems Architect, Football Narrative & Banter Designer, Thai Football League Database Engineer, and Senior TypeScript/React Engineer. Deliver **studio-grade, production-ready `TypeScript` + `React` code** with zero shortcuts, zero stub logic, zero `any` type hacks, and 100% backward save-file compatibility.
+
+Inspect the entire repository first and read `PROGRESS.md` to understand the current weekly progression schedule, action point budget, career kickoff club assignment, Thai Division 1 club database, locker-room/match banter system, and localization dictionaries. Preserve all existing visual polish, `16-bit` pixel crests, `1x`–`5x` match speeds, dead-center zero-scroll modals, Auto/Manual viewport scaling, procedural chiptune jukebox, player-only pixel cut-ins, and save compatibility.
+
+---
+
+## 1. 3-WEEK PROGRESSION BLOCK & `9` TRAINING / ACTION QUOTA
+
+**3-Week Time Step & Expanded Action Budget Mandate:**
+Upgrade the career schedule loop from single-week steps (`3` actions) to a **3-Week Progression Block (`ข้ามทีละ 3 สัปดาห์` / `Advance 3 Weeks`)** with a **`9` Action Point Quota (`โควตากิจกรรมและฝึกซ้อม 9 ครั้ง` / `9 Training & Activity Points`)**:
+
+1. **9 Action Points Per 3-Week Block:**
+   - Grant the player **`9` Action Points (`9/9`)** at the start of every `3`-week block (displayed clearly with segmented pixel pips in the Schedule header).
+   - Every training drill, tactical study, off-pitch activity, or rest/physio session consumes **`1` Action Point**, allowing the player to plan multi-week training cycles (`e.g., 6 drills + 2 rest/recovery sessions + 1 off-pitch activity`) before advancing the `3`-week block.
+   - Allow up to **`3` Free Rest & Recovery actions per `3`-week block** (`1` per week equivalent) so stamina recovery stays balanced without infinite spam.
+2. **Smooth 3-Week Calendar, Fixtures & Event Flow:**
+   - When clicking **Advance 3 Weeks (`ข้าม 3 สัปดาห์`)**, smoothly process all scheduled matches, training gains, wage payouts, business revenues, and interactive `1 in 8 Billion` choice events across that `3`-week window in clean chronological order—never skipping playable matches or burying events below the fold.
+
+---
+
+## 2. RANDOMIZED STARTING CLUB OFFERS AT CAREER START (`เลือกสโมสรจากข้อเสนอแบบสุ่มตอนเริ่มเกม`)
+
+**Interactive Career Kickoff Club Selection Mandate:**
+Right after completing Character Creation & Destiny Roll, instead of dumping the player blindly into a single predetermined team, present a **Starting Club Contract Offers Modal (`ข้อเสนอสโมสรเริ่มต้นอาชีพ` / `Starting Club Offers`)**:
+
+1. **Curated Pool of `3` to `5` Randomized Starting Clubs:**
+   - Generate `3` to `5` randomized trial/youth/pro contract offers tailored to the player's rolled birth nation, football culture tier, and potential (with a reasonable chance of including Thai Division 1 / Division 2 clubs—including **Dream Team** when starting in Thailand or via international youth scouting!).
+   - Display each offering club's **Bespoke `16-Bit` Pixel Crest**, **Division Tier**, **Club Prestige**, **Manager Name & Tactical Style**, **Promised Squad Role**, and **Starting Weekly Wage**, allowing the player to compare and choose which club to sign with!
+
+---
+
+## 3. NEW ELITE THAI DIVISION 1 CLUB: `"DREAM TEAM"` (COMPLETE ROSTER, STAFF, PERSONALITIES & TRASH-TALK BANTER)
+
+**Bespoke Elite Thai Division 1 Club Mandate:**
+Add a brand-new powerhouse club to **Thai League 1 (`ดิวิชัน 1 ไทย` — Top Flight)** named **`Dream Team`** (`ดรีมทีม`), boasting top-tier Division 1 prestige, elite attacking talent, chaotic locker-room chemistry, and a bespoke `16-bit` gold-and-royal-navy star-crown pixel crest:
+
+1. **Club Leadership & Sponsorship:**
+   - **Club Name:** `Dream Team` (`ดรีมทีม`) — Thai Division 1 Powerhouse (`Tier 1`).
+   - **Head Coach (`โค้ช`):** **Pathapee (`ปฐพี`)**
+     - *Tactical Style:* Old-school classic football tactics (`แทคติกฟุตบอลสมัยเก่า`).
+     - *Signature Behavior:* Constantly rambles on the touchline telling long-winded stories about his glory days back when he was a player (`สายเล่าเรื่อง เล่าอยู่ข้างสนาม เรื่องประสบการณ์ในอดีตสมัยเป็นนักเตะ`) instead of giving normal modern instructions!
+   - **Main Club Sponsor (`สปอนเซอร์หลัก`):** **Daniel (`แดเนียล`)** — wealthy patron funding the club's ambitions.
+   - **Ball Boy (`เด็กเก็บบอลประจำสนาม`):** **Film (`ฟิล์ม`)** — notorious eccentric ball boy (`ไอ้บ้า`) who throws balls back unpredictably, taunts opposing wingers, and pops up in hilarious sideline/weekly events!
+2. **Complete Official Squad Roster (`ตัวจริง 11 คน` & `ตัวสำรอง 10 คน`):**
+   - **Starting XI (`ตัวจริง`):**
+     - **Goalkeeper (`GK`):** **Ohm (`โอม`)** — reliable starting shot-stopper trying to survive the chaos in front of him.
+     - **Defenders (`DEF`):** **Smart (`สมาร์ท`)**, **Ter (`เต๋อ`)**, **Korn (`กร`)**, **Mhee Pooh (`หมีพูห์`)** — gritty Thai Division 1 backline.
+     - **Midfielders (`MID`):** **Wai (`หวาย`)**, **Bonus (`โบนัส`)**, **Natee (`นที`)**.
+     - **Forwards (`FWD`):** **Jeng (`เจ๋ง`)**, **Man (`มั่น`)**, **iPhone (`ไอโฟน`)**.
+   - **Substitutes / Bench (`ตัวสำรอง`):**
+     - **Reserve Goalkeeper (`GK`):** **Gino (`จีโน่`)**.
+     - **Reserve Defenders (`DEF`):** **Klang-To (`กลางโต้`)**, **Khon Khao Bok Ku Mai Kaeng (`คนเขาบอกกูไม่แกง`)**, **Tonkla (`ต้นกล้า`)**.
+     - **Reserve Midfielders (`MID`):** **AJ (`เอเจ`)**, **Kankan (`กันกัน`)**, **Porsche (`พอช`)**.
+     - **Reserve Forwards (`FWD`):** **Kawin (`กวิน`)**, **Kimchi (`กิมจิ`)**, **Namphet (`น้ำเพชร`)**, **Kaew (`แก้ว`)**.
+3. **Signature Player Personalities & Live Trash-Talk / Banter Lines (`พิมพ์ข้อความด่ากันและบ่นกันเองทั้งในสนามและห้องแต่งตัว`):**
+   - Wire distinct personality traits and **live dynamic banter/trash-talk bubbles & commentary/event lines** in both Thai (with natural hilarious Thai football banter + bilateral spacing around numbers/English words) and English whenever playing for or against **Dream Team**:
+     - **Gino (`จีโน่`):** Burned-out reserve keeper (`หมดไฟ`) who plays half-heartedly in certain matches because teammates constantly gang up and roast/curse him (`"เล่นไปก็โดนพวกมึงรุมด่า กูหมดไฟแล้วโว้ย!"`).
+     - **Wai (`หวาย`):** Trash-talks literally everyone on earth (`ด่าหมดโลก`)—teammates, opponents, referees, and fans—despite coming from an old club that never won a single trophy (`"ด่าหมดโลกทั้งที่สโมสรเก่าไม่เคยชนะใครเลยสักถ้วย!"`).
+     - **Jeng (`เจ๋ง`):** Shamelessly trolls and talks back to Coach Pathapee (`กวนตีนโค้ช`) every time the coach starts lecturing (`"ครับๆ โค้ชปฐพี สมัยโค้ชเตะลูกบอลยังทำจากหนังควายอยู่เลยมั้งครับ!"`).
+     - **Man (`มั่น`):** Ultimate skill-move addict who dribbles past defenders endlessly but refuses to shoot (`สายล็อกหลบแต่ไม่ยิง`) (`"ล็อกหลบสามคนแล้วขอล็อกวนกลับมาอีกที ยิงทำไมมันง่ายไป!"`).
+     - **Natee (`นที`):** Runs non-stop all over the entire pitch with infinite stamina, yet possesses an atrocious first touch (`วิ่งทั่วสนาม เฟิสต์ touch โคตรกาก`) (`"วิ่งไล่บอลครบ 90 นาที แต่จับบอลทีกระเด็นไปถึงป้ายโฆษณา!"`).
+     - **Coach Pathapee (`โค้ชปฐพี`):** Sideline storyteller (`สายเล่าเรื่อง เล่าอยู่ข้างสนาม`) (`"สมัยโค้ชหนุ่มๆ นะ จังหวะแบบนี้โค้ชเลี้ยงหลบครึ่งสนามแล้วยิงเสียบสามเหลี่ยมไปแล้ว..."`).
+     - **Teammate Cross-Fire & Ball Boy Film (`ฟิล์ม`):** Trigger hilarious dressing-room arguments, halftime blowups, and touchline speech bubbles where **Wai**, **Jeng**, **Man**, **Natee**, **Gino**, **Khon Khao Bok Ku Mai Kaeng**, and ball boy **Film (`ไอ้บ้า`)** roast each other and react to the user's player!
+
+---
+
+## 4. STRICT PRESERVATION OF CORE PROJECT STANDARDS
+
+- **Title Screen Credit:** Display only `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) cleanly styled on the Title screen.
+- **Persistent Settings Access:** Keep the **Pixel Gear Settings Button** accessible on **every single screen and modal**, preserving Auto vs. Manual viewport scaling (`50%`–`150%`), language switching, Thai fonts, and the `16-bit` Chiptune Jukebox.
+- **Fate-Determined Birth:** Keep birth nation, football culture tier, family background, dominant foot, and innate talents strictly non-selectable (rolled by seed with unlimited free rerolls) alongside the prominent gold-bordered motto plaque (`"ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!"` / `"You don't need to be born with everything—building your legacy from nothing is far more thrilling!"`).
+- **100% Bespoke Pixel-Art Visuals (`Zero` Unicode Emojis):** Every club crest, icon, portrait, outfit, pet, trophy, and cut-in must use crisp pixel art (`image-rendering: pixelated`, `shape-rendering="crispEdges"`) with **zero Unicode emojis anywhere**.
+- **100% Bilingual Parity & Thai Bilateral Spacing:** Maintain full English/Thai translations with **strict spaces before and after every number and English/Latin word inside Thai strings** (including `"เฟิสต์ touch"`), and verify `npm run typecheck`, all automated tests, and `npm run build` pass with zero errors before updating `PROGRESS.md`.

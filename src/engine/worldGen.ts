@@ -1,5 +1,11 @@
 import { EXPANDED_APPEARANCE_LIMITS } from '../data/appearanceCatalog';
 import { computeTalentModifiers, rollBirthTalents } from '../data/birthTalentsCatalog';
+import {
+  DREAM_TEAM_CLUB_ID,
+  DREAM_TEAM_SQUAD_SPECS,
+  DREAM_TEAM_STAFF,
+  isDreamTeamClub,
+} from '../data/dreamTeamCatalog';
 import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog';
 import { enforceThaiBilateralSpacing } from '../data/i18n';
 import { resolveCompetitionMetadata, resolveCompetitionTrophyId } from '../data/trophyCompendium';
@@ -871,7 +877,10 @@ export function generateWorldUniverse(
         stadiumNameTh: enforceThaiBilateralSpacing(cSpec.stadiumTh),
         stadiumCapacity: cSpec.capacity,
         tacticalStyle: cSpec.tactic,
-        managerName: `${rng.pick(FIRST_NAMES_M)} ${rng.pick(LAST_NAMES)}`,
+        managerName:
+          cId === DREAM_TEAM_CLUB_ID
+            ? DREAM_TEAM_STAFF.managerName
+            : `${rng.pick(FIRST_NAMES_M)} ${rng.pick(LAST_NAMES)}`,
         managerPatience: rng.int(35, 85),
         primaryColor: cSpec.colors[0],
         secondaryColor: cSpec.colors[1],
@@ -1051,6 +1060,27 @@ export function generateWorldUniverse(
 
 export function generateTeammatesForClub(club: Club, gender: Gender, seed: string) {
   const rng = createRng(seed);
+  if (isDreamTeamClub(club)) {
+    return DREAM_TEAM_SQUAD_SPECS.map((spec) => ({
+      id: spec.id,
+      name: spec.name,
+      age: spec.age,
+      role: spec.role,
+      ovr: spec.ovr,
+      potential: spec.potential,
+      relationship:
+        spec.name === 'Wai'
+          ? rng.int(-15, 25)
+          : spec.name === 'Jeng' || spec.name === 'Gino'
+            ? rng.int(35, 65)
+            : rng.int(48, 82),
+      isRival: spec.name === 'Jeng' || spec.name === 'Wai',
+      goalsSeason: 0,
+      assistsSeason: 0,
+      appearance: createRandomAppearance(rng, gender),
+    }));
+  }
+
   const roles: PlayerRole[] = ['GK', 'LB', 'CB', 'CB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
   const firstPool = gender === 'male' ? FIRST_NAMES_M : FIRST_NAMES_F;
 
@@ -1100,18 +1130,21 @@ export function generateSeasonFixturesForLeague(
     leagueId: league.id,
   });
 
-  // Generate round pairings for double round-robin (or triple if <= 6 clubs)
-  const rotating = teamIds.slice(1);
+  // Generate round pairings for double round-robin (or triple if <= 6 clubs) with BYE padding for odd-sized leagues
+  const paddedIds = n % 2 === 1 ? [...teamIds, '__BYE__'] : [...teamIds];
+  const m = paddedIds.length;
+  const rotating = paddedIds.slice(1);
   const roundPairings: { home: string; away: string }[][] = [];
   const halves = n <= 6 ? 3 : 2;
   for (let half = 0; half < halves; half++) {
     const list = [...rotating];
-    for (let r = 0; r < n - 1; r++) {
-      const roundOrder = [teamIds[0]!, ...list];
+    for (let r = 0; r < m - 1; r++) {
+      const roundOrder = [paddedIds[0]!, ...list];
       const matches: { home: string; away: string }[] = [];
-      for (let i = 0; i < Math.floor(n / 2); i++) {
-        const home = half % 2 === 0 ? roundOrder[i]! : roundOrder[n - 1 - i]!;
-        const away = half % 2 === 0 ? roundOrder[n - 1 - i]! : roundOrder[i]!;
+      for (let i = 0; i < m / 2; i++) {
+        const home = half % 2 === 0 ? roundOrder[i]! : roundOrder[m - 1 - i]!;
+        const away = half % 2 === 0 ? roundOrder[m - 1 - i]! : roundOrder[i]!;
+        if (home === '__BYE__' || away === '__BYE__') continue;
         matches.push({ home, away });
       }
       roundPairings.push(matches);
@@ -1505,9 +1538,11 @@ export function createInitialPlayerState(params: {
     },
     injury: null,
     longTermWear: 0,
-    weeklyActionsRemaining: 3,
+    weeklyActionsRemaining: 9,
     weeklyFreeRestUsed: false,
     weeklyPaidPhysioUsed: false,
+    weeklyFreeRestsUsed: 0,
+    weeklyPaidPhysiosUsed: 0,
     attributeXp: {},
     attributeWeeksNeglected: {},
     potentialCeilingBonus: 0,

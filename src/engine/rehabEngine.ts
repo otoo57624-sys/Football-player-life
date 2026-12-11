@@ -122,6 +122,8 @@ export function createStructuredInjury(
     relapseRisk: entry.baseRelapseRisk,
     sidelinedStudyUsedThisWeek: false,
     rehabChosenThisWeek: false,
+    rehabSessionsUsed: 0,
+    sidelinedStudySessionsUsed: 0,
   };
 }
 
@@ -151,7 +153,8 @@ export function applyRehabRegimen(
   }
 
   const injury = player.injury;
-  const actionsLeft = player.weeklyActionsRemaining ?? 3;
+  const actionsLeft = player.weeklyActionsRemaining ?? 9;
+  const rehabUsed = injury.rehabSessionsUsed ?? (injury.rehabChosenThisWeek ? 3 : 0);
   const physioBonus = player.ownedAssetIds.includes('staff_physio') ? 1 : 0;
   const mentalCoachBonus = player.ownedAssetIds.includes('staff_mental_coach') ? 4 : 0;
 
@@ -197,7 +200,8 @@ export function applyRehabRegimen(
           usedPainkillers: true,
           rehabMode: 'rush_return',
           relapseRisk: relapseBoost,
-          rehabChosenThisWeek: true,
+          rehabSessionsUsed: Math.min(3, rehabUsed + 1),
+          rehabChosenThisWeek: rehabUsed + 1 >= 3,
         },
       },
       messageEn: `Accelerated rush protocol cut recovery to ${nextWeeks} week(s), raising relapse risk.`,
@@ -207,13 +211,13 @@ export function applyRehabRegimen(
     };
   }
 
-  if (injury.rehabChosenThisWeek) {
+  if (rehabUsed >= 3) {
     return {
       ok: false,
       player,
       cleared: false,
-      messageEn: 'Weekly medical rehab session already completed this week.',
-      messageTh: 'คุณเข้าโปรแกรมฟื้นฟูทางการแพทย์ครบแล้วในสัปดาห์นี้',
+      messageEn: 'Block medical rehab quota (3/3) already completed for this 3-week period.',
+      messageTh: enforceThaiBilateralSpacing('คุณเข้าโปรแกรมฟื้นฟูทางการแพทย์ครบ 3/3 ครั้งในรอบ 3 สัปดาห์นี้แล้ว'),
     };
   }
   if (actionsLeft < 1) {
@@ -221,8 +225,8 @@ export function applyRehabRegimen(
       ok: false,
       player,
       cleared: false,
-      messageEn: 'No weekly AP remaining.',
-      messageTh: 'แต้มกิจกรรมประจำสัปดาห์หมดแล้ว',
+      messageEn: 'No block AP remaining (0/9).',
+      messageTh: enforceThaiBilateralSpacing('แต้มกิจกรรมในรอบ 3 สัปดาห์หมดแล้ว (0/9)'),
     };
   }
 
@@ -261,7 +265,8 @@ export function applyRehabRegimen(
               weeksRemaining: rem,
               rehabMode: 'intensive',
               relapseRisk: nextRelapse,
-              rehabChosenThisWeek: true,
+              rehabSessionsUsed: rehabUsed + 1,
+              rehabChosenThisWeek: rehabUsed + 1 >= 3,
             },
         comebackPending: cleared ? true : player.comebackPending,
         lastCompletedInjuryNameEn: cleared ? injury.nameEn : player.lastCompletedInjuryNameEn,
@@ -300,7 +305,8 @@ export function applyRehabRegimen(
             weeksRemaining: rem,
             rehabMode: 'conservative',
             relapseRisk: nextRelapse,
-            rehabChosenThisWeek: true,
+            rehabSessionsUsed: rehabUsed + 1,
+            rehabChosenThisWeek: rehabUsed + 1 >= 3,
           },
       comebackPending: cleared ? true : player.comebackPending,
       lastCompletedInjuryNameEn: cleared ? injury.nameEn : player.lastCompletedInjuryNameEn,
@@ -335,21 +341,23 @@ export function applySidelinedStudy(
       messageTh: 'ใช้งานได้เฉพาะช่วงที่บาดเจ็บพักรักษาตัว',
     };
   }
-  if (player.injury.sidelinedStudyUsedThisWeek) {
+  const studyUsed =
+    player.injury.sidelinedStudySessionsUsed ?? (player.injury.sidelinedStudyUsedThisWeek ? 3 : 0);
+  if (studyUsed >= 3) {
     return {
       ok: false,
       player,
-      messageEn: 'Already completed sidelined study this week.',
-      messageTh: 'คุณทำกิจกรรมช่วงพักฟื้นสัปดาห์นี้ไปแล้ว',
+      messageEn: 'Already completed all 3 sidelined study sessions for this block.',
+      messageTh: enforceThaiBilateralSpacing('คุณทำกิจกรรมช่วงพักฟื้นครบ 3/3 ครั้งในรอบนี้ไปแล้ว'),
     };
   }
-  const actionsLeft = player.weeklyActionsRemaining ?? 3;
+  const actionsLeft = player.weeklyActionsRemaining ?? 9;
   if (actionsLeft < 1) {
     return {
       ok: false,
       player,
-      messageEn: 'No weekly AP remaining.',
-      messageTh: 'แต้มกิจกรรมประจำสัปดาห์หมดแล้ว',
+      messageEn: 'No block AP remaining (0/9).',
+      messageTh: enforceThaiBilateralSpacing('แต้มกิจกรรมในรอบ 3 สัปดาห์หมดแล้ว (0/9)'),
     };
   }
 
@@ -380,7 +388,8 @@ export function applySidelinedStudy(
         weeklyActionsRemaining: actionsLeft - 1,
         injury: {
           ...player.injury,
-          sidelinedStudyUsedThisWeek: true,
+          sidelinedStudySessionsUsed: studyUsed + 1,
+          sidelinedStudyUsedThisWeek: studyUsed + 1 >= 3,
         },
       },
       messageEn: 'Studied tactical match film while sidelined (+Vision, Positioning & Composure XP).',
@@ -404,7 +413,8 @@ export function applySidelinedStudy(
       weeklyActionsRemaining: actionsLeft - 1,
       injury: {
         ...player.injury,
-        sidelinedStudyUsedThisWeek: true,
+        sidelinedStudySessionsUsed: studyUsed + 1,
+        sidelinedStudyUsedThisWeek: studyUsed + 1 >= 3,
       },
       offPitch: {
         ...profile,

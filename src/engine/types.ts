@@ -460,6 +460,8 @@ export type InjuryState = {
   relapseRisk?: number; // 0..100
   sidelinedStudyUsedThisWeek?: boolean;
   rehabChosenThisWeek?: boolean;
+  rehabSessionsUsed?: number; // up to 3 per 3-week block
+  sidelinedStudySessionsUsed?: number; // up to 3 per 3-week block
 };
 
 export type TrainingFocus =
@@ -514,6 +516,23 @@ export type TransferOffer = {
   greedMeter?: number;
   initialWage?: number;
   triggerReason?: 'window' | 'hot_streak' | 'release_clause';
+};
+
+export type StartingClubOffer = {
+  id: string;
+  clubId: string;
+  nationId: string;
+  tier: number;
+  reputation: number;
+  managerName: string;
+  tacticalStyle: TacticalStyle;
+  weeklyWage: number;
+  signingBonus: number;
+  years: number;
+  releaseClause: number;
+  squadRole: SquadRole;
+  tagEn: string;
+  tagTh: string;
 };
 
 export type ScoutInterestEntry = {
@@ -614,6 +633,7 @@ export type LifeEvent = {
   maxTier?: number;
   requiredFlag?: string;
   forbiddenFlag?: string;
+  clubId?: string;
   stageTag?: 'grassroots' | 'rising' | 'prime' | 'veteran' | 'chain';
   choices: LifeEventChoice[];
 };
@@ -1011,6 +1031,19 @@ export type MatchSession = {
   halftimeTalkDone?: boolean;
   managerBench?: ManagerMatchSubCandidate[];
   subbedInIds?: string[];
+  activeBanterBubble?: MatchBanterBubble | null;
+};
+
+export type MatchBanterBubble = {
+  id: string;
+  speakerName: string;
+  roleLabelEn: string;
+  roleLabelTh: string;
+  textEn: string;
+  textTh: string;
+  team: 'home' | 'away';
+  minute: number;
+  tone: 'roast' | 'story' | 'burnout' | 'chaos';
 };
 
 export type SquadRivalryState = {
@@ -1400,9 +1433,11 @@ export type PlayerState = {
   contract: Contract;
   injury: InjuryState | null;
   longTermWear: number; // 0..100
-  weeklyActionsRemaining: number; // 0..3 per week
+  weeklyActionsRemaining: number; // 0..9 per 3-week block (legacy 0..3 migrated seamlessly)
   weeklyFreeRestUsed: boolean;
   weeklyPaidPhysioUsed: boolean;
+  weeklyFreeRestsUsed?: number; // 0..3 per 3-week block
+  weeklyPaidPhysiosUsed?: number; // 0..3 per 3-week block
   attributeXp: Partial<Record<keyof Attributes, number>>;
   attributeWeeksNeglected: Partial<Record<keyof Attributes, number>>;
   potentialCeilingBonus: number; // 0..15 earned via breakthroughs

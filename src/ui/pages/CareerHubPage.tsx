@@ -1,6 +1,13 @@
 import { useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { getTalentText, resolveBirthTalents } from '../../data/birthTalentsCatalog';
+import {
+  DREAM_TEAM_CLUB_ID,
+  DREAM_TEAM_SQUAD_SPECS,
+  DREAM_TEAM_STAFF,
+  isDreamTeamClub,
+  pickDreamTeamBanter,
+} from '../../data/dreamTeamCatalog';
 import { ACHIEVEMENTS } from '../../data/eventsAndAchievements';
 import {
   EVENT_CATEGORY_LABELS,
@@ -24,9 +31,12 @@ import {
 } from '../../data/worldCatalog';
 import { pixelAudio } from '../../engine/audio';
 import {
+  MAX_BLOCK_ACTIONS,
+  MAX_BLOCK_FREE_RESTS,
+  MAX_BLOCK_PAID_PHYSIOS,
   MAX_WEEKLY_ACTIONS,
   acceptTransferOffer,
-  advanceWeek,
+  advanceThreeWeekBlock,
   applyTraining,
   generateTransferOffers,
   getAttributeXpThreshold,
@@ -178,6 +188,8 @@ export function CareerHubPage({
   const [mgrTab, setMgrTab] = useState<'dugout' | 'tactics' | 'squad' | 'jobs' | 'cabinet'>('dugout');
   const [hubOutfitMode, setHubOutfitMode] = useState<'match_kit' | 'off_pitch'>('match_kit');
   const [activeEvent, setActiveEvent] = useState<LifeEvent | null>(null);
+  const [eventQueue, setEventQueue] = useState<LifeEvent[]>([]);
+  const [dreamBanterSeed, setDreamBanterSeed] = useState<number>(1);
   const [resolvedEventResult, setResolvedEventResult] = useState<ResolvedLifeEventResult | null>(
     null,
   );
@@ -248,9 +260,24 @@ export function CareerHubPage({
   );
   const matchDueNow = Boolean(nextFixture && nextFixture.week === world.week && !player.injury);
 
-  const weeklyActionsLeft = player.weeklyActionsRemaining ?? MAX_WEEKLY_ACTIONS;
-  const freeRestUsed = Boolean(player.weeklyFreeRestUsed);
-  const paidPhysioUsed = Boolean(player.weeklyPaidPhysioUsed);
+  const weeklyActionsLeft = player.weeklyActionsRemaining ?? MAX_BLOCK_ACTIONS;
+  const freeRestsUsed =
+    player.weeklyFreeRestsUsed ?? (player.weeklyFreeRestUsed ? MAX_BLOCK_FREE_RESTS : 0);
+  const paidPhysiosUsed =
+    player.weeklyPaidPhysiosUsed ?? (player.weeklyPaidPhysioUsed ? MAX_BLOCK_PAID_PHYSIOS : 0);
+  const freeRestLimitReached = freeRestsUsed >= MAX_BLOCK_FREE_RESTS;
+  const paidPhysioLimitReached = paidPhysiosUsed >= MAX_BLOCK_PAID_PHYSIOS;
+  const freeRestsLeft = Math.max(0, MAX_BLOCK_FREE_RESTS - freeRestsUsed);
+  const paidPhysiosLeft = Math.max(0, MAX_BLOCK_PAID_PHYSIOS - paidPhysiosUsed);
+  const rehabSessionsUsed =
+    player.injury?.rehabSessionsUsed ?? (player.injury?.rehabChosenThisWeek ? 3 : 0);
+  const rehabSessionsLeft = Math.max(0, 3 - rehabSessionsUsed);
+  const rehabQuotaDone = rehabSessionsUsed >= 3;
+  const sidelinedStudyUsed =
+    player.injury?.sidelinedStudySessionsUsed ??
+    (player.injury?.sidelinedStudyUsedThisWeek ? 3 : 0);
+  const sidelinedStudyLeft = Math.max(0, 3 - sidelinedStudyUsed);
+  const sidelinedStudyQuotaDone = sidelinedStudyUsed >= 3;
   const physioCost = getPhysioClinicCost(player);
   const bootDurability = player.bootDurability ?? 100;
   const bootRepairCost = getBootRepairCost(player);
@@ -365,14 +392,15 @@ export function CareerHubPage({
     onUpdateState(res.player, nextWorld);
   };
 
-  const handleAdvanceWeek = (e: React.MouseEvent<HTMLButtonElement>) => {
+  const handleAdvanceThreeWeekBlock = (e: React.MouseEvent<HTMLButtonElement>) => {
     pixelAudio.playSfx('swoosh');
-    const res = advanceWeek(player, world);
+    const res = advanceThreeWeekBlock(player, world);
     const rect = e.currentTarget.getBoundingClientRect();
-    if (res.triggeredEvent) {
+    if (res.triggeredEvents.length > 0) {
       pixelAudio.playSfx('camera');
       setResolvedEventResult(null);
-      setActiveEvent(res.triggeredEvent);
+      setActiveEvent(res.triggeredEvents[0] ?? null);
+      setEventQueue(res.triggeredEvents.slice(1));
     }
     if (res.seasonEnded) {
       pixelAudio.playSfx('celebrate');
@@ -384,12 +412,45 @@ export function CareerHubPage({
           `จบฤดูกาลที่ ${world.season} แล้ว! เข้าสู่ฤดูกาลที่ ${res.world.season}`,
         ),
       );
+    } else if (res.stoppedForMatch) {
+      emitFloatingText(
+        rect.left + rect.width / 2,
+        rect.top,
+        tr(
+          language,
+          `Matchday W${res.world.week}`,
+          enforceThaiBilateralSpacing(`วันแข่ง สัปดาห์ ${res.world.week}`),
+        ),
+        'emerald',
+      );
+      setFeedbackBanner(
+        tr(
+          language,
+          `Advanced ${res.weeksAdvanced} wk(s) and paused at Week ${res.world.week} for your matchday! Action points reset to ${MAX_BLOCK_ACTIONS}/${MAX_BLOCK_ACTIONS}.`,
+          enforceThaiBilateralSpacing(
+            `ข้ามเวลา ${res.weeksAdvanced} สัปดาห์แล้วหยุดรอวันแข่งที่สัปดาห์ ${res.world.week} พร้อมรีเซ็ตแต้มกิจกรรมเป็น ${MAX_BLOCK_ACTIONS}/${MAX_BLOCK_ACTIONS}`,
+          ),
+        ),
+      );
     } else {
       emitFloatingText(
         rect.left + rect.width / 2,
         rect.top,
-        tr(language, `Week ${res.world.week}`, `สัปดาห์ ${res.world.week}`),
+        tr(
+          language,
+          `+${res.weeksAdvanced} Wks (W${res.world.week})`,
+          enforceThaiBilateralSpacing(`+ ${res.weeksAdvanced} สัปดาห์ (W${res.world.week})`),
+        ),
         'sky',
+      );
+      setFeedbackBanner(
+        tr(
+          language,
+          `Advanced ${res.weeksAdvanced}-week block to Week ${res.world.week}. ${MAX_BLOCK_ACTIONS}/${MAX_BLOCK_ACTIONS} actions ready!`,
+          enforceThaiBilateralSpacing(
+            `ข้ามรอบ ${res.weeksAdvanced} สัปดาห์สู่สัปดาห์ที่ ${res.world.week} เรียบร้อย พร้อมลุย ${MAX_BLOCK_ACTIONS}/${MAX_BLOCK_ACTIONS} แต้ม`,
+          ),
+        ),
       );
     }
     onUpdateState(res.player, res.world);
@@ -401,9 +462,18 @@ export function CareerHubPage({
     if (res.blockedReason) {
       pixelAudio.playSfx('groan');
       const blockToast: Record<NonNullable<typeof res.blockedReason>, { en: string; th: string }> = {
-        no_actions: { en: '0/3 Actions', th: 'ครบ 3/3 แต้มแล้ว' },
-        rest_limit: { en: 'Rest Used (1/1)', th: 'พักฟรีครบ 1/1' },
-        physio_limit: { en: 'Physio Used (1/1)', th: 'คลินิกครบ 1/1' },
+        no_actions: {
+          en: `0/${MAX_BLOCK_ACTIONS} Actions`,
+          th: `ครบ ${MAX_BLOCK_ACTIONS}/${MAX_BLOCK_ACTIONS} แต้มแล้ว`,
+        },
+        rest_limit: {
+          en: `Rest Used (${MAX_BLOCK_FREE_RESTS}/${MAX_BLOCK_FREE_RESTS})`,
+          th: `พักฟรีครบ ${MAX_BLOCK_FREE_RESTS}/${MAX_BLOCK_FREE_RESTS}`,
+        },
+        physio_limit: {
+          en: `Physio Used (${MAX_BLOCK_PAID_PHYSIOS}/${MAX_BLOCK_PAID_PHYSIOS})`,
+          th: `คลินิกครบ ${MAX_BLOCK_PAID_PHYSIOS}/${MAX_BLOCK_PAID_PHYSIOS}`,
+        },
         no_funds: { en: 'Need Funds!', th: 'เงินทุนไม่พอ!' },
         injured: { en: 'Injured!', th: 'บาดเจ็บอยู่!' },
         low_energy: { en: 'Low Energy!', th: 'พลังงานไม่พอ!' },
@@ -1525,19 +1595,19 @@ export function CareerHubPage({
                   <span className="text-[10px] font-bold text-emerald-300">
                     {tr(language, I18N.weeklyActionsLabel.en, I18N.weeklyActionsLabel.th)}
                   </span>
-                  <span className="inline-flex items-center gap-1">
-                    {[0, 1, 2].map((pip) => (
+                  <span className="inline-flex items-center gap-0.5">
+                    {Array.from({ length: MAX_BLOCK_ACTIONS }, (_, pip) => pip).map((pip) => (
                       <span
                         key={pip}
-                        className={`w-2 h-2 border ${
+                        className={`w-1.5 h-2 border ${
                           pip < weeklyActionsLeft
-                            ? 'bg-emerald-400 border-emerald-200 shadow-[0_0_6px_rgba(52,211,153,0.7)]'
+                            ? 'bg-emerald-400 border-emerald-200 shadow-[0_0_5px_rgba(52,211,153,0.65)]'
                             : 'bg-slate-800 border-slate-600'
                         }`}
                       />
                     ))}
                   </span>
-                  <span className="text-[10px] font-bold text-emerald-200">
+                  <span className="text-[10px] font-bold text-emerald-200 tabular-nums">
                     {weeklyActionsLeft}/{MAX_WEEKLY_ACTIONS}
                   </span>
                 </span>
@@ -1604,11 +1674,11 @@ export function CareerHubPage({
               ) : (
                 <button
                   type="button"
-                  onClick={handleAdvanceWeek}
+                  onClick={handleAdvanceThreeWeekBlock}
                   className="pixel-btn pixel-btn-sapphire px-4 py-2.5 text-xs sm:text-sm font-bold flex items-center gap-1.5"
                 >
                   <PixelIcon id="fast_forward" size={16} />
-                  <span>{tr(language, I18N.advanceWeek.en, I18N.advanceWeek.th)}</span>
+                  <span>{tr(language, I18N.advanceThreeWeeks.en, I18N.advanceThreeWeeks.th)}</span>
                 </button>
               )}
 
@@ -1884,6 +1954,96 @@ export function CareerHubPage({
               </div>
             </section>
 
+            {/* Dream Team Dressing Room, Staff & Live Squad Banter */}
+            {isDreamTeamClub(club) && (() => {
+              const dtQuote = pickDreamTeamBanter(
+                world.week * 11 + world.season * 7 + dreamBanterSeed,
+                'any',
+                'home',
+                world.week,
+              );
+              return (
+                <section className="pixel-panel-gold p-4 space-y-3 bg-gradient-to-br from-blue-950/90 via-slate-900 to-amber-950/35">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-400/40 pb-2">
+                    <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                      <PixelIcon id="crown" size={16} />
+                      <span>
+                        {tr(
+                          language,
+                          'Dream Team Dressing Room & Staff Board',
+                          'บอร์ดห้องแต่งตัวและสตาฟฟ์ ดรีมทีม',
+                        )}
+                      </span>
+                    </h2>
+                    <span className="bg-amber-400 text-slate-950 px-2 py-0.5 text-[10px] font-bold">
+                      {DREAM_TEAM_CLUB_ID === club.id ? 'DRM · THAI D1' : club.shortCode}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+                    <div className="pixel-well p-2.5 space-y-0.5">
+                      <p className="text-[10px] font-bold text-sky-300">
+                        {tr(language, 'HEAD COACH', 'กุนซือประจำทีม')}
+                      </p>
+                      <p className="font-bold text-white">
+                        {tr(language, DREAM_TEAM_STAFF.managerName, DREAM_TEAM_STAFF.managerNameTh)}
+                      </p>
+                      <p className="text-[11px] text-slate-300">
+                        {tr(language, DREAM_TEAM_STAFF.managerTitleEn, DREAM_TEAM_STAFF.managerTitleTh)}
+                      </p>
+                    </div>
+                    <div className="pixel-well p-2.5 space-y-0.5">
+                      <p className="text-[10px] font-bold text-amber-300">
+                        {tr(language, 'MAIN SPONSOR', 'สปอนเซอร์หลัก')}
+                      </p>
+                      <p className="font-bold text-white">
+                        {tr(language, DREAM_TEAM_STAFF.sponsorName, DREAM_TEAM_STAFF.sponsorNameTh)}
+                      </p>
+                      <p className="text-[11px] text-slate-300">
+                        {tr(language, DREAM_TEAM_STAFF.sponsorTitleEn, DREAM_TEAM_STAFF.sponsorTitleTh)}
+                      </p>
+                    </div>
+                    <div className="pixel-well p-2.5 space-y-0.5">
+                      <p className="text-[10px] font-bold text-rose-300">
+                        {tr(language, 'TOUCHLINE BALL BOY', 'เด็กเก็บบอลข้างสนาม')}
+                      </p>
+                      <p className="font-bold text-white">
+                        {tr(language, DREAM_TEAM_STAFF.ballBoyName, DREAM_TEAM_STAFF.ballBoyNameTh)}
+                      </p>
+                      <p className="text-[11px] text-slate-300">
+                        {tr(language, DREAM_TEAM_STAFF.ballBoyNicknameEn, DREAM_TEAM_STAFF.ballBoyNicknameTh)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="pixel-panel-dark p-3 space-y-2 border-amber-400/50">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 text-xs">
+                        <PixelIcon id="megaphone" size={14} />
+                        <span className="font-bold text-amber-300">{dtQuote.speakerName}</span>
+                        <span className="text-[10px] px-1.5 py-0.5 bg-slate-800 border border-slate-600 text-sky-200">
+                          {tr(language, dtQuote.roleLabelEn, dtQuote.roleLabelTh)}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pixelAudio.playSfx('click');
+                          setDreamBanterSeed((prev) => prev + 1);
+                        }}
+                        className="pixel-btn pixel-btn-gold text-slate-950 px-2.5 py-1 text-[11px] font-bold"
+                      >
+                        {tr(language, 'Next Squad Banter', 'สุ่มฟังเสียงในห้องแต่งตัว')}
+                      </button>
+                    </div>
+                    <p className="text-xs text-slate-100 leading-relaxed">
+                      &ldquo;{tr(language, dtQuote.textEn, dtQuote.textTh)}&rdquo;
+                    </p>
+                  </div>
+                </section>
+              );
+            })()}
+
             {/* Innate Birth Talents (1 in 8 Billion) */}
             {resolveBirthTalents(player.birth?.talents).length > 0 && (
               <section className="pixel-panel-gold p-4 space-y-2.5">
@@ -2065,39 +2225,51 @@ export function CareerHubPage({
                 <span>{tr(language, 'Dressing Room Squad', 'เพื่อนร่วมทีมและคู่แข่ง')}</span>
               </h2>
               <div className="space-y-2 max-h-[430px] overflow-y-auto pr-1">
-                {world.teammates.map((tm) => (
-                  <div
-                    key={tm.id}
-                    className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2.5"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <PixelPortrait
-                        appearance={tm.appearance}
-                        kitPrimary={club.primaryColor}
-                        kitSecondary={club.secondaryColor}
-                        kitAccent={club.accentColor}
-                        kitPattern={club.kitPattern}
-                        size={40}
-                      />
-                      <div className="min-w-0">
-                        <p className="text-xs font-bold text-white truncate">
-                          {tm.name}{' '}
-                          {tm.isRival && (
-                            <span className="text-rose-400">
-                              ({tr(language, 'Rival', 'คู่แข่งตำแหน่ง')})
-                            </span>
+                {world.teammates.map((tm) => {
+                  const dtSpec = isDreamTeamClub(club)
+                    ? DREAM_TEAM_SQUAD_SPECS.find(
+                        (s) => s.id === tm.id || s.name.toLowerCase() === tm.name.toLowerCase(),
+                      )
+                    : undefined;
+                  return (
+                    <div
+                      key={tm.id}
+                      className="pixel-panel-dark p-2.5 flex items-center justify-between gap-2.5"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <PixelPortrait
+                          appearance={tm.appearance}
+                          kitPrimary={club.primaryColor}
+                          kitSecondary={club.secondaryColor}
+                          kitAccent={club.accentColor}
+                          kitPattern={club.kitPattern}
+                          size={40}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-white truncate">
+                            {tm.name}{' '}
+                            {tm.isRival && (
+                              <span className="text-rose-400">
+                                ({tr(language, 'Rival', 'คู่แข่งตำแหน่ง')})
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-[11px] text-slate-400">
+                            {tm.role} · OVR {tm.ovr} · {tr(language, 'Age', 'อายุ')} {tm.age}
+                          </p>
+                          {dtSpec && (
+                            <p className="text-[10px] text-amber-300/90 truncate">
+                              {tr(language, dtSpec.personalityTagEn, dtSpec.personalityTagTh)}
+                            </p>
                           )}
-                        </p>
-                        <p className="text-[11px] text-slate-400">
-                          {tm.role} · OVR {tm.ovr} · {tr(language, 'Age', 'อายุ')} {tm.age}
-                        </p>
+                        </div>
                       </div>
+                      <span className="text-xs font-bold text-emerald-300 tabular-nums shrink-0">
+                        {tr(language, 'Bond', 'สนิท')} {tm.relationship}
+                      </span>
                     </div>
-                    <span className="text-xs font-bold text-emerald-300 tabular-nums shrink-0">
-                      {tr(language, 'Bond', 'สนิท')} {tm.relationship}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </section>
           </aside>
@@ -2123,11 +2295,11 @@ export function CareerHubPage({
                 <span className="text-[11px] font-bold text-sky-200">
                   {tr(language, I18N.weeklyActionsLabel.en, I18N.weeklyActionsLabel.th)}
                 </span>
-                <div className="flex items-center gap-1">
-                  {[0, 1, 2].map((pip) => (
+                <div className="flex items-center gap-0.5">
+                  {Array.from({ length: MAX_BLOCK_ACTIONS }, (_, pip) => pip).map((pip) => (
                     <span
                       key={pip}
-                      className={`w-2.5 h-2.5 border ${
+                      className={`w-1.5 h-2.5 border ${
                         pip < weeklyActionsLeft
                           ? 'bg-emerald-400 border-emerald-200'
                           : 'bg-slate-800 border-slate-600'
@@ -2219,12 +2391,18 @@ export function CareerHubPage({
                 </div>
 
                 <div className="grid grid-cols-1 gap-1.5">
+                  <div className="flex items-center justify-between text-[11px] text-amber-200 font-bold tabular-nums px-0.5">
+                    <span>
+                      {tr(language, 'Rehab Quota (3-Week Block)', 'โควตาฟื้นฟูรอบ 3 สัปดาห์')}
+                    </span>
+                    <span>{rehabSessionsLeft}/3</span>
+                  </div>
                   <button
                     type="button"
-                    disabled={Boolean(player.injury.rehabChosenThisWeek) || weeklyActionsLeft < 1}
+                    disabled={rehabQuotaDone || weeklyActionsLeft < 1}
                     onClick={(e) => handleRehabRegimen('conservative', e)}
                     className={`pixel-btn pixel-btn-emerald text-left p-2 text-xs space-y-0.5 ${
-                      player.injury.rehabChosenThisWeek || weeklyActionsLeft < 1 ? 'opacity-55' : ''
+                      rehabQuotaDone || weeklyActionsLeft < 1 ? 'opacity-55' : ''
                     }`}
                   >
                     <div className="flex items-center justify-between font-bold">
@@ -2243,13 +2421,13 @@ export function CareerHubPage({
                   <button
                     type="button"
                     disabled={
-                      Boolean(player.injury.rehabChosenThisWeek) ||
+                      rehabQuotaDone ||
                       weeklyActionsLeft < 1 ||
                       player.money < intensiveRehabCost
                     }
                     onClick={(e) => handleRehabRegimen('intensive', e)}
                     className={`pixel-btn pixel-btn-sapphire text-left p-2 text-xs space-y-0.5 ${
-                      player.injury.rehabChosenThisWeek ||
+                      rehabQuotaDone ||
                       weeklyActionsLeft < 1 ||
                       player.money < intensiveRehabCost
                         ? 'opacity-55'
@@ -2299,30 +2477,32 @@ export function CareerHubPage({
                 </div>
 
                 <div className="pt-1 border-t border-rose-500/35 space-y-1.5">
-                  <p className="text-[11px] font-bold text-amber-200">
-                    {tr(language, 'Sidelined Productivity (1/wk)', 'พัฒนาตนเองช่วงพักรักษาตัว (1 ครั้ง/สัปดาห์)')}
+                  <p className="text-[11px] font-bold text-amber-200 tabular-nums">
+                    {tr(
+                      language,
+                      `Sidelined Productivity (${sidelinedStudyLeft}/3 left)`,
+                      enforceThaiBilateralSpacing(
+                        `พัฒนาตนเองช่วงพักรักษาตัว (เหลือ ${sidelinedStudyLeft}/3 ครั้ง)`,
+                      ),
+                    )}
                   </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                     <button
                       type="button"
-                      disabled={Boolean(player.injury.sidelinedStudyUsedThisWeek) || weeklyActionsLeft < 1}
+                      disabled={sidelinedStudyQuotaDone || weeklyActionsLeft < 1}
                       onClick={(e) => handleSidelinedStudy('film_room', e)}
                       className={`pixel-btn pixel-btn-teal text-left p-2 text-[11px] font-bold ${
-                        player.injury.sidelinedStudyUsedThisWeek || weeklyActionsLeft < 1
-                          ? 'opacity-55'
-                          : ''
+                        sidelinedStudyQuotaDone || weeklyActionsLeft < 1 ? 'opacity-55' : ''
                       }`}
                     >
                       {tr(language, 'Film Room Study (+Vision XP)', 'วิเคราะห์เทปเกม (+XP วิสัยทัศน์)')}
                     </button>
                     <button
                       type="button"
-                      disabled={Boolean(player.injury.sidelinedStudyUsedThisWeek) || weeklyActionsLeft < 1}
+                      disabled={sidelinedStudyQuotaDone || weeklyActionsLeft < 1}
                       onClick={(e) => handleSidelinedStudy('dressing_room', e)}
                       className={`pixel-btn pixel-btn-gold text-left p-2 text-[11px] font-bold ${
-                        player.injury.sidelinedStudyUsedThisWeek || weeklyActionsLeft < 1
-                          ? 'opacity-55'
-                          : ''
+                        sidelinedStudyQuotaDone || weeklyActionsLeft < 1 ? 'opacity-55' : ''
                       }`}
                     >
                       {tr(language, 'Dressing Room Support (+Trust)', 'หนุนเพื่อนในห้องแต่งตัว (+ความไว้ใจ)')}
@@ -2332,11 +2512,15 @@ export function CareerHubPage({
               </div>
             )}
 
-            {/* Dedicated Weekly Recovery & Paid Physiotherapy Limits */}
+            {/* Dedicated 3-Week Block Recovery & Paid Physiotherapy Limits */}
             <div className="pt-2 border-t-2 border-slate-700 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-xs font-bold text-emerald-300">
-                  {tr(language, 'Recovery & Medical Rehab (Quota Limited)', 'การพักผ่อนและฟื้นฟูร่างกาย (จำกัดต่อสัปดาห์)')}
+                  {tr(
+                    language,
+                    'Recovery & Medical Rehab (3-Week Block Quota)',
+                    'การพักผ่อนและฟื้นฟูร่างกาย (โควตารอบ 3 สัปดาห์)',
+                  )}
                 </h3>
                 <span className="text-[11px] text-slate-400">
                   {tr(language, 'Costs 1 Action', 'ใช้ 1 แต้ม')}
@@ -2345,10 +2529,10 @@ export function CareerHubPage({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <button
                   type="button"
-                  disabled={weeklyActionsLeft <= 0 || freeRestUsed}
+                  disabled={weeklyActionsLeft <= 0 || freeRestLimitReached}
                   onClick={(e) => handleTrain('recovery', e)}
                   className={`pixel-btn pixel-btn-emerald text-left p-2.5 space-y-1 ${
-                    weeklyActionsLeft <= 0 || freeRestUsed ? 'opacity-55' : ''
+                    weeklyActionsLeft <= 0 || freeRestLimitReached ? 'opacity-55' : ''
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
@@ -2356,23 +2540,29 @@ export function CareerHubPage({
                       <PixelIcon id="medical" size={15} />
                       <span>{tr(language, 'Rest & Recovery', 'พักผ่อนฟื้นฟูกล้ามเนื้อ')}</span>
                     </span>
-                    <span className="text-[10px] font-bold bg-slate-950/60 px-1.5 py-0.5">
-                      {freeRestUsed ? '0/1' : '1/1'}
+                    <span className="text-[10px] font-bold bg-slate-950/60 px-1.5 py-0.5 tabular-nums">
+                      {freeRestsLeft}/{MAX_BLOCK_FREE_RESTS}
                     </span>
                   </div>
-                  <p className="text-[11px] text-emerald-100/90">
-                    {freeRestUsed
-                      ? tr(language, 'Used this week', 'ใช้สิทธิ์ฟรีครบแล้ว')
-                      : tr(language, '+20 Energy · Free (1/wk)', '+ 20 พลังงาน · ฟรี (1 ครั้ง)')}
+                  <p className="text-[11px] text-emerald-100/90 tabular-nums">
+                    {freeRestLimitReached
+                      ? tr(language, 'Block quota used (3/3)', 'ใช้สิทธิ์ฟรีครบ 3/3 แล้ว')
+                      : tr(
+                          language,
+                          `+20 Energy · Free (${freeRestsLeft}/${MAX_BLOCK_FREE_RESTS})`,
+                          enforceThaiBilateralSpacing(
+                            `+ 20 พลังงาน · ฟรี (เหลือ ${freeRestsLeft}/${MAX_BLOCK_FREE_RESTS} ครั้ง)`,
+                          ),
+                        )}
                   </p>
                 </button>
 
                 <button
                   type="button"
-                  disabled={weeklyActionsLeft <= 0 || paidPhysioUsed || player.money < physioCost}
+                  disabled={weeklyActionsLeft <= 0 || paidPhysioLimitReached || player.money < physioCost}
                   onClick={(e) => handleTrain('physio_clinic', e)}
                   className={`pixel-btn pixel-btn-sapphire text-left p-2.5 space-y-1 ${
-                    weeklyActionsLeft <= 0 || paidPhysioUsed || player.money < physioCost
+                    weeklyActionsLeft <= 0 || paidPhysioLimitReached || player.money < physioCost
                       ? 'opacity-55'
                       : ''
                   }`}
@@ -2382,13 +2572,13 @@ export function CareerHubPage({
                       <PixelIcon id="bandage" size={15} />
                       <span>{tr(language, 'Physio Clinic', 'คลินิกกายภาพบำบัด')}</span>
                     </span>
-                    <span className="text-[10px] font-bold bg-slate-950/60 px-1.5 py-0.5">
-                      {paidPhysioUsed ? '0/1' : '1/1'}
+                    <span className="text-[10px] font-bold bg-slate-950/60 px-1.5 py-0.5 tabular-nums">
+                      {paidPhysiosLeft}/{MAX_BLOCK_PAID_PHYSIOS}
                     </span>
                   </div>
                   <p className="text-[11px] text-sky-100/90 tabular-nums">
-                    {paidPhysioUsed
-                      ? tr(language, 'Clinic quota used', 'ใช้สิทธิ์คลินิกครบแล้ว')
+                    {paidPhysioLimitReached
+                      ? tr(language, 'Clinic quota used (3/3)', 'ใช้สิทธิ์คลินิกครบ 3/3 แล้ว')
                       : tr(
                           language,
                           `+10 Energy · Faster Heal · $${physioCost.toLocaleString()}`,
@@ -3820,7 +4010,14 @@ export function CareerHubPage({
                         ),
                       );
                       setResolvedEventResult(null);
-                      setActiveEvent(null);
+                      if (eventQueue.length > 0) {
+                        const [nextEvt, ...restQueue] = eventQueue;
+                        setActiveEvent(nextEvt ?? null);
+                        setEventQueue(restQueue);
+                        pixelAudio.playSfx('camera');
+                      } else {
+                        setActiveEvent(null);
+                      }
                     }}
                     className="w-full pixel-btn pixel-btn-emerald py-2.5 text-xs sm:text-sm font-bold"
                   >

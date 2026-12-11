@@ -522,6 +522,14 @@ export const I18N = {
     en: 'Advance Week',
     th: 'ดำเนินสัปดาห์ถัดไป',
   },
+  advanceThreeWeeks: {
+    en: 'Advance 3 Weeks',
+    th: 'ข้ามทีละ 3 สัปดาห์',
+  },
+  startingOffersTitle: {
+    en: 'Starting Club Offers',
+    th: 'ข้อเสนอสโมสรเริ่มต้นอาชีพ',
+  },
   playMatch: {
     en: 'Play Matchday',
     th: 'ลงสนามนัดนี้',
@@ -719,20 +727,20 @@ export const I18N = {
     th: 'โอเชียเนีย',
   },
   weeklyActionsLabel: {
-    en: 'Weekly Actions',
-    th: 'แต้มกิจกรรมสัปดาห์นี้',
+    en: 'Block Actions (3 Wks)',
+    th: 'แต้มกิจกรรมรอบ 3 สัปดาห์',
   },
   weeklyActionsExhausted: {
-    en: 'Weekly action limit reached (0/3). Play match or advance week.',
-    th: 'ใช้แต้มกิจกรรมครบ 3/3 แล้ว กรุณาลงแข่งหรือดำเนินสัปดาห์ถัดไป',
+    en: 'Block action limit reached (0/9). Play match or advance 3 weeks.',
+    th: 'ใช้แต้มกิจกรรมครบ 9/9 แล้ว กรุณาลงแข่งหรือข้ามทีละ 3 สัปดาห์',
   },
   freeRestUsedLabel: {
-    en: 'Free rest used (1/1) — use Physio Clinic if needed.',
-    th: 'ใช้สิทธิ์พักผ่อนฟรีครบ 1/1 แล้ว สามารถเข้าคลินิกกายภาพบำบัดได้',
+    en: 'Free rest used (3/3) — use Physio Clinic if needed.',
+    th: 'ใช้สิทธิ์พักผ่อนฟรีครบ 3/3 แล้ว สามารถเข้าคลินิกกายภาพบำบัดได้',
   },
   physioUsedLabel: {
-    en: 'Recovery limit reached for this week.',
-    th: 'ใช้สิทธิ์ฟื้นฟูร่างกายครบโควตาประจำสัปดาห์แล้ว',
+    en: 'Recovery limit reached for this 3-week block (3/3).',
+    th: 'ใช้สิทธิ์ฟื้นฟูร่างกายครบโควตา 3/3 ในรอบ 3 สัปดาห์นี้แล้ว',
   },
   overtrainingWarning: {
     en: 'OVERTRAINING RISK: Energy below 30% risks muscular injury!',

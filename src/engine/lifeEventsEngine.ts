@@ -1,4 +1,5 @@
 import { computeTalentModifiers } from '../data/birthTalentsCatalog';
+import { DREAM_TEAM_CLUB_ID } from '../data/dreamTeamCatalog';
 import { enforceThaiBilateralSpacing } from '../data/i18n';
 import { seededRandom } from './prng';
 import type {
@@ -4193,6 +4194,208 @@ export const CURATED_LIFE_EVENTS: LifeEvent[] = [
       },
     ],
   },
+
+  // ================= DREAM TEAM EXCLUSIVE DRESSING ROOM EVENTS =================
+  {
+    id: 'dt_evt_pathapee_lecture',
+    category: 'locker_room',
+    clubId: DREAM_TEAM_CLUB_ID,
+    titleEn: 'Coach Pathapee’s 45-Minute 1998 Story Session',
+    titleTh: 'โค้ช ปฐพี เปิดคลาสเล่าตำนานลูกหนังปี 1998 ยาว 45 นาที',
+    bodyEn:
+      'Coach Pathapee draws two triangles on the tactics board at Daniel Golden Dome, then launches into a dramatic story about sliding tackles in 1998 while Jeng tries not to laugh behind Bonus.',
+    bodyTh:
+      'โค้ช ปฐพี วาดแผนผังแท็กติก 2 เส้นที่สนาม แดเนียล โกลเดน โดม ก่อนจะร่ายยาวเรื่องสไลด์บอลกลางฝนปี 1998 จน เจ๋ง แอบกลั้นขำอยู่หลัง โบนัส',
+    icon: 'tactics',
+    choices: [
+      {
+        id: 'nod_and_decode_tactics',
+        labelEn: 'Listen respectfully and extract the genuine pressing cue',
+        labelTh: 'ตั้งใจฟังอย่างเคารพแล้วจับใจความจังหวะเพรสซิ่งที่ซ่อนอยู่ในเรื่องเล่า',
+        stanceEn: 'Tactical Listener',
+        stanceTh: 'จับประเด็นเก่ง',
+        checkStat: 'composure',
+        difficulty: 36,
+        riskLevel: 'low',
+        resultEn: 'Coach Pathapee beams with pride and reveals his secret midfield trap!',
+        resultTh: 'โค้ช ปฐพี ยิ้มแก้มปริและยอมเผยสูตรดักบอลกลางสนามให้คุณเป็นการส่วนตัว',
+        effects: { managerTrust: 10, morale: 6, attributeBoost: { vision: 1, positioning: 1 } },
+      },
+      {
+        id: 'back_jeng_banter',
+        labelEn: 'Join Jeng’s cheeky joke and lighten the whole dressing room',
+        labelTh: 'ร่วมวงแซวพร้อม เจ๋ง เรียกเสียงฮาลั่นห้องแต่งตัว ดรีมทีม',
+        stanceEn: 'Locker Humor',
+        stanceTh: 'สายฮาประจำทีม',
+        checkStat: 'fame',
+        difficulty: 40,
+        riskLevel: 'medium',
+        resultEn: 'Even Wai cracks a grin as Pathapee laughs along.',
+        resultTh: 'แม้แต่ หวาย ยังหลุดหัวเราะออกมา ส่วนโค้ช ปฐพี ก็ส่ายหัวขำ ๆ ตามน้ำไปด้วย',
+        effects: { teammateBond: 11, morale: 9, managerTrust: -2 },
+      },
+    ],
+  },
+  {
+    id: 'dt_evt_gino_burnout',
+    category: 'locker_room',
+    clubId: DREAM_TEAM_CLUB_ID,
+    titleEn: 'Wai Roasts Burnt-Out Backup Keeper Gino',
+    titleTh: 'หวาย เปิดศึกแซว จีโน่ โกลสำรองสายหมดไฟกลางห้องแต่งตัว',
+    bodyEn:
+      'Gino sits staring blankly at his goalkeeper gloves saying he is 100% burnt out, while Wai loudly roasts every midfield passer in the squad—even though Wai’s former team won zero trophies.',
+    bodyTh:
+      'จีโน่ นั่งถอนหายใจจ้องถุงมือพร้อมบอกว่าวันนี้หมดไฟสุดขีด ขณะที่ หวาย ตะโกนด่าเพื่อนร่วมทีมทั้งสนาม ทั้งที่ทีมเก่าของเจ้าตัวไม่เคยได้แชมป์สักถ้วย',
+    icon: 'shield',
+    choices: [
+      {
+        id: 'cheer_up_gino',
+        labelEn: 'Bring Gino iced coffee and talk goalkeeper confidence',
+        labelTh: 'ซื้อกาแฟเย็นไปปลอบใจ จีโน่ และซ้อมรับลูกยิงเบา ๆ เรียกไฟให้เพื่อน',
+        stanceEn: 'Teammate Care',
+        stanceTh: 'ใส่ใจเพื่อนร่วมทีม',
+        checkStat: 'integrity',
+        difficulty: 34,
+        riskLevel: 'low',
+        resultEn: 'Gino smiles for the first time all week and Ohm thanks you.',
+        resultTh: 'จีโน่ ยิ้มออกเป็นครั้งแรกในสัปดาห์นี้ ส่วน โอม ก็ยกนิ้วขอบคุณที่ช่วยดูแลทีม',
+        effects: { teammateBond: 12, integrity: 8, morale: 7 },
+      },
+      {
+        id: 'banter_back_at_wai',
+        labelEn: 'Remind Wai about his 0-trophy cabinet to fire up training',
+        labelTh: 'สวนกลับเรื่องตู้แชมป์ 0 ใบของ หวาย จนทั้งทีมคึกซ้อมประชันฝีเท้ากันยับ',
+        stanceEn: 'Fearless Banter',
+        stanceTh: 'ปะทะฝีปากปลุกไฟ',
+        checkStat: 'morale',
+        difficulty: 42,
+        riskLevel: 'medium',
+        resultEn: 'Wai goes full competitive mode and raises training intensity by 20%!',
+        resultTh: 'หวาย เดือดจัดจนลงไปวิ่งเพรสซิ่งในสนามซ้อมเข้มข้นขึ้นกว่าเดิม 20% ทั้งทีม',
+        effects: { morale: 8, discipline: 4, attributeBoost: { composure: 1, stamina: 1 } },
+      },
+    ],
+  },
+  {
+    id: 'dt_evt_film_ballboy',
+    category: 'locker_room',
+    clubId: DREAM_TEAM_CLUB_ID,
+    titleEn: 'Ball Boy Film (“Ai Ba”) Hijacks Training Balls',
+    titleTh: 'เด็กเก็บบอล ฟิล์ม (“ไอ้บ้า”) ป่วนสนามซ้อม ดรีมทีม',
+    bodyEn:
+      'Wildcard ball boy Film sprints across the pitch kicking spare balls toward iPhone and Khon Khao Bok Ku Mai Kaeng, screaming that he wants to practice free kicks too.',
+    bodyTh:
+      'ฟิล์ม เด็กเก็บบอลสุดป่วนวิ่งไล่เตะลูกบอลสำรองใส่ ไอโฟน กับ คนเขาบอกกูไม่แกง พลางตะโกนขอซ้อมปั่นฟรีคิกร่วมกับทีมชุดใหญ่',
+    icon: 'ball',
+    choices: [
+      {
+        id: 'run_relay_drill_with_film',
+        labelEn: 'Turn Film’s chaos into a rapid-transition ball-fetch drill',
+        labelTh: 'จับ ฟิล์ม มาช่วยโยนบอลเร็วฝึกจังหวะสวนกลับร่วมกับ ไอโฟน และ โบนัส',
+        stanceEn: 'Creative Chaos',
+        stanceTh: 'เปลี่ยนความป่วนเป็นพลัง',
+        checkStat: 'agility',
+        difficulty: 38,
+        riskLevel: 'low',
+        resultEn: 'Your reaction speed sharpens and Film becomes the squad’s loudest mascot!',
+        resultTh: 'ความเร็วในการตอบสนองของคุณคมขึ้นชัดเจน และ ฟิล์ม กลายเป็นสายเชียร์ประจำสนามซ้อม',
+        effects: { morale: 8, teammateBond: 8, attributeBoost: { acceleration: 1, agility: 1 } },
+      },
+      {
+        id: 'calm_film_down_with_ter_korn',
+        labelEn: 'Help Ter and Korn corral the balls back into the rack',
+        labelTh: 'ช่วย เต๋อ และ กร ไล่เก็บบอลกลับตะกร้าอย่างเป็นระเบียบ',
+        stanceEn: 'Disciplined Order',
+        stanceTh: 'รักษาวินัยทีม',
+        checkStat: 'discipline',
+        difficulty: 30,
+        riskLevel: 'low',
+        resultEn: 'Mhee Pooh and Smart appreciate the calm setup before scrimmage.',
+        resultTh: 'หมีพูห์ และ สมาร์ท ขอบคุณที่ช่วยให้การซ้อมแท็กติกกลับมาเป็นระบบ',
+        effects: { discipline: 8, managerTrust: 6, teammateBond: 5 },
+      },
+    ],
+  },
+  {
+    id: 'dt_evt_man_natee_extra',
+    category: 'tactics',
+    clubId: DREAM_TEAM_CLUB_ID,
+    titleEn: 'Extra Session with Man & Natee at Golden Dome',
+    titleTh: 'ซ้อมพิเศษหลังเลิกกับ มั่น และ นที ที่ แดเนียล โกลเดน โดม',
+    bodyEn:
+      'Man keeps doing five stepovers inside the box without shooting once, while Natee runs non-stop for 40 minutes yet bounces every first touch two meters away.',
+    bodyTh:
+      'มั่น ล็อกหลบกองหลังจำลอง 5 ตลบหน้าประตูแต่ไม่ยอมง้างเท้ายิงสักที ส่วน นที วิ่งไม่มีหมด 40 นาทีเต็มแต่จับบอลแรกกระเด้งออกไป 2 เมตรทุกลูก',
+    icon: 'boot',
+    choices: [
+      {
+        id: 'drill_two_touch_finishing',
+        labelEn: 'Organize a strict 2-touch control & immediate shot challenge',
+        labelTh: 'ตั้งกติกาซ้อมจับ 2 จังหวะแล้วยิงทันทีเพื่อแก้จุดอ่อนให้ทั้งคู่และตัวเอง',
+        stanceEn: 'Sharp Fundamentals',
+        stanceTh: 'ขัดเกลาพื้นฐาน',
+        checkStat: 'ballControl',
+        difficulty: 40,
+        riskLevel: 'low',
+        resultEn: 'Man fires a clean finish, Natee cushions a beauty, and your touch sharpens!',
+        resultTh: 'มั่น ยิงจบสกอร์เฉียบขึ้น นที จับบอลนิ่มลง และเฟิสต์ touch ของคุณก็พัฒนาขึ้นด้วย',
+        effects: { teammateBond: 9, attributeBoost: { ballControl: 1, finishing: 1, shortPassing: 1 } },
+      },
+      {
+        id: 'join_stamina_marathon',
+        labelEn: 'Match Natee stride for stride in extra interval sprints',
+        labelTh: 'ลงวิ่งสปรินต์ไล่ตามจังหวะของ นที แบบไม่มีพักรอบสนาม',
+        stanceEn: 'Iron Engine',
+        stanceTh: 'ปอดเหล็ก 90 นาที',
+        checkStat: 'stamina',
+        difficulty: 42,
+        riskLevel: 'low',
+        resultEn: 'Your lungs feel unstoppable while Natee hails your engine.',
+        resultTh: 'ความฟิตพุ่งทะยานจน นที ยอมยกนิ้วให้ในความอึดของคุณ',
+        effects: { morale: 7, attributeBoost: { stamina: 2 } },
+      },
+    ],
+  },
+  {
+    id: 'dt_evt_daniel_sponsor_bonus',
+    category: 'sponsorship',
+    clubId: DREAM_TEAM_CLUB_ID,
+    titleEn: 'Main Sponsor Daniel’s Golden Dome Bonus',
+    titleTh: 'แดเนียล สปอนเซอร์หลักมอบโบนัสพิเศษแห่ง แดเนียล โกลเดน โดม',
+    bodyEn:
+      'Main Patron Daniel visits Daniel Golden Dome with fresh kits, sports science gadgets, and a promise to reward whoever shines in the next match.',
+    bodyTh:
+      'แดเนียล สปอนเซอร์รายใหญ่แวะมาตรวจเยี่ยมสนาม แดเนียล โกลเดน โดม พร้อมชุดแข่งใหม่และประกาศอัดฉีดพิเศษหากนักเตะโชว์ฟอร์มเด่นในเกมหน้า',
+    icon: 'coin',
+    choices: [
+      {
+        id: 'ask_for_squad_recovery_gear',
+        labelEn: 'Ask Daniel to upgrade squad recovery & physio gear for everyone',
+        labelTh: 'เสนอให้ แดเนียล อัปเกรดอุปกรณ์ฟื้นฟูร่างกายให้ทุกคนในทีม ดรีมทีม',
+        stanceEn: 'Squad First',
+        stanceTh: 'นึกถึงส่วนรวม',
+        checkStat: 'integrity',
+        difficulty: 34,
+        riskLevel: 'low',
+        resultEn: 'Daniel loves your leadership and hands you a modest stipend plus better recovery!',
+        resultTh: 'แดเนียล ประทับใจความเป็นผู้นำของคุณและอนุมัติงบฟื้นฟูยกชุดพร้อมโบนัสติดกระเป๋า',
+        effects: { money: 900, energy: 8, teammateBond: 10, managerTrust: 7 },
+      },
+      {
+        id: 'accept_star_spotlight_incentive',
+        labelEn: 'Sign Daniel’s personal promo challenge for a cash bonus',
+        labelTh: 'รับคำท้าโปรโมตประจำสนาม แดเนียล โกลเดน โดม แลกเงินอัดฉีดส่วนตัว',
+        stanceEn: 'Showtime Bonus',
+        stanceTh: 'รับโบนัสท้าดวล',
+        checkStat: 'fame',
+        difficulty: 40,
+        riskLevel: 'low',
+        resultEn: 'Daniel signs a crisp bonus check for your next display.',
+        resultTh: 'แดเนียล เซ็นเช็คโบนัสก้อนโตเตรียมไว้ให้คุณทันที',
+        effects: { money: 1850, fame: 8, fanApproval: 6 },
+      },
+    ],
+  },
 ];
 
 function getCheckStatValue(player: PlayerState, stat?: LifeEventCheckStat): number {
@@ -4273,18 +4476,30 @@ export function pickWeeklyLifeEvent(
     }
   }
 
-  // 2. Filter eligible events by age, tier, and storyFlags
+  // 2. Filter eligible events by age, tier, clubId, and storyFlags
   const eligible = CURATED_LIFE_EVENTS.filter((evt) => {
     if (evt.minAge !== undefined && player.age < evt.minAge) return false;
     if (evt.maxAge !== undefined && player.age > evt.maxAge) return false;
     if (evt.minTier !== undefined && clubTier < evt.minTier) return false;
     if (evt.maxTier !== undefined && clubTier > evt.maxTier) return false;
+    if (evt.clubId && club?.id !== evt.clubId) return false;
     if (evt.requiredFlag && !flags[evt.requiredFlag]) return false;
     if (evt.forbiddenFlag && flags[evt.forbiddenFlag]) return false;
     return true;
   });
 
-  const pool = eligible.length > 0 ? eligible : CURATED_LIFE_EVENTS.filter((e) => !e.requiredFlag);
+  if (club?.id === DREAM_TEAM_CLUB_ID) {
+    const dreamTeamEvents = eligible.filter((evt) => evt.clubId === DREAM_TEAM_CLUB_ID);
+    if (dreamTeamEvents.length > 0 && rng() < 0.42) {
+      const chosenDt = dreamTeamEvents[Math.floor(rng() * dreamTeamEvents.length)]!;
+      return { event: chosenDt, consumedFollowUpIndex: null };
+    }
+  }
+
+  const pool =
+    eligible.length > 0
+      ? eligible
+      : CURATED_LIFE_EVENTS.filter((e) => !e.requiredFlag && (!e.clubId || club?.id === e.clubId));
   const chosen = pool[Math.floor(rng() * pool.length)] ?? CURATED_LIFE_EVENTS[0]!;
   return { event: chosen, consumedFollowUpIndex: null };
 }

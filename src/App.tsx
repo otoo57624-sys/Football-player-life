@@ -4,12 +4,14 @@ import {
   addHallOfFameEntry,
   applyMatchResult,
   deleteSaveSlot,
+  generateStartingClubOffers,
   loadHallOfFame,
   loadSaveSlots,
   normalizeLoadedSlot,
   resolveFixtureClub,
   retirePlayerAndCreateEnding,
   saveGameSlot,
+  selectStartingClubOffer,
   updateHallOfFameManagerRecord,
 } from './engine/careerEngine';
 import {
@@ -33,11 +35,13 @@ import type {
   PositionGroup,
   SaveSlot,
   SettingsState,
+  StartingClubOffer,
   WorldState,
 } from './engine/types';
 import { createInitialPlayerState, generateWorldUniverse } from './engine/worldGen';
 import { PixelFxProvider, StadiumAtmosphere } from './ui/PixelFx';
 import { GlobalSettingsButton } from './ui/SettingsModal';
+import { StartingClubOffersModal } from './ui/StartingClubOffersModal';
 import { CareerHubPage } from './ui/pages/CareerHubPage';
 import { CreatePlayerPage } from './ui/pages/CreatePlayerPage';
 import { EndingPage } from './ui/pages/EndingPage';
@@ -149,6 +153,9 @@ export function App() {
   const [world, setWorld] = useState<WorldState | null>(null);
   const [managerMode, setManagerMode] = useState<ManagerModeState | null>(null);
   const [matchSession, setMatchSession] = useState<MatchSession | null>(null);
+  const [pendingStartingOffers, setPendingStartingOffers] = useState<StartingClubOffer[] | null>(
+    null,
+  );
 
   const [autoFitScale, setAutoFitScale] = useState<number>(() =>
     typeof window !== 'undefined'
@@ -220,14 +227,25 @@ export function App() {
   }) => {
     const newWorld = generateWorldUniverse(params.birth.seed, params.gender, params.birth);
     const newPlayer = createInitialPlayerState({ ...params, world: newWorld });
+    const offers = generateStartingClubOffers(newPlayer, params.birth, newWorld);
     const newSlotId = `slot_${Date.now()}`;
     setActiveSlotId(newSlotId);
     setWorld(newWorld);
     setPlayer(newPlayer);
     setManagerMode(null);
     setMatchSession(null);
+    setPendingStartingOffers(offers.length > 0 ? offers : null);
     persistActiveState(newPlayer, newWorld, null, newSlotId);
     setScreen('CAREER');
+  };
+
+  const handleSelectStartingOffer = (offer: StartingClubOffer) => {
+    if (!player || !world) return;
+    const res = selectStartingClubOffer(player, world, offer);
+    setPlayer(res.player);
+    setWorld(res.world);
+    setPendingStartingOffers(null);
+    persistActiveState(res.player, res.world, null);
   };
 
   const handleLoadSlot = (slot: SaveSlot) => {
@@ -237,6 +255,7 @@ export function App() {
     setWorld(normalized.world);
     setManagerMode(normalized.managerMode);
     setMatchSession(null);
+    setPendingStartingOffers(null);
     setScreen(normalized.player.retired && !normalized.managerMode?.active ? 'ENDING' : 'CAREER');
   };
 
@@ -437,9 +456,25 @@ export function App() {
           onImportJson={handleImportJson}
           onReturnToTitle={() => {
             setMatchSession(null);
+            setPendingStartingOffers(null);
             setScreen('TITLE');
           }}
         />
+
+        {screen === 'CAREER' &&
+          pendingStartingOffers &&
+          pendingStartingOffers.length > 0 &&
+          player &&
+          world &&
+          !managerMode?.active && (
+            <StartingClubOffersModal
+              offers={pendingStartingOffers}
+              player={player}
+              world={world}
+              language={settings.language}
+              onSelectOffer={handleSelectStartingOffer}
+            />
+          )}
 
         <div key={screen} className="relative z-10 animate-screen-in">
           {screen === 'TITLE' && (

@@ -1,3 +1,4 @@
+import { DREAM_TEAM_SQUAD_SPECS, isDreamTeamClub } from '../data/dreamTeamCatalog';
 import { enforceThaiBilateralSpacing, TACTICAL_STYLE_LABELS } from '../data/i18n';
 import { resolveCompetitionMetadata, resolveCompetitionTrophyId } from '../data/trophyCompendium';
 import { NATIONS } from '../data/worldCatalog';
@@ -354,6 +355,24 @@ function resolveClub(clubId: string, world: WorldState): Club {
 
 export function buildManagerSquadForClub(club: Club, seed: string): ManagerSquadPlayer[] {
   const rng = createRng(`MGR_SQ::${seed}::${club.id}`);
+  if (isDreamTeamClub(club)) {
+    return DREAM_TEAM_SQUAD_SPECS.map((spec) => ({
+      id: `msq_${spec.id}`,
+      name: spec.name,
+      age: spec.age,
+      role: spec.role,
+      ovr: spec.ovr,
+      potential: spec.potential,
+      stamina: spec.name === 'Natee' ? 99 : spec.name === 'Gino' ? 68 : rng.int(84, 96),
+      morale: spec.name === 'Gino' ? 52 : rng.int(70, 90),
+      form: Number(rng.float(6.6, 7.8).toFixed(1)),
+      egoLevel: spec.egoLevel,
+      isYouthProspect: spec.isYouthProspect,
+      injuredWeeks: 0,
+      startingXI: spec.startingXI,
+    }));
+  }
+
   const roles: PlayerRole[] = [
     'GK', 'LB', 'CB', 'CB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST',
     'GK', 'CB', 'CM', 'CDM', 'LW', 'ST', 'CAM',

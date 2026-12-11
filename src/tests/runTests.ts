@@ -28,6 +28,12 @@ import {
   resolveBirthTalents,
   rollBirthTalents,
 } from '../data/birthTalentsCatalog.ts';
+import {
+  DREAM_TEAM_CLUB_ID,
+  DREAM_TEAM_SQUAD_SPECS,
+  DREAM_TEAM_STAFF,
+  isDreamTeamClub,
+} from '../data/dreamTeamCatalog.ts';
 import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog.ts';
 import { ACHIEVEMENTS, LIFE_EVENTS } from '../data/eventsAndAchievements.ts';
 import {
@@ -66,25 +72,32 @@ import {
 } from '../data/worldCatalog.ts';
 import { pixelAudio } from '../engine/audio.ts';
 import {
+  MAX_BLOCK_ACTIONS,
+  MAX_BLOCK_FREE_RESTS,
+  MAX_BLOCK_PAID_PHYSIOS,
   MAX_WEEKLY_ACTIONS,
   acceptTransferOffer,
   addHallOfFameEntry,
+  advanceThreeWeekBlock,
   advanceWeek,
   applyMatchResult,
   applyTraining,
   createManagerModeFromCareer,
+  generateStartingClubOffers,
   generateTransferOffers,
   getAttributeXpThreshold,
   getBootRepairCost,
   getEffectivePotentialCeiling,
   getPhysioClinicCost,
   getWeeklyTaxRate,
+  hasPlayableMatchInWeek,
   normalizeLoadedSlot,
   purchaseLifestyleAsset,
   repairMatchBoots,
   resolveFixtureClub,
   resolveLifeEventChoice,
   retirePlayerAndCreateEnding,
+  selectStartingClubOffer,
   simulateManagerMatchWeek,
   updateHallOfFameManagerRecord,
 } from '../engine/careerEngine.ts';
@@ -158,6 +171,7 @@ import { runWeeklyGlobalClubAi } from '../engine/worldAiEngine.ts';
 import {
   createInitialPlayerState,
   formatCleanClubShortCode,
+  generateSeasonFixturesForLeague,
   generateWorldUniverse,
   rollBirthDestiny,
   rollRandomAppearance,
@@ -175,6 +189,7 @@ import type {
   SettingsState,
   SquadRole,
   TacticalStyle,
+  WorldState,
 } from '../engine/types.ts';
 import { HeroicCutInOverlay } from '../ui/HeroicCutInOverlay.tsx';
 import {
@@ -1133,7 +1148,10 @@ function testAuditHardeningAndLocalization(): void {
 }
 
 function testProgressionBalanceOverhaul(): void {
-  assert.equal(MAX_WEEKLY_ACTIONS, 3);
+  assert.equal(MAX_WEEKLY_ACTIONS, 9);
+  assert.equal(MAX_BLOCK_ACTIONS, 9);
+  assert.equal(MAX_BLOCK_FREE_RESTS, 3);
+  assert.equal(MAX_BLOCK_PAID_PHYSIOS, 3);
   assert.equal(getAttributeXpThreshold(60), 100);
   assert.equal(getAttributeXpThreshold(70), 240);
   assert.equal(getAttributeXpThreshold(80), 520);
@@ -1155,43 +1173,55 @@ function testProgressionBalanceOverhaul(): void {
     world,
   });
   const club = world.clubs[player.contract.clubId]!;
-  assert.equal(player.weeklyActionsRemaining, 3);
+  assert.equal(player.weeklyActionsRemaining, 9);
+  assert.equal(player.weeklyFreeRestsUsed, 0);
+  assert.equal(player.weeklyPaidPhysiosUsed, 0);
   assert.equal(player.weeklyFreeRestUsed, false);
   assert.equal(player.weeklyPaidPhysioUsed, false);
   assert.equal(player.bootDurability, 100);
 
-  // 1. Free rest cap (1/week, +20 energy, costs 1 AP) + Paid Physio Clinic cap (1/week, +10 energy, costs funds)
-  const tiredPlayer = { ...player, energy: 45, money: 5000 };
-  const rest1 = applyTraining(tiredPlayer, 'recovery', club);
-  assert.equal(rest1.blockedReason, undefined);
-  assert.equal(rest1.player.energy, 65);
-  assert.equal(rest1.player.weeklyActionsRemaining, 2);
-  assert.equal(rest1.player.weeklyFreeRestUsed, true);
+  // 1. Free rest cap (3/block, +20 energy, costs 1 AP) + Paid Physio Clinic cap (3/block, +10 energy, costs funds)
+  let curP = { ...player, energy: 15, money: 50000 };
+  for (let i = 1; i <= 3; i++) {
+    const restRes = applyTraining(curP, 'recovery', club);
+    assert.equal(restRes.blockedReason, undefined, `Free rest #${i} should succeed`);
+    curP = restRes.player;
+    assert.equal(curP.weeklyFreeRestsUsed, i);
+  }
+  assert.equal(curP.weeklyFreeRestUsed, true);
+  assert.equal(curP.weeklyActionsRemaining, 6);
+  const rest4 = applyTraining(curP, 'recovery', club);
+  assert.equal(rest4.blockedReason, 'rest_limit', 'Fourth free rest in the same 3-week block must be blocked');
 
-  const rest2 = applyTraining(rest1.player, 'recovery', club);
-  assert.equal(rest2.blockedReason, 'rest_limit', 'Second free rest in the same week must be blocked');
+  const physioCost = getPhysioClinicCost(curP);
+  assert.ok(physioCost > 0, 'Physio clinic cost must be positive');
+  for (let i = 1; i <= 3; i++) {
+    const physioRes = applyTraining(curP, 'physio_clinic', club);
+    assert.equal(physioRes.blockedReason, undefined, `Physio session #${i} should succeed`);
+    curP = physioRes.player;
+    assert.equal(curP.weeklyPaidPhysiosUsed, i);
+  }
+  assert.equal(curP.weeklyPaidPhysioUsed, true);
+  assert.equal(curP.weeklyActionsRemaining, 3);
+  const physio4 = applyTraining(curP, 'physio_clinic', club);
+  assert.equal(physio4.blockedReason, 'physio_limit', 'Fourth paid physio clinic in the same 3-week block must be blocked');
 
-  const physioCost = getPhysioClinicCost(rest1.player);
-  const physio1 = applyTraining(rest1.player, 'physio_clinic', club);
-  assert.equal(physio1.blockedReason, undefined);
-  assert.equal(physio1.player.energy, 75);
-  assert.equal(physio1.player.money, 5000 - physioCost);
-  assert.equal(physio1.player.weeklyActionsRemaining, 1);
-  assert.equal(physio1.player.weeklyPaidPhysioUsed, true);
+  // Remaining 3 actions succeed (total 9/9), 10th action blocked by no_actions until advanceWeek resets to 9
+  const act7 = applyTraining(curP, 'shooting', club);
+  assert.equal(act7.blockedReason, undefined);
+  const act8 = applyTraining(act7.player, 'passing', club);
+  assert.equal(act8.blockedReason, undefined);
+  const act9 = applyTraining(act8.player, 'dribbling', club);
+  assert.equal(act9.blockedReason, undefined);
+  assert.equal(act9.player.weeklyActionsRemaining, 0);
 
-  const physio2 = applyTraining(physio1.player, 'physio_clinic', club);
-  assert.equal(physio2.blockedReason, 'physio_limit', 'Second paid physio clinic in the same week must be blocked');
+  const act10 = applyTraining(act9.player, 'passing', club);
+  assert.equal(act10.blockedReason, 'no_actions');
 
-  // 3rd action succeeds, 4th action blocked by no_actions until advanceWeek resets to 3
-  const thirdAction = applyTraining(physio1.player, 'shooting', club);
-  assert.equal(thirdAction.blockedReason, undefined);
-  assert.equal(thirdAction.player.weeklyActionsRemaining, 0);
-
-  const fourthAction = applyTraining(thirdAction.player, 'passing', club);
-  assert.equal(fourthAction.blockedReason, 'no_actions');
-
-  const nextWeekRes = advanceWeek(thirdAction.player, world);
-  assert.equal(nextWeekRes.player.weeklyActionsRemaining, 3);
+  const nextWeekRes = advanceWeek(act9.player, world);
+  assert.equal(nextWeekRes.player.weeklyActionsRemaining, 9);
+  assert.equal(nextWeekRes.player.weeklyFreeRestsUsed, 0);
+  assert.equal(nextWeekRes.player.weeklyPaidPhysiosUsed, 0);
   assert.equal(nextWeekRes.player.weeklyFreeRestUsed, false);
   assert.equal(nextWeekRes.player.weeklyPaidPhysioUsed, false);
 
@@ -1222,7 +1252,7 @@ function testProgressionBalanceOverhaul(): void {
       ...player,
       age: 18 + (i % 5),
       energy: 18,
-      weeklyActionsRemaining: 3,
+      weeklyActionsRemaining: 9,
       birth: { ...player.birth, injuryProneness: 90 },
     };
     const res = applyTraining(fatigued, 'physical', club);
@@ -2996,6 +3026,246 @@ function testNextLevelStadiumSetPiecesAndMomentum() {
   assert.ok(matchPageSrc.includes('touchlineBanner'), 'MatchPage must render animated manager touchline banners');
 }
 
+function testThreeWeekBlockOffersAndDreamTeam(): void {
+  const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
+  const collisionRegex = /([\u0E00-\u0E7F][A-Za-z0-9])|([A-Za-z0-9][\u0E00-\u0E7F])/;
+
+  // 1. Dream Team Club & Odd-Team Thai Division 1 Round-Robin Schedule Integrity
+  const thaiBirth = {
+    ...rollBirthDestiny('THAI-DREAM-TEAM-2026'),
+    nationId: 'tha',
+    regionTier: 3 as const,
+  };
+  const world = generateWorldUniverse(thaiBirth.seed, 'male', thaiBirth);
+  const thaiT1 = world.leagues.find((l) => l.id === 'lg_tha_t1')!;
+  assert.ok(thaiT1, 'lg_tha_t1 must exist');
+  assert.equal(thaiT1.clubIds.length, 15, 'Thai Top Division must have 15 clubs including Dream Team');
+  assert.ok(thaiT1.clubIds.includes(DREAM_TEAM_CLUB_ID), 'Dream Team must be in lg_tha_t1');
+
+  const dtClub = world.clubs[DREAM_TEAM_CLUB_ID]!;
+  assert.ok(dtClub && isDreamTeamClub(dtClub));
+  assert.equal(dtClub.name, 'Dream Team');
+  assert.equal(dtClub.nameTh, 'ดรีมทีม');
+  assert.equal(dtClub.stadiumName, 'Daniel Golden Dome');
+  assert.equal(dtClub.reputation, 79);
+  assert.equal(dtClub.managerName, DREAM_TEAM_STAFF.managerName);
+
+  // Odd-team schedule must never emit '__BYE__' fixtures and must give every lg_tha_t1 club 28 matches
+  const directThaiT1Fixtures = generateSeasonFixturesForLeague(
+    thaiT1,
+    world.clubs,
+    1,
+    undefined,
+    DREAM_TEAM_CLUB_ID,
+  );
+  assert.equal(
+    directThaiT1Fixtures.some((f) => f.homeClubId === '__BYE__' || f.awayClubId === '__BYE__'),
+    false,
+    'BYE placeholder clubs must never leak into fixtures',
+  );
+  const dtLeagueFixtures = directThaiT1Fixtures.filter(
+    (f) => f.competitionType === 'league' && (f.homeClubId === DREAM_TEAM_CLUB_ID || f.awayClubId === DREAM_TEAM_CLUB_ID),
+  );
+  assert.equal(dtLeagueFixtures.length, 28, '15-team double round-robin must schedule 28 league matches per club');
+
+  // 2. Randomized Starting Club Offers Modal Data & Contract Selection
+  const starterPlayer = createInitialPlayerState({
+    name: 'Thai Prodigy',
+    gender: 'male',
+    preferredPosition: 'CM',
+    appearance: rollRandomAppearance('PRODIGY-LOOK', 'male'),
+    birth: thaiBirth,
+    world,
+  });
+  const offers = generateStartingClubOffers(starterPlayer, thaiBirth, world);
+  assert.ok(offers.length >= 3 && offers.length <= 5, `Expected 3-5 starting club offers, got ${offers.length}`);
+  assert.ok(
+    offers.some((o) => o.clubId === DREAM_TEAM_CLUB_ID),
+    'Thai birth starting offers must include Dream Team opportunity',
+  );
+
+  // Non-Thai birth also receives 3-5 randomized starting offers
+  const engBirth = { ...rollBirthDestiny('ENG-OFFERS-SEED'), nationId: 'eng', regionTier: 1 as const };
+  const engWorld = generateWorldUniverse(engBirth.seed, 'male', engBirth);
+  const engPlayer = createInitialPlayerState({
+    name: 'London Kid',
+    gender: 'male',
+    preferredPosition: 'FWD',
+    appearance: rollRandomAppearance('ENG-LOOK', 'male'),
+    birth: engBirth,
+    world: engWorld,
+  });
+  const engOffers = generateStartingClubOffers(engPlayer, engBirth, engWorld);
+  assert.ok(engOffers.length >= 3 && engOffers.length <= 5);
+
+  const dreamOffer = offers.find((o) => o.clubId === DREAM_TEAM_CLUB_ID)!;
+  const signedRes = selectStartingClubOffer(starterPlayer, world, dreamOffer);
+  assert.equal(signedRes.player.contract.clubId, DREAM_TEAM_CLUB_ID);
+  assert.equal(signedRes.player.contract.weeklyWage, dreamOffer.weeklyWage);
+  assert.equal(signedRes.player.money, starterPlayer.money + dreamOffer.signingBonus);
+  assert.equal(signedRes.world.teammates.length, 22, 'Dream Team player mode must spawn all 22 named squadmates');
+  const signedDtLeagueFixtures = signedRes.world.fixtures.filter(
+    (f) => f.competitionType === 'league' && (f.homeClubId === DREAM_TEAM_CLUB_ID || f.awayClubId === DREAM_TEAM_CLUB_ID),
+  );
+  assert.equal(signedDtLeagueFixtures.length, 28, 'Signed Dream Team schedule must generate all 28 Thai D1 league fixtures');
+
+  // Verify iconic Dream Team roster names in both Player mode and Manager mode
+  const expectedNames = ['Ohm', 'Smart', 'Ter', 'Korn', 'Mhee Pooh', 'Wai', 'Bonus', 'Natee', 'Jeng', 'Man', 'iPhone', 'Gino', 'Klang-To', 'Khon Khao Bok Ku Mai Kaeng', 'Kaew'];
+  for (const nm of expectedNames) {
+    assert.ok(
+      signedRes.world.teammates.some((tm) => tm.name === nm),
+      `Missing Dream Team teammate ${nm} in Player Mode`,
+    );
+  }
+  assert.equal(DREAM_TEAM_SQUAD_SPECS.length, 22);
+
+  const mgrDream = createManagerCareerWithPath(
+    { ...signedRes.player, retired: true, age: 34, contract: { ...signedRes.player.contract, clubId: DREAM_TEAM_CLUB_ID } },
+    signedRes.world,
+    'current_club',
+  );
+  for (const nm of expectedNames) {
+    assert.ok(
+      (mgrDream.manager.squad ?? []).some((sq) => sq.name === nm),
+      `Missing Dream Team squad player ${nm} in Manager Mode`,
+    );
+  }
+
+  // 3. 3-Week Progression Block: Match-Stop Guard, 9/9 AP Reset & Multi-Event Queue
+  const dtWorld = signedRes.world;
+  const dtPlayer = signedRes.player;
+  const matchGapWorld: WorldState = {
+    ...dtWorld,
+    week: 1,
+    fixtures: dtWorld.fixtures.map((f) =>
+      f.homeClubId === DREAM_TEAM_CLUB_ID || f.awayClubId === DREAM_TEAM_CLUB_ID
+        ? { ...f, played: f.week < 3, week: f.week < 3 ? f.week : Math.max(3, f.week) }
+        : f,
+    ),
+  };
+  // Put an explicit fixture at week 3 so advancing from week 1 stops cleanly at week 3 after 2 weeks
+  const stopTestWorld: WorldState = {
+    ...matchGapWorld,
+    fixtures: [
+      {
+        id: 'fx_stop_w3',
+        week: 3,
+        competitionType: 'league',
+        competitionNameEn: 'Thai Top Division',
+        competitionNameTh: 'ไทยลีก 1',
+        homeClubId: DREAM_TEAM_CLUB_ID,
+        awayClubId: thaiT1.clubIds.find((id) => id !== DREAM_TEAM_CLUB_ID)!,
+        played: false,
+        homeGoals: 0,
+        awayGoals: 0,
+      },
+      ...matchGapWorld.fixtures.filter((f) => f.week !== 2),
+    ],
+  };
+  const stopRes = advanceThreeWeekBlock(
+    { ...dtPlayer, injury: null, weeklyActionsRemaining: 0 },
+    stopTestWorld,
+  );
+  assert.equal(stopRes.stoppedForMatch, true, 'advanceThreeWeekBlock must stop early when a playable match is reached');
+  assert.equal(stopRes.weeksAdvanced, 2);
+  assert.equal(stopRes.world.week, 3);
+  assert.equal(hasPlayableMatchInWeek(stopRes.player, stopRes.world), true);
+  assert.equal(stopRes.player.weeklyActionsRemaining, 9);
+
+  // No-match 3-week block advances full 3 weeks
+  const noMatchWorld: WorldState = {
+    ...stopTestWorld,
+    week: 1,
+    fixtures: [],
+  };
+  const clearBlockRes = advanceThreeWeekBlock(
+    { ...dtPlayer, injury: null, weeklyActionsRemaining: 0 },
+    noMatchWorld,
+  );
+  assert.equal(clearBlockRes.stoppedForMatch, false);
+  assert.equal(clearBlockRes.weeksAdvanced, 3);
+  assert.equal(clearBlockRes.world.week, 4);
+  assert.equal(clearBlockRes.player.weeklyActionsRemaining, 9);
+
+  // Backward compatibility migration for legacy 3 AP & boolean rest/physio flags
+  const legacyBlockSlot: SaveSlot = {
+    slotId: 'legacy_block_mig',
+    updatedAt: new Date().toISOString(),
+    player: {
+      ...dtPlayer,
+      weeklyActionsRemaining: 2,
+      weeklyFreeRestsUsed: undefined,
+      weeklyPaidPhysiosUsed: undefined,
+      weeklyFreeRestUsed: true,
+      weeklyPaidPhysioUsed: true,
+      injury: {
+        id: 'inj_hamstring',
+        nameEn: 'Hamstring Strain',
+        nameTh: 'กล้ามเนื้อแฮมสตริงตึง',
+        severity: 'minor',
+        weeksRemaining: 3,
+        usedPainkillers: false,
+        rehabChosenThisWeek: true,
+        sidelinedStudyUsedThisWeek: true,
+      },
+    },
+    world: dtWorld,
+    managerMode: null,
+  };
+  const normBlock = normalizeLoadedSlot(legacyBlockSlot);
+  assert.equal(normBlock.player.weeklyActionsRemaining, 2);
+  assert.equal(normBlock.player.weeklyFreeRestsUsed, 3);
+  assert.equal(normBlock.player.weeklyPaidPhysiosUsed, 3);
+  assert.equal(normBlock.player.injury?.rehabSessionsUsed, 3);
+  assert.equal(normBlock.player.injury?.sidelinedStudySessionsUsed, 3);
+
+  // 4. Dream Team Match Banter Bubbles & Exclusive Life Events
+  const oppClub = dtWorld.clubs[thaiT1.clubIds.find((id) => id !== DREAM_TEAM_CLUB_ID)!]!;
+  let dtSess = createMatchSession({
+    fixture: dtLeagueFixtures[0]!,
+    homeClub: dtClub,
+    awayClub: oppClub,
+    player: dtPlayer,
+    seed: dtWorld.seed,
+  });
+  assert.ok(dtSess.activeBanterBubble, 'Dream Team match session must initialize live banter speech bubble');
+  dtSess = { ...dtSess, phase: 'playing', highlightsRemaining: [] };
+  let sawMinuteBanterChange = false;
+  const firstBanterId = dtSess.activeBanterBubble?.id;
+  for (let m = 1; m <= 16; m++) {
+    dtSess = stepMatchMinute(dtSess, dtPlayer);
+    if (dtSess.activeBanterBubble && dtSess.activeBanterBubble.id !== firstBanterId) {
+      sawMinuteBanterChange = true;
+    }
+  }
+  assert.ok(sawMinuteBanterChange, 'Dream Team match must rotate activeBanterBubble commentary dynamically');
+
+  // Verify Dream Team exclusive events stay strictly scoped to Dream Team & comply with Thai spacing + zero emoji
+  const dtExclusiveEvents = CURATED_LIFE_EVENTS.filter((e) => e.clubId === DREAM_TEAM_CLUB_ID);
+  assert.ok(dtExclusiveEvents.length >= 5, 'Expected >= 5 Dream Team exclusive life events');
+  for (const evt of dtExclusiveEvents) {
+    assert.equal(emojiRegex.test(evt.titleTh) || emojiRegex.test(evt.bodyTh), false);
+    assert.equal(collisionRegex.test(evt.titleTh), false, `Thai spacing collision in ${evt.id} title: ${evt.titleTh}`);
+    assert.equal(collisionRegex.test(evt.bodyTh), false, `Thai spacing collision in ${evt.id} body: ${evt.bodyTh}`);
+    for (const ch of evt.choices) {
+      assert.equal(collisionRegex.test(ch.labelTh), false, `Thai spacing collision in ${evt.id} choice: ${ch.labelTh}`);
+      assert.equal(collisionRegex.test(ch.resultTh), false, `Thai spacing collision in ${evt.id} result: ${ch.resultTh}`);
+    }
+  }
+  for (let s = 0; s < 30; s++) {
+    const pickedOther = pickWeeklyLifeEvent(engPlayer, engWorld, `OTHER-CLUB-${s}`);
+    assert.notEqual(pickedOther.event.clubId, DREAM_TEAM_CLUB_ID, 'Non-Dream Team clubs must never receive Dream Team exclusive events');
+  }
+
+  // 5. UI Source Verification for Offers Modal, 3-Week Block & Match Speech Bubble
+  const offersModalSrc = fs.readFileSync('src/ui/StartingClubOffersModal.tsx', 'utf8');
+  assert.ok(offersModalSrc.includes('StartingClubOffersModal') && offersModalSrc.includes('DREAM_TEAM_STAFF'));
+  const hubSrc = fs.readFileSync('src/ui/pages/CareerHubPage.tsx', 'utf8');
+  assert.ok(hubSrc.includes('advanceThreeWeekBlock') && hubSrc.includes('MAX_BLOCK_ACTIONS') && hubSrc.includes('DREAM_TEAM_STAFF'));
+  const matchSrc = fs.readFileSync('src/ui/pages/MatchPage.tsx', 'utf8');
+  assert.ok(matchSrc.includes('activeBanterBubble'));
+}
+
 testZeroUnicodeEmojis();
 testThaiBilateralSpacing();
 testEtheriaCatalogAndContent();
@@ -3012,6 +3282,7 @@ testManagerCareerAndTrophyCompendium();
 testCrestsBannersAndAllPositionDecisions();
 testMatchQualityPhysicsSpritesAndClubCodes();
 testNextLevelStadiumSetPiecesAndMomentum();
-console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, Tactic-Switch continuity, Viewport Portals, Coherent Pitch Physics, 4-Direction Sprites, Clean Club Codes, Set Pieces, Momentum, Sunset Atmosphere, and Contract Age verified.');
+testThreeWeekBlockOffersAndDreamTeam();
+console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, 3-Week Block (9/9 AP), Starting Club Offers, Dream Team 22-Man Squad & Banter, Tactic-Switch continuity, Viewport Portals, Coherent Pitch Physics, 4-Direction Sprites, Clean Club Codes, Set Pieces, Momentum, Sunset Atmosphere, and Contract Age verified.');
 
 
