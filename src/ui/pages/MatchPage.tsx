@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { createPortal } from 'react-dom';
 import {
   HALFTIME_ADJUSTMENT_LABELS,
   I18N,
@@ -87,6 +88,27 @@ export function MatchPage({
   const playOutIntervalRef = useRef<number | null>(null);
   const timingRef = useRef(0.5);
 
+  const sessionRef = useRef(session);
+  sessionRef.current = session;
+  const playerRef = useRef(player);
+  playerRef.current = player;
+  const onUpdateSessionRef = useRef(onUpdateSession);
+  onUpdateSessionRef.current = onUpdateSession;
+  const triggerImpactRef = useRef(triggerImpact);
+  triggerImpactRef.current = triggerImpact;
+  const emitConfettiRef = useRef(emitConfetti);
+  emitConfettiRef.current = emitConfetti;
+
+  const commitSession = (
+    updater: MatchSession | ((prev: MatchSession) => MatchSession),
+  ): MatchSession => {
+    const next =
+      typeof updater === 'function' ? updater(sessionRef.current) : updater;
+    sessionRef.current = next;
+    onUpdateSessionRef.current(next);
+    return next;
+  };
+
   const clearPlayOutTimers = () => {
     if (execTimerRef.current !== null) {
       window.clearTimeout(execTimerRef.current);
@@ -145,8 +167,11 @@ export function MatchPage({
     }
   }, [session.phase]);
 
+  const isSimulationActive =
+    session.phase === 'playing' && !paused && !execHold && activeCutIn === null;
+
   useEffect(() => {
-    if (session.phase !== 'playing' || paused || execHold || activeCutIn !== null) return;
+    if (!isSimulationActive) return;
     const intervalMs =
       matchSpeed === 5
         ? 92
@@ -158,12 +183,14 @@ export function MatchPage({
               ? 540
               : 980;
     const id = window.setInterval(() => {
-      const next = stepMatchMinute(session, player);
+      const curSession = sessionRef.current;
+      if (curSession.phase !== 'playing') return;
+      const next = stepMatchMinute(curSession, playerRef.current);
       if (next.phase === 'highlight') {
         pixelAudio.playSfx('whistle');
-      } else if (next.homeGoals !== session.homeGoals || next.awayGoals !== session.awayGoals) {
+      } else if (next.homeGoals !== curSession.homeGoals || next.awayGoals !== curSession.awayGoals) {
         pixelAudio.playSfx('roar');
-        triggerImpact('goal');
+        triggerImpactRef.current('goal');
       } else if (next.phase === 'halftime' || next.phase === 'fulltime') {
         pixelAudio.playSfx('whistle');
         const userWon = next.isHomeUser
@@ -171,23 +198,14 @@ export function MatchPage({
           : next.awayGoals > next.homeGoals;
         if (next.phase === 'fulltime' && userWon) {
           pixelAudio.playSfx('celebrate');
-          emitConfetti();
+          emitConfettiRef.current();
         }
       }
-      onUpdateSession(next);
+      sessionRef.current = next;
+      onUpdateSessionRef.current(next);
     }, intervalMs);
     return () => window.clearInterval(id);
-  }, [
-    session,
-    player,
-    matchSpeed,
-    paused,
-    execHold,
-    activeCutIn,
-    onUpdateSession,
-    triggerImpact,
-    emitConfetti,
-  ]);
+  }, [isSimulationActive, matchSpeed]);
 
   const handleChoice = (action: HighlightActionType, e: React.MouseEvent<HTMLButtonElement>) => {
     clearPlayOutTimers();
@@ -223,7 +241,7 @@ export function MatchPage({
     setExecHold(true);
     setPlayOutActive(true);
     setPlayOutElapsedMs(0);
-    onUpdateSession(nextSession);
+    commitSession(nextSession);
 
     const startTime = Date.now();
     playOutIntervalRef.current = window.setInterval(() => {
@@ -321,7 +339,7 @@ export function MatchPage({
       pixelAudio.playSfx('celebrate');
       emitConfetti();
     }
-    onUpdateSession({ ...cur, pendingHeroicCutIn: null });
+    commitSession({ ...cur, pendingHeroicCutIn: null });
   };
 
   const weatherIcon =
@@ -341,10 +359,10 @@ export function MatchPage({
   const userClub = session.isHomeUser ? session.homeClub : session.awayClub;
 
   return (
-    <div className="min-h-screen py-3 sm:py-4 px-3 sm:px-6 max-w-6xl mx-auto space-y-3 sm:space-y-4">
-      {/* Broadcast Live Scoreboard HUD */}
-      <header className="pixel-panel overflow-hidden">
-        <div className="pixel-header-gradient p-2.5 sm:p-4 pr-14 sm:pr-32 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+    <div className="min-h-screen overflow-x-clip py-2.5 sm:py-4 px-2.5 sm:px-6 max-w-6xl mx-auto space-y-3 sm:space-y-4">
+      {/* Pinned Top Broadcast Live Scoreboard HUD */}
+      <header className="sticky top-1 sm:top-2 z-40 pixel-panel overflow-hidden shadow-[0_10px_28px_rgba(2,6,23,0.82)]">
+        <div className="pixel-header-gradient p-2 sm:p-3.5 pr-14 sm:pr-36 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
           <div className="flex flex-col gap-0.5 min-w-0">
             <div className="flex items-center gap-2 text-xs text-sky-200 flex-wrap">
               <PixelIcon id={weatherIcon} size={18} />
@@ -469,8 +487,8 @@ export function MatchPage({
       </header>
 
       {/* Live 2D Pixel Pitch, Broadcast Controls & HUD */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-        <div className="lg:col-span-8 space-y-3">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
+        <div className="lg:col-span-8 min-w-0 space-y-3">
           <PitchCanvas
             session={session}
             player={player}
@@ -548,7 +566,7 @@ export function MatchPage({
                   onClick={() => {
                     pixelAudio.playSfx('whistle');
                     setPaused(false);
-                    onUpdateSession({ ...session, phase: 'playing' });
+                    commitSession((cur) => ({ ...cur, phase: 'playing' }));
                   }}
                   className="pixel-btn pixel-btn-emerald px-4 py-2 text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0"
                 >
@@ -562,7 +580,7 @@ export function MatchPage({
                   onClick={() => {
                     pixelAudio.playSfx('whistle');
                     setPaused(false);
-                    onUpdateSession({ ...session, phase: 'playing' });
+                    commitSession((cur) => ({ ...cur, phase: 'playing' }));
                   }}
                   className="pixel-btn pixel-btn-emerald px-4 py-2 text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap shrink-0"
                 >
@@ -651,7 +669,7 @@ export function MatchPage({
                   type="button"
                   onClick={() => {
                     pixelAudio.playSfx('click');
-                    onUpdateSession({ ...session, mentality: m });
+                    commitSession((cur) => ({ ...cur, mentality: m }));
                   }}
                   className={`pixel-btn px-3 py-1.5 text-xs font-bold whitespace-nowrap shrink-0 ${
                     session.mentality === m
@@ -699,7 +717,7 @@ export function MatchPage({
                       type="button"
                       onClick={() => {
                         pixelAudio.playSfx('click');
-                        onUpdateSession({ ...session, offBallCommand: cmd });
+                        commitSession((cur) => ({ ...cur, offBallCommand: cmd }));
                       }}
                       className={`pixel-btn px-2.5 py-2 text-xs font-bold ${
                         active ? 'pixel-btn-teal' : 'pixel-btn-slate'
@@ -749,7 +767,7 @@ export function MatchPage({
                         type="button"
                         onClick={() => {
                           pixelAudio.playSfx('click');
-                          onUpdateSession(switchManagerFormationInMatch(session, fmt));
+                          commitSession((cur) => switchManagerFormationInMatch(cur, fmt));
                         }}
                         className={`pixel-btn px-2 py-1.5 text-[11px] font-bold ${
                           active ? 'pixel-btn-gold text-slate-950' : 'pixel-btn-slate'
@@ -778,7 +796,7 @@ export function MatchPage({
                         type="button"
                         onClick={() => {
                           pixelAudio.playSfx('stamp');
-                          onUpdateSession(applyManagerTouchlineShout(session, shout));
+                          commitSession((cur) => applyManagerTouchlineShout(cur, shout));
                         }}
                         className={`pixel-btn px-2 py-1.5 text-xs font-bold ${
                           active ? 'pixel-btn-teal' : 'pixel-btn-slate'
@@ -847,8 +865,8 @@ export function MatchPage({
                             disabled={!targetOut}
                             onClick={() => {
                               pixelAudio.playSfx('click');
-                              onUpdateSession(
-                                makeManagerSubstitution(session, targetOut, cand.id),
+                              commitSession((cur) =>
+                                makeManagerSubstitution(cur, targetOut, cand.id),
                               );
                             }}
                             className="pixel-btn pixel-btn-slate px-2 py-1 text-[11px] font-bold"
@@ -896,7 +914,7 @@ export function MatchPage({
                         type="button"
                         onClick={() => {
                           pixelAudio.playSfx('stamp');
-                          onUpdateSession(deliverManagerMatchTeamTalk(session, talk));
+                          commitSession((cur) => deliverManagerMatchTeamTalk(cur, talk));
                         }}
                         className={`pixel-btn text-left p-2.5 space-y-1 ${
                           active ? 'pixel-btn-emerald' : 'pixel-btn-slate'
@@ -991,7 +1009,7 @@ export function MatchPage({
                       type="button"
                       onClick={() => {
                         pixelAudio.playSfx('stamp');
-                        onUpdateSession({ ...session, preMatchInstruction: instr });
+                        commitSession((cur) => ({ ...cur, preMatchInstruction: instr }));
                       }}
                       className={`pixel-btn text-left p-2.5 space-y-1 ${
                         selected ? 'pixel-btn-emerald' : 'pixel-btn-slate'
@@ -1066,7 +1084,7 @@ export function MatchPage({
                       type="button"
                       onClick={() => {
                         pixelAudio.playSfx('stamp');
-                        onUpdateSession({ ...session, halftimeAdjustment: adj });
+                        commitSession((cur) => ({ ...cur, halftimeAdjustment: adj }));
                       }}
                       className={`pixel-btn text-left p-2.5 space-y-1 ${
                         active ? 'pixel-btn-gold text-slate-950' : 'pixel-btn-slate'
@@ -1095,13 +1113,13 @@ export function MatchPage({
         </div>
 
         {/* Right HUD: Stamina, Rating, Live Stats & Commentary */}
-        <aside className="lg:col-span-4 space-y-3">
-          <div className="pixel-panel p-3.5 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-200">
+        <aside className="lg:col-span-4 min-w-0 space-y-3">
+          <div className="pixel-panel p-3 sm:p-3.5 space-y-3 overflow-hidden">
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <span className="text-xs font-bold text-slate-200 truncate">
                 {tr(language, I18N.ratingHud.en, I18N.ratingHud.th)}
               </span>
-              <span className="font-pixel text-sm text-amber-300 tabular-nums">
+              <span className="font-pixel text-sm text-amber-300 tabular-nums shrink-0">
                 <AnimatedNumber
                   value={session.playerRating}
                   decimals={1}
@@ -1110,12 +1128,12 @@ export function MatchPage({
               </span>
             </div>
 
-            <div className="space-y-1">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-slate-200">
+            <div className="space-y-1 min-w-0">
+              <div className="flex items-center justify-between gap-2 text-xs min-w-0">
+                <span className="font-bold text-slate-200 truncate">
                   {tr(language, I18N.staminaHud.en, I18N.staminaHud.th)}
                 </span>
-                <span className="font-bold text-emerald-300 tabular-nums">
+                <span className="font-bold text-emerald-300 tabular-nums shrink-0">
                   <AnimatedNumber value={Math.round(session.playerStamina)} />%
                 </span>
               </div>
@@ -1132,17 +1150,17 @@ export function MatchPage({
               />
             </div>
 
-            <div className="grid grid-cols-3 gap-2 text-center pt-1">
+            <div className="grid grid-cols-3 gap-1.5 sm:gap-2 text-center pt-1 min-w-0">
               {player.primaryRole === 'GK' ? (
                 <>
-                  <div className="pixel-panel-dark p-2">
-                    <p className="text-[11px] text-slate-300">{tr(language, 'Saves', 'เซฟ')}</p>
+                  <div className="pixel-panel-dark p-1.5 sm:p-2 min-w-0">
+                    <p className="text-[11px] text-slate-300 truncate">{tr(language, 'Saves', 'เซฟ')}</p>
                     <p className="font-bold text-cyan-300 tabular-nums">
                       <AnimatedNumber value={session.playerSaves} />
                     </p>
                   </div>
-                  <div className="pixel-panel-dark p-2">
-                    <p className="text-[11px] text-slate-300">{tr(language, 'Key Pass', 'เปิดเกม')}</p>
+                  <div className="pixel-panel-dark p-1.5 sm:p-2 min-w-0">
+                    <p className="text-[11px] text-slate-300 truncate">{tr(language, 'Key Pass', 'เปิดเกม')}</p>
                     <p className="font-bold text-amber-300 tabular-nums">
                       <AnimatedNumber value={session.playerKeyPasses} />
                     </p>
@@ -1153,14 +1171,14 @@ export function MatchPage({
                 player.primaryRole === 'RB' ||
                 player.primaryRole === 'CDM' ? (
                 <>
-                  <div className="pixel-panel-dark p-2">
-                    <p className="text-[11px] text-slate-300">{tr(language, 'Tackles', 'สกัดบอล')}</p>
+                  <div className="pixel-panel-dark p-1.5 sm:p-2 min-w-0">
+                    <p className="text-[11px] text-slate-300 truncate">{tr(language, 'Tackles', 'สกัดบอล')}</p>
                     <p className="font-bold text-emerald-300 tabular-nums">
                       <AnimatedNumber value={session.playerTacklesWon} />
                     </p>
                   </div>
-                  <div className="pixel-panel-dark p-2">
-                    <p className="text-[11px] text-slate-300">{tr(language, 'Key Pass', 'จ่ายสำคัญ')}</p>
+                  <div className="pixel-panel-dark p-1.5 sm:p-2 min-w-0">
+                    <p className="text-[11px] text-slate-300 truncate">{tr(language, 'Key Pass', 'จ่ายสำคัญ')}</p>
                     <p className="font-bold text-amber-300 tabular-nums">
                       <AnimatedNumber value={session.playerKeyPasses} />
                     </p>
@@ -1168,22 +1186,22 @@ export function MatchPage({
                 </>
               ) : (
                 <>
-                  <div className="pixel-panel-dark p-2">
-                    <p className="text-[11px] text-slate-300">{tr(language, 'Goals', 'ประตู')}</p>
+                  <div className="pixel-panel-dark p-1.5 sm:p-2 min-w-0">
+                    <p className="text-[11px] text-slate-300 truncate">{tr(language, 'Goals', 'ประตู')}</p>
                     <p className="font-bold text-emerald-300 tabular-nums">
                       <AnimatedNumber value={session.playerGoals} />
                     </p>
                   </div>
-                  <div className="pixel-panel-dark p-2">
-                    <p className="text-[11px] text-slate-300">{tr(language, 'Assists', 'แอสซิสต์')}</p>
+                  <div className="pixel-panel-dark p-1.5 sm:p-2 min-w-0">
+                    <p className="text-[11px] text-slate-300 truncate">{tr(language, 'Assists', 'แอสซิสต์')}</p>
                     <p className="font-bold text-amber-300 tabular-nums">
                       <AnimatedNumber value={session.playerAssists} />
                     </p>
                   </div>
                 </>
               )}
-              <div className="pixel-panel-dark p-2">
-                <p className="text-[11px] text-slate-300">{tr(language, 'Poss.', 'ครองบอล')}</p>
+              <div className="pixel-panel-dark p-1.5 sm:p-2 min-w-0">
+                <p className="text-[11px] text-slate-300 truncate">{tr(language, 'Poss.', 'ครองบอล')}</p>
                 <p className="font-bold text-sky-300 tabular-nums">
                   <AnimatedNumber
                     value={session.isHomeUser ? session.possessionHome : 100 - session.possessionHome}
@@ -1225,12 +1243,20 @@ export function MatchPage({
         </aside>
       </div>
 
-      {/* Zero-Scroll Centered Key Highlight Decision Overlay (Never Covers Pitch With inset-0) */}
-      {session.phase === 'highlight' && session.activeHighlight && (
-        <section
-          aria-live="polite"
-          className="fixed top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 w-[calc(100%-1rem)] max-w-2xl max-h-[86vh] overflow-y-auto pixel-panel-gold animate-modal-in p-2.5 sm:p-3 space-y-1.5 shadow-[0_18px_60px_rgba(2,6,23,0.92)]"
-        >
+      {/* Dead-Center Viewport Portal Key Highlight Decision Modal (Zero Clipping) */}
+      {session.phase === 'highlight' &&
+        session.activeHighlight &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[60] flex items-center justify-center p-2 sm:p-4 bg-slate-950/60 overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+          >
+            <section
+              aria-live="polite"
+              className="w-full max-w-2xl max-h-[94dvh] overflow-y-auto pixel-panel-gold animate-modal-in p-2 sm:p-3 space-y-1.5 shadow-[0_18px_60px_rgba(2,6,23,0.92)]"
+            >
           <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-amber-500/45 pb-1">
             <div className="flex items-center gap-1.5 min-w-0">
               <PixelIcon id="lightning" size={15} className="shrink-0" />
@@ -1479,8 +1505,10 @@ export function MatchPage({
               );
             })}
           </div>
-        </section>
-      )}
+            </section>
+          </div>,
+          document.body,
+        )}
 
       {/* Heroic Player-Only 16-Bit Pixel Cut-In Illustration Overlay */}
       {activeCutIn && (
@@ -1494,12 +1522,14 @@ export function MatchPage({
       )}
 
       {/* Post-Match Breakdown & Manager Evaluation Modal */}
-      {session.phase === 'fulltime' && (
-        <div
-          className="fixed inset-0 z-40 bg-slate-950/85 flex items-center justify-center p-3 overflow-y-auto"
-          role="dialog"
-          aria-modal="true"
-        >
+      {session.phase === 'fulltime' &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[62] bg-slate-950/85 flex items-center justify-center p-3 overflow-y-auto"
+            role="dialog"
+            aria-modal="true"
+          >
           <div className="pixel-panel animate-modal-in w-full max-w-xl max-h-[92vh] overflow-y-auto p-4 sm:p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-sky-500/40 pb-3">
               <div className="flex items-center gap-2">
@@ -1613,7 +1643,8 @@ export function MatchPage({
               {tr(language, I18N.finishMatch.en, I18N.finishMatch.th)}
             </button>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

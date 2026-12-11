@@ -46,6 +46,7 @@ import {
   buildUniqueGrassrootsVisuals,
   calculateOvr,
   ensureUniqueClubCrest,
+  formatCleanClubShortCode,
   generateSeasonFixturesForLeague,
   generateTeammatesForClub,
   isLegacyGenericGrassrootsVisual,
@@ -75,7 +76,7 @@ export function resolveFixtureClub(clubId: string, world: WorldState): Club {
       id: clubId,
       name: `${nation.nameEn} National XI`,
       nameTh: enforceThaiBilateralSpacing(`ทีมชาติ${nation.nameTh}`),
-      shortCode: nation.code,
+      shortCode: formatCleanClubShortCode(nation.code, nation.nameEn),
       nationId: nation.id,
       continent: nation.continent ?? 'europe',
       leagueId: `nat_circuit_${nation.continent ?? 'global'}`,
@@ -1098,6 +1099,8 @@ export function acceptTransferOffer(
     },
   };
 
+  const currentClub = world.clubs[player.contract.clubId];
+  const isFirstPro = (currentClub?.tier ?? 0) === 0 && newClub.tier >= 1;
   const newClubNameTh = getClubDisplayName(newClub, 'th');
   let nextWorld: WorldState = {
     ...world,
@@ -1111,12 +1114,16 @@ export function acceptTransferOffer(
         week: world.week,
         season: world.season,
         textEn: offer.isRivalClub
-          ? `SHOCK BETRAYAL! ${player.name} signs for bitter rivals ${newClub.name}!`
-          : `OFFICIAL: ${player.name} joins ${newClub.name} on ${offer.weeklyWage}/wk.`,
+          ? `SHOCK BETRAYAL! ${player.name} signs for bitter rivals ${newClub.name} at age ${player.age}!`
+          : isFirstPro
+            ? `PRO CONTRACT! ${player.name} signs for ${newClub.name} at age ${player.age} (${offer.weeklyWage.toLocaleString()}/wk).`
+            : `OFFICIAL: ${player.name} joins ${newClub.name} at age ${player.age} on ${offer.weeklyWage.toLocaleString()}/wk.`,
         textTh: enforceThaiBilateralSpacing(
           offer.isRivalClub
-            ? `ช็อกวงการ! ${player.name} ย้ายข้ามฟากซบทีมคู่อริตลอดกาลอย่าง ${newClubNameTh}`
-            : `ทางการ: ${player.name} เซ็นสัญญาร่วมทัพ ${newClubNameTh} ด้วยค่าเหนื่อย ${offer.weeklyWage} ต่อสัปดาห์`,
+            ? `ช็อกวงการ! ${player.name} ย้ายข้ามฟากซบทีมคู่อริตลอดกาลอย่าง ${newClubNameTh} ด้วยวัย ${player.age} ปี`
+            : isFirstPro
+              ? `สัญญาอาชีพ! ${player.name} เซ็นสัญญาร่วมทัพ ${newClubNameTh} ด้วยวัย ${player.age} ปี รับค่าเหนื่อย ${offer.weeklyWage.toLocaleString()} ต่อสัปดาห์`
+              : `ทางการ: ${player.name} เซ็นสัญญาร่วมทัพ ${newClubNameTh} ด้วยวัย ${player.age} ปี รับค่าเหนื่อย ${offer.weeklyWage.toLocaleString()} ต่อสัปดาห์`,
         ),
       },
       ...world.newsFeed,
@@ -2002,6 +2009,7 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
       normalizedClubs[id] = {
         ...club,
         continent,
+        shortCode: formatCleanClubShortCode(club.shortCode ?? '', club.name),
         nameTh: club.nameTh,
         stadiumNameTh: club.stadiumNameTh,
         ambition: club.ambition ?? club.reputation,
@@ -2024,6 +2032,7 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
       normalizedClubs[id] = {
         ...club,
         continent,
+        shortCode: formatCleanClubShortCode(club.shortCode ?? template?.code ?? '', club.name),
         nameTh: club.nameTh ?? template?.nameTh,
         stadiumNameTh: club.stadiumNameTh ?? template?.stadiumTh,
         ambition: club.ambition ?? club.reputation,
@@ -2195,7 +2204,21 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
     scoutWatchlist: Array.isArray(slot.world?.scoutWatchlist) ? slot.world.scoutWatchlist : [],
     loyaltyCounterOffer: slot.world?.loyaltyCounterOffer ?? null,
     aiReport: slot.world?.aiReport ?? { recentMoves: [], lastProcessedWeek: 0 },
-    newsFeed: Array.isArray(slot.world?.newsFeed) ? slot.world.newsFeed : [],
+    newsFeed: Array.isArray(slot.world?.newsFeed)
+      ? slot.world.newsFeed.map((item) => ({
+          ...item,
+          textTh:
+            typeof item.textTh === 'string'
+              ? enforceThaiBilateralSpacing(
+                  item.textTh.replace(/ด้วยวัย\s*(\d+)\s*สัปดาห์/g, 'ด้วยวัย $1 ปี'),
+                )
+              : '',
+          textEn:
+            typeof item.textEn === 'string'
+              ? item.textEn.replace(/\bat age (\d+) weeks?\b/gi, 'at age $1')
+              : '',
+        }))
+      : [],
     teammates: normalizedTeammates,
   };
 

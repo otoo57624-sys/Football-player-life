@@ -48,9 +48,12 @@ type PhysBallRuntime = {
   vz: number;
   spin: number;
   seq: number;
+  fromX: number;
+  fromY: number;
   targetX: number;
   targetY: number;
   activeKind: BallEventKind;
+  hasBounced: boolean;
   rollAngle: number;
   netFlexLeft: number;
   netFlexRight: number;
@@ -119,9 +122,12 @@ export function PitchCanvas({
     vz: 0,
     spin: 0,
     seq: session.ballPhysics?.seq ?? 0,
+    fromX: session.ballPhysics?.fromX ?? session.ballX,
+    fromY: session.ballPhysics?.fromY ?? session.ballY,
     targetX: session.ballTargetX,
     targetY: session.ballTargetY,
     activeKind: session.ballPhysics?.kind ?? 'kickoff',
+    hasBounced: false,
     rollAngle: 0,
     netFlexLeft: 0,
     netFlexRight: 0,
@@ -220,8 +226,11 @@ export function PitchCanvas({
 
         pb.seq = netPhys.seq;
         pb.activeKind = netPhys.kind;
+        pb.fromX = safeFromX;
+        pb.fromY = safeFromY;
         pb.targetX = safeTargetX;
         pb.targetY = safeTargetY;
+        pb.hasBounced = false;
 
         if (rm) {
           pb.x = safeTargetX;
@@ -266,13 +275,6 @@ export function PitchCanvas({
           }
           if (netPhys.kind === 'post_rebound') {
             pb.shakePower = 3.5;
-            spawnParticles(
-              safeTargetX > 50 ? 94 : 6,
-              safeTargetY < 50 ? 39.5 : 60.5,
-              12,
-              ['#fde047', '#ffffff', '#fb923c'],
-              32,
-            );
           } else if (netPhys.kind === 'goal_net') {
             pb.shakePower = 4.2;
           } else if (netPhys.kind === 'interception') {
@@ -294,6 +296,10 @@ export function PitchCanvas({
           pb.vy = (safeBallY - pb.y) * 4.2;
         }
       }
+
+      const isGoalOutcome =
+        sess.lastAnimation?.type === 'goal' ||
+        (pb.activeKind === 'goal_net' && (!sess.lastAnimation || sess.lastAnimation.timer <= 0));
 
       if (!rm && !isPaused) {
         if (Math.abs(pb.spin) > 0.02) {
@@ -320,7 +326,43 @@ export function PitchCanvas({
         }
 
         const distToTarget = Math.hypot(pb.targetX - pb.x, pb.targetY - pb.y);
-        if (pb.activeKind !== 'goal_net' && distToTarget < 1.8) {
+
+        // Two-stage real physical deflections for goalpost ricochets & goalkeeper saves
+        if (
+          pb.activeKind === 'post_rebound' &&
+          !pb.hasBounced &&
+          (distToTarget <= 2.4 || pb.x >= 92.9 || pb.x <= 7.1)
+        ) {
+          pb.hasBounced = true;
+          const impactX = pb.targetX > 50 ? 93.3 : 6.7;
+          const impactY = pb.targetY < 50 ? 39.3 : 60.7;
+          pb.x = impactX;
+          pb.y = impactY;
+          pb.vx = impactX > 50 ? -24 : 24;
+          pb.vy = impactY < 50 ? -16 : 16;
+          pb.vz = 7.5;
+          pb.spin = 0;
+          pb.shakePower = 3.8;
+          pb.targetX = impactX > 50 ? 83 : 17;
+          pb.targetY = impactY < 50 ? 32 : 68;
+          spawnParticles(impactX, impactY, 14, ['#fde047', '#ffffff', '#fb923c'], 34);
+        } else if (
+          pb.activeKind === 'save_deflect' &&
+          !pb.hasBounced &&
+          (distToTarget <= 2.6 || pb.x >= 89.8 || pb.x <= 10.2)
+        ) {
+          pb.hasBounced = true;
+          const deflectRight = pb.targetX < 50;
+          pb.x = Math.min(90.5, Math.max(9.5, pb.x));
+          pb.vx = deflectRight ? 25 : -25;
+          pb.vy = pb.targetY < 50 ? -22 : 22;
+          pb.vz = 6.2;
+          pb.spin = 0;
+          pb.shakePower = 2.4;
+          pb.targetX = deflectRight ? 22 : 78;
+          pb.targetY = pb.targetY < 50 ? 27 : 73;
+          spawnParticles(pb.x, pb.y, 10, ['#38bdf8', '#ffffff', '#fde047'], 26);
+        } else if (!isGoalOutcome && distToTarget < 1.8) {
           pb.vx *= Math.pow(0.05, dt);
           pb.vy *= Math.pow(0.05, dt);
         } else if (pb.z <= 0.05) {
@@ -328,16 +370,21 @@ export function PitchCanvas({
           pb.vy *= Math.pow(0.38, dt);
         }
 
-        if (pb.x >= 93.8 && pb.y >= 39.5 && pb.y <= 60.5) {
+        // Strict goal-line physics: ONLY real goal outcomes may cross goal line or flex the net
+        if (isGoalOutcome && pb.x >= 93.8 && pb.y >= 39.5 && pb.y <= 60.5) {
           pb.netFlexRight = Math.max(pb.netFlexRight, Math.min(8, Math.hypot(pb.vx, pb.vy) * 0.11 + 3));
           pb.vx *= Math.pow(0.02, dt);
           pb.vy *= Math.pow(0.02, dt);
           pb.x = Math.min(97.2, pb.x);
-        } else if (pb.x <= 6.2 && pb.y >= 39.5 && pb.y <= 60.5) {
+        } else if (isGoalOutcome && pb.x <= 6.2 && pb.y >= 39.5 && pb.y <= 60.5) {
           pb.netFlexLeft = Math.max(pb.netFlexLeft, Math.min(8, Math.hypot(pb.vx, pb.vy) * 0.11 + 3));
           pb.vx *= Math.pow(0.02, dt);
           pb.vy *= Math.pow(0.02, dt);
           pb.x = Math.max(2.8, pb.x);
+        } else if (!isGoalOutcome && (pb.x >= 93.2 || pb.x <= 6.8) && pb.y >= 38.8 && pb.y <= 61.2) {
+          // Hard outside-goal boundary guard for missed/parried shots: steer wide, never ripple net
+          pb.y = pb.y < 50 ? 34.5 : 65.5;
+          pb.vx *= 0.45;
         } else if (
           (pb.x > 93 || pb.x < 7) &&
           (Math.abs(pb.y - 39.5) < 1.8 || Math.abs(pb.y - 60.5) < 1.8)
@@ -364,7 +411,7 @@ export function PitchCanvas({
         }
       }
 
-      // Smooth frame-rate-independent interpolation for all 22 entities + play-out convergence
+      // Smooth frame-rate-independent interpolation for all 22 entities + coherent staged play-outs
       const pMap = posMapRef.current;
       const entityAlpha = rm
         ? 1
@@ -373,18 +420,40 @@ export function PitchCanvas({
           : 1 - Math.exp(-8.5 * rawDt * (sess.phase === 'highlight' ? 0.18 : 1));
       const userEnt = sess.isManagerMatch ? undefined : sess.entities.find((e) => e.isUser);
       const userCur = userEnt ? pMap.get(userEnt.id) : null;
+      const activeAnim = isPlayOut ? sess.lastAnimation : null;
 
       for (const ent of sess.entities) {
         let destX = ent.x;
         let destY = ent.y;
-        // During goal play-out celebration window, teammates run toward the user/scorer to celebrate
-        if (isPlayOutGoalCelebrate && userEnt && userCur && ent.team === userEnt.team && ent.role !== 'GK' && !ent.isUser) {
-          const distToHero = Math.hypot(ent.x - userCur.x, ent.y - userCur.y);
-          if (distToHero < 28) {
-            destX = userCur.x + (ent.shirtNumber % 2 === 0 ? -4 : 4);
-            destY = userCur.y + ((ent.shirtNumber % 3) - 1) * 4;
+
+        if (activeAnim && !rm) {
+          if (activeAnim.type === 'tackle_won' && ent.isUser) {
+            if (playOutMs < 360) {
+              destX = activeAnim.startX;
+              destY = activeAnim.startY;
+            } else {
+              destX = Math.min(94, Math.max(6, (activeAnim.startX + activeAnim.endX) * 0.5));
+              destY = Math.min(90, Math.max(10, (activeAnim.startY + activeAnim.endY) * 0.5));
+            }
+          } else if (
+            activeAnim.type === 'pass_success' &&
+            userEnt &&
+            ent.team === userEnt.team &&
+            !ent.isUser &&
+            ent.role !== 'GK' &&
+            Math.hypot(ent.x - activeAnim.endX, ent.y - activeAnim.endY) < 18
+          ) {
+            destX = activeAnim.endX;
+            destY = activeAnim.endY;
+          } else if (isPlayOutGoalCelebrate && userEnt && userCur && ent.team === userEnt.team && ent.role !== 'GK' && !ent.isUser) {
+            const distToHero = Math.hypot(ent.x - userCur.x, ent.y - userCur.y);
+            if (distToHero < 28) {
+              destX = userCur.x + (ent.shirtNumber % 2 === 0 ? -4 : 4);
+              destY = userCur.y + ((ent.shirtNumber % 3) - 1) * 4;
+            }
           }
         }
+
         const cur = pMap.get(ent.id);
         if (!cur) {
           pMap.set(ent.id, { x: destX, y: destY, vx: 0, vy: 0 });
@@ -1174,21 +1243,38 @@ export function PitchCanvas({
         const isHome = ent.team === 'home';
         const speed = Math.hypot(cur.vx, cur.vy);
 
-        // Compute live 8-direction heading vector from velocity or assigned heading
+        // Compute crisp 4-direction / 8-direction heading vector from smoothed velocity or ball look-at
         let hx = ent.headingX ?? ent.facing ?? (isHome ? 1 : -1);
         let hy = ent.headingY ?? 0;
-        if (speed > 2.2) {
+        if (speed > 1.2) {
           hx = cur.vx / speed;
           hy = cur.vy / speed;
+        } else if (ent.role === 'GK') {
+          hx = isHome ? 1 : -1;
+          hy = Math.max(-0.5, Math.min(0.5, (pb.y - cur.y) * 0.04));
+        } else {
+          const bdx = pb.x - cur.x;
+          const bdy = pb.y - cur.y;
+          const bd = Math.hypot(bdx, bdy);
+          if (bd > 1.5) {
+            hx = bdx / bd;
+            hy = bdy / bd;
+          }
         }
         const facing = hx >= 0 ? 1 : -1;
-        // 8-direction classification: N (up pitch), S (down pitch), side/diagonal
-        const isFacingBack = hy < -0.45;
-        const isFacingFront = hy > 0.45;
-        const isSideView = Math.abs(hx) > 0.65 && Math.abs(hy) <= 0.45;
+        // Distinct 4-way cardinal facing: Up (Back), Down (Front), Left/Right (Side)
+        const isFacingBack = hy < -0.35 && Math.abs(hy) >= Math.abs(hx) * 0.72;
+        const isFacingFront = hy > 0.35 && Math.abs(hy) >= Math.abs(hx) * 0.72;
+        const isSideView = !isFacingBack && !isFacingFront;
 
-        let actionState: PitchPlayerActionState = ent.actionState ?? (speed > 2 ? 'run' : 'idle');
-        if (isPlayOutGoalCelebrate && userEnt && ent.team === userEnt.team && ent.role !== 'GK') {
+        let actionState: PitchPlayerActionState = ent.actionState ?? (speed > 1.5 ? 'run' : 'idle');
+        if (isPlayOut && activeAnim) {
+          if (activeAnim.type === 'tackle_won' && ent.isUser) {
+            actionState = playOutMs < 360 ? 'run' : 'slide';
+          } else if (isPlayOutGoalCelebrate && userEnt && ent.team === userEnt.team && ent.role !== 'GK') {
+            actionState = 'celebrate';
+          }
+        } else if (isPlayOutGoalCelebrate && userEnt && ent.team === userEnt.team && ent.role !== 'GK') {
           actionState = 'celebrate';
         }
 
@@ -1305,17 +1391,19 @@ export function PitchCanvas({
           continue;
         }
 
-        // 24x32-Proportioned Multi-Frame Directional 16-Bit Pixel Sprite
-        const strideFreq = speed > 14 ? 14 : speed > 4 ? 10 : 6;
-        const strideFrame = rm ? 0 : Math.floor(t * strideFreq + ent.shirtNumber) % 4;
-        const isMoving = speed > 2 || actionState === 'run' || actionState === 'dribble';
+        // 24x32-Proportioned Multi-Frame 4-Direction 16-Bit Pixel Sprite
+        const isMoving = speed > 1.2 || actionState === 'run' || actionState === 'dribble';
+        const strideFreq = speed > 15 ? 15 : speed > 7 ? 11 : 7;
+        const strideFrame = rm ? 0 : Math.floor(t * strideFreq + ent.shirtNumber * 0.7) % 4;
         const legOffset = isMoving
-          ? strideFrame === 1
+          ? strideFrame === 0
             ? 2
-            : strideFrame === 3
+            : strideFrame === 2
               ? -2
               : 0
           : 0;
+        const strideBob = !rm && isMoving && (strideFrame === 0 || strideFrame === 2) ? -1 : 0;
+        const idleBreath = !rm && !isMoving && actionState === 'idle' ? (Math.floor(t * 2.4 + ent.shirtNumber) % 2 === 0 ? 0 : 1) : 0;
         const jumpOffset = rm
           ? 0
           : actionState === 'celebrate'
@@ -1324,9 +1412,9 @@ export function PitchCanvas({
               ? -6
               : actionState === 'crouch'
                 ? 2
-                : 0;
+                : strideBob + idleBreath;
         const pySprite = ey + jumpOffset;
-        const leanX = Math.round(hx * 1.4);
+        const leanX = isSideView ? facing : Math.round(hx * 1.2);
         const bodyW = isSideView ? 8 : 10;
         const halfW = Math.floor(bodyW / 2);
 
@@ -1335,7 +1423,7 @@ export function PitchCanvas({
         ctx.fillRect(ex - halfW - 1 + leanX, pySprite - 7, bodyW + 2, 12);
         ctx.fillRect(ex - 5 + leanX, pySprite - 15, 10, 9);
 
-        // Animated Arms with Sleeve Cuffs & GK Padded Gloves
+        // Animated Arms with Opposite Stride Swing & GK Padded Gloves
         const armFill = ent.role === 'GK' ? '#f8fafc' : ent.isUser ? userSkin : '#f9cba1';
         ctx.fillStyle = armFill;
         if (actionState === 'celebrate' || actionState === 'header') {
@@ -1351,10 +1439,15 @@ export function PitchCanvas({
           ctx.fillRect(ex - facing * (halfW + 2) + leanX, pySprite - 8, 2, 5);
           ctx.fillRect(ex + facing * halfW + leanX, pySprite - 4, 2, 4);
         } else if (isSideView) {
-          ctx.fillRect(ex + leanX + (legOffset > 0 ? 1 : -1), pySprite - 5, 2, 5);
+          // Side profile arm swings visibly forward & back opposite to lead leg
+          ctx.fillRect(ex + leanX + (legOffset > 0 ? -2 : legOffset < 0 ? 2 : 0), pySprite - 5, 2, 5);
+          ctx.fillStyle = shirtColor;
+          ctx.fillRect(ex + leanX + (legOffset > 0 ? -2 : legOffset < 0 ? 2 : 0), pySprite - 6, 2, 2);
         } else {
-          ctx.fillRect(ex - halfW - 2 + leanX, pySprite - 5 + (legOffset > 0 ? 1 : 0), 2, 5);
-          ctx.fillRect(ex + halfW + leanX, pySprite - 5 + (legOffset < 0 ? 1 : 0), 2, 5);
+          const leftArmY = legOffset > 0 ? 1 : legOffset < 0 ? -1 : 0;
+          const rightArmY = -leftArmY;
+          ctx.fillRect(ex - halfW - 2 + leanX, pySprite - 5 + leftArmY, 2, 5);
+          ctx.fillRect(ex + halfW + leanX, pySprite - 5 + rightArmY, 2, 5);
         }
         // Jersey shoulder sleeves
         if (!isSideView && actionState !== 'celebrate' && actionState !== 'header') {
@@ -1363,7 +1456,7 @@ export function PitchCanvas({
           ctx.fillRect(ex + halfW + leanX, pySprite - 6, 2, 2);
         }
 
-        // Pixel Jersey + Club Kit Pattern + Specular Top Shoulder + Shorts
+        // Pixel Jersey + Kit Pattern (Distinct Back Jersey Number when Facing Up)
         const activeClub = isHome ? sess.homeClub : sess.awayClub;
         const kitPat = activeClub.kitPattern;
         ctx.fillStyle = shirtColor;
@@ -1371,8 +1464,12 @@ export function PitchCanvas({
         ctx.fillStyle = trimColor;
         if (isFacingBack) {
           ctx.fillRect(ex - 2 + leanX, pySprite - 6, 4, 1);
+          // Crisp pixel jersey back number patch
           ctx.fillStyle = '#f8fafc';
-          ctx.fillRect(ex - 1 + leanX, pySprite - 4, 3, 3);
+          ctx.fillRect(ex - 2 + leanX, pySprite - 4, 1, 3);
+          ctx.fillRect(ex + 1 + leanX, pySprite - 4, 1, 3);
+          ctx.fillRect(ex - 1 + leanX, pySprite - 4, 2, 1);
+          ctx.fillRect(ex - 1 + leanX, pySprite - 2, 2, 1);
         } else if (ent.role !== 'GK' && (kitPat === 'stripes' || (ent.isUser && userKitStyle === 1))) {
           ctx.fillRect(ex - halfW + 1 + leanX, pySprite - 6, 2, 7);
           ctx.fillRect(ex - 1 + leanX, pySprite - 6, 2, 7);
@@ -1412,11 +1509,15 @@ export function PitchCanvas({
           ctx.fillRect(ex - halfW + leanX, pySprite - 4, 2, 2);
         }
 
-        // 8-Direction Head, Ear Pixels, Hair, Highlights & Accessories
+        // 4-Direction Head, Side Nose Tip, Ear Pixel, Hair & Accessories
         const skinCol = ent.isUser ? userSkin : '#f9cba1';
         const hairCol = ent.isUser ? userHair : '#1e293b';
         ctx.fillStyle = skinCol;
         ctx.fillRect(ex - 4 + leanX, pySprite - 13, 8, 7);
+        if (isSideView) {
+          // Subtle 1px nose profile facing left/right
+          ctx.fillRect(facing > 0 ? ex + 4 + leanX : ex - 5 + leanX, pySprite - 10, 1, 2);
+        }
         // Subtle chin/neck shadow row
         ctx.fillStyle = 'rgba(0,0,0,0.16)';
         ctx.fillRect(ex - 3 + leanX, pySprite - 7, 6, 1);
@@ -1445,20 +1546,27 @@ export function PitchCanvas({
         }
 
         if (isFacingBack) {
+          // Upward facing: full back of hair covers head down to collar, zero face features
           if (!(ent.isUser && userHairStyle === 17)) {
             ctx.fillStyle = hairCol;
-            ctx.fillRect(ex - 4 + leanX, pySprite - 12, 8, 5);
+            ctx.fillRect(ex - 4 + leanX, pySprite - 12, 8, 6);
           }
         } else if (isFacingFront) {
+          // Downward facing: symmetric eyes + mouth line
           const eyeShift = Math.round(hx * 1);
           ctx.fillStyle = '#0f172a';
           ctx.fillRect(ex - 2 + leanX + eyeShift, pySprite - 10, 1, 2);
           ctx.fillRect(ex + 1 + leanX + eyeShift, pySprite - 10, 1, 2);
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+          ctx.fillRect(ex - 1 + leanX + eyeShift, pySprite - 8, 2, 1);
         } else {
+          // Left/Right side profile: hair on back of head + clear side eye toward facing
           if (!(ent.isUser && userHairStyle === 17)) {
             ctx.fillStyle = hairCol;
-            ctx.fillRect(facing > 0 ? ex - 4 + leanX : ex + 2 + leanX, pySprite - 12, 2, 4);
+            ctx.fillRect(facing > 0 ? ex - 4 + leanX : ex + 1 + leanX, pySprite - 12, 3, 5);
           }
+          ctx.fillStyle = skinCol;
+          ctx.fillRect(facing > 0 ? ex - 1 + leanX : ex + leanX, pySprite - 10, 1, 2);
           ctx.fillStyle = '#0f172a';
           ctx.fillRect(facing > 0 ? ex + 2 + leanX : ex - 3 + leanX, pySprite - 10, 1, 2);
         }
@@ -1466,7 +1574,7 @@ export function PitchCanvas({
         if (ent.isUser && (userAccessory === 1 || userAccessory === 8)) {
           ctx.fillStyle = userAccessory === 8 ? '#f8fafc' : sess.homeClub.accentColor;
           ctx.fillRect(ex - 4 + leanX, pySprite - 12, 8, 1);
-        } else if (ent.isUser && (userAccessory === 3 || userAccessory === 4 || userAccessory === 6 || userAccessory === 10 || userAccessory === 13)) {
+        } else if (!isFacingBack && ent.isUser && (userAccessory === 3 || userAccessory === 4 || userAccessory === 6 || userAccessory === 10 || userAccessory === 13)) {
           ctx.fillStyle = userAccessory === 13 ? '#22d3ee' : userAccessory === 4 ? '#0f172a' : '#38bdf8';
           ctx.fillRect(ex - 3 + leanX, pySprite - 10, 6, 1);
         }
@@ -1475,7 +1583,7 @@ export function PitchCanvas({
           ctx.fillRect(ex + halfW + leanX, pySprite - 2, 2, 1);
         }
 
-        // Club Socks + Cleats with Boot Highlight
+        // Club Socks + 4-Frame Multi-Direction Boots
         if (actionState === 'kick' || actionState === 'shoot' || actionState === 'pass') {
           ctx.fillStyle = shirtColor;
           ctx.fillRect(ex - 3 + leanX, pySprite + 3, 2, 2);
@@ -1492,16 +1600,31 @@ export function PitchCanvas({
           ctx.fillStyle = '#0f172a';
           ctx.fillRect(ex - 5 + leanX, pySprite + 4, 3, 2);
           ctx.fillRect(ex + 2 + leanX, pySprite + 4, 3, 2);
-        } else {
+        } else if (isSideView) {
+          // Sideways scissor-leg stride animation
+          const frontLegX = legOffset;
+          const backLegX = -legOffset;
           ctx.fillStyle = shirtColor;
-          ctx.fillRect(ex - 3 + legOffset + leanX, pySprite + 3, 2, 2);
-          ctx.fillRect(ex + 1 - legOffset + leanX, pySprite + 3, 2, 2);
+          ctx.fillRect(ex - 1 + backLegX + leanX, pySprite + 3, 2, 2);
+          ctx.fillRect(ex - 1 + frontLegX + leanX, pySprite + 3, 2, 2);
           ctx.fillStyle = '#0f172a';
-          ctx.fillRect(ex - 3 + legOffset + leanX, pySprite + 5, 3, 2);
-          ctx.fillRect(ex + 1 - legOffset + leanX, pySprite + 5, 3, 2);
+          ctx.fillRect(ex - 1 + backLegX + leanX, pySprite + 5, 3, 2);
+          ctx.fillRect(ex - 1 + frontLegX + leanX, pySprite + 5, 3, 2);
           ctx.fillStyle = ent.isUser ? '#fde047' : '#e2e8f0';
-          ctx.fillRect(ex - 2 + legOffset + leanX, pySprite + 5, 1, 1);
-          ctx.fillRect(ex + 2 - legOffset + leanX, pySprite + 5, 1, 1);
+          ctx.fillRect(ex + (facing > 0 ? 1 : -1) + frontLegX + leanX, pySprite + 5, 1, 1);
+        } else {
+          // Up/Down alternating vertical knee-lift stride
+          const leftStrideY = legOffset > 0 ? -1 : legOffset < 0 ? 1 : 0;
+          const rightStrideY = -leftStrideY;
+          ctx.fillStyle = shirtColor;
+          ctx.fillRect(ex - 3 + leanX, pySprite + 3 + leftStrideY, 2, 2);
+          ctx.fillRect(ex + 1 + leanX, pySprite + 3 + rightStrideY, 2, 2);
+          ctx.fillStyle = '#0f172a';
+          ctx.fillRect(ex - 3 + leanX, pySprite + 5 + leftStrideY, 3, 2);
+          ctx.fillRect(ex + 1 + leanX, pySprite + 5 + rightStrideY, 3, 2);
+          ctx.fillStyle = ent.isUser ? '#fde047' : '#e2e8f0';
+          ctx.fillRect(ex - 2 + leanX, pySprite + 5 + leftStrideY, 1, 1);
+          ctx.fillRect(ex + 2 + leanX, pySprite + 5 + rightStrideY, 1, 1);
         }
       }
 

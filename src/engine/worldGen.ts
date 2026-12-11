@@ -345,6 +345,20 @@ function makeClubShortCode(name: string, fallbackCode: string): string {
   return (letters + fallbackCode).slice(0, 3).toUpperCase();
 }
 
+export function formatCleanClubShortCode(raw: string, fallbackName = 'FC'): string {
+  const trimmed = (raw ?? '').trim().toUpperCase();
+  const baseToken = trimmed.includes('_') ? trimmed.split('_')[0]! : trimmed;
+  const alphaNum = baseToken.replace(/[^A-Z0-9]/g, '');
+  if (alphaNum.length >= 2) {
+    return alphaNum.slice(0, 3);
+  }
+  const rawClean = trimmed.replace(/[^A-Z0-9]/g, '');
+  if (rawClean.length >= 2) {
+    return rawClean.slice(0, 3);
+  }
+  return makeClubShortCode(fallbackName, 'FC');
+}
+
 const FIRST_NAMES_M = [
   'Mateo',
   'Lucas',
@@ -845,7 +859,7 @@ export function generateWorldUniverse(
         id: cId,
         name: cSpec.nameEn,
         nameTh: enforceThaiBilateralSpacing(cSpec.nameTh),
-        shortCode: cSpec.code.slice(0, 4).toUpperCase(),
+        shortCode: formatCleanClubShortCode(cSpec.code, cSpec.nameEn),
         nationId: spec.nationId,
         continent: spec.continent,
         leagueId: spec.id,
@@ -933,7 +947,7 @@ export function generateWorldUniverse(
         id: cId,
         name: entry.en,
         nameTh: enforceThaiBilateralSpacing(entry.th),
-        shortCode: makeClubShortCode(entry.en, homeNation.code),
+        shortCode: formatCleanClubShortCode(makeClubShortCode(entry.en, homeNation.code), entry.en),
         nationId: homeNation.id,
         continent,
         leagueId: grassrootsId,

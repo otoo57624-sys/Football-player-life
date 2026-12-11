@@ -574,7 +574,7 @@ export function HeroicCutInOverlay({
       aria-modal="true"
       aria-label={tr(language, event.bannerEn, event.bannerTh)}
       onClick={triggerComplete}
-      className="fixed inset-0 z-40 bg-slate-950/88 flex items-center justify-center p-2 sm:p-6 overflow-y-auto cursor-pointer select-none"
+      className="fixed inset-0 z-[65] bg-slate-950/88 flex items-center justify-center p-2 sm:p-6 overflow-y-auto cursor-pointer select-none"
     >
       {/* Dramatic Cut-In Flash Backdrop */}
       {!reducedMotion && (

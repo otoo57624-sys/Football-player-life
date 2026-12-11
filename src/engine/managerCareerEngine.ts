@@ -26,7 +26,7 @@ import type {
   TouchlineShout,
   WorldState,
 } from './types';
-import { generateSeasonFixturesForLeague } from './worldGen';
+import { formatCleanClubShortCode, generateSeasonFixturesForLeague } from './worldGen';
 
 export const COACHING_LICENSE_ORDER: CoachingLicenseTier[] = [
   'continental_c',
@@ -660,7 +660,7 @@ export function createManagerCareerWithPath(
       id: newClubId,
       name: draft.nameEn.trim() || 'Phoenix Athletic FC',
       nameTh: enforceThaiBilateralSpacing(draft.nameTh.trim() || 'ฟีนิกซ์ แอธเลติก เอฟซี'),
-      shortCode: (draft.shortCode.trim() || 'PHX').slice(0, 4).toUpperCase(),
+      shortCode: formatCleanClubShortCode(draft.shortCode, draft.nameEn.trim() || 'Phoenix Athletic FC'),
       nationId: targetLeague.nationId,
       continent: targetLeague.continent ?? 'europe',
       leagueId: targetLeague.id,

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { enforceThaiBilateralSpacing, tr } from '../../data/i18n';
 import { pixelAudio } from '../../engine/audio';
 import { resolveFixtureClub } from '../../engine/careerEngine';
+import { formatCleanClubShortCode } from '../../engine/worldGen';
 import type {
   Club,
   ClubCrestShape,
@@ -93,7 +94,7 @@ export function EndingPage({
     return {
       nameEn: `${player.name.split(' ')[0] || 'Legend'} Athletic FC`,
       nameTh: enforceThaiBilateralSpacing(`${player.name.split(' ')[0] || 'ตำนาน'} แอธเลติก เอฟซี`),
-      shortCode: (player.name.slice(0, 3) || 'LEG').toUpperCase(),
+      shortCode: formatCleanClubShortCode(player.name.slice(0, 3) || 'LEG', 'LEG'),
       stadiumNameEn: `${player.name.split(' ')[0] || 'Legend'} Arena`,
       stadiumNameTh: enforceThaiBilateralSpacing(`สนามกีฬา${player.name.split(' ')[0] || 'ตำนาน'}`),
       nationId: defaultLg.nationId,
@@ -120,7 +121,7 @@ export function EndingPage({
     id: 'preview_custom_club',
     name: customDraft.nameEn || 'Founder FC',
     nameTh: customDraft.nameTh || 'สโมสรก่อตั้งใหม่',
-    shortCode: (customDraft.shortCode || 'FND').slice(0, 4).toUpperCase(),
+    shortCode: formatCleanClubShortCode(customDraft.shortCode || 'FND', customDraft.nameEn || 'Founder FC'),
     primaryColor: customDraft.primaryColor,
     secondaryColor: customDraft.secondaryColor,
     accentColor: customDraft.accentColor,
@@ -325,10 +326,13 @@ export function EndingPage({
                   </span>
                   <input
                     type="text"
-                    maxLength={4}
+                    maxLength={3}
                     value={customDraft.shortCode}
                     onChange={(e) =>
-                      setCustomDraft({ ...customDraft, shortCode: e.target.value.toUpperCase() })
+                      setCustomDraft({
+                        ...customDraft,
+                        shortCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 3),
+                      })
                     }
                     className="w-full bg-slate-900 border border-slate-600 px-2.5 py-1.5 text-white uppercase"
                   />

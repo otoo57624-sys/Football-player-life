@@ -157,6 +157,7 @@ import {
 import { runWeeklyGlobalClubAi } from '../engine/worldAiEngine.ts';
 import {
   createInitialPlayerState,
+  formatCleanClubShortCode,
   generateWorldUniverse,
   rollBirthDestiny,
   rollRandomAppearance,
@@ -513,10 +514,20 @@ function testUiFxAndMotionModules(): void {
   const matchPageSrc = fs.readFileSync('src/ui/pages/MatchPage.tsx', 'utf8');
   assert.ok(matchPageSrc.includes('handleSkipToEnd'), 'MatchPage must include Skip to End control');
   assert.ok(matchPageSrc.includes('pauseMatch'), 'MatchPage must include Pause/Resume control');
-  const hlSectionIdx = matchPageSrc.indexOf("session.phase === 'highlight'");
-  const ftSectionIdx = matchPageSrc.indexOf("session.phase === 'fulltime'");
+  assert.ok(matchPageSrc.includes('createPortal'), 'MatchPage must portal decision modals cleanly');
+  assert.ok(matchPageSrc.includes('sticky top-1'), 'MatchPage top scoreboard must stay sticky');
+  assert.ok(matchPageSrc.includes('min-w-0'), 'MatchPage HUD columns must enforce min-w-0 containment');
+  assert.ok(
+    matchPageSrc.includes('sessionRef') && matchPageSrc.includes('[isSimulationActive, matchSpeed]'),
+    'MatchPage simulation timer must use stable refs so tactic clicks do not reset the interval',
+  );
+  const hlSectionIdx = matchPageSrc.lastIndexOf("session.phase === 'highlight'");
+  const ftSectionIdx = matchPageSrc.lastIndexOf("session.phase === 'fulltime'");
   const hlBlock = matchPageSrc.slice(hlSectionIdx, ftSectionIdx);
-  assert.equal(hlBlock.includes('fixed inset-0'), false, 'Key Highlight UI must stay inline without blocking the 2D pitch');
+  assert.ok(
+    hlBlock.includes('fixed inset-0') && hlBlock.includes('z-[60]'),
+    'Key Highlight UI must render via dead-center viewport portal at z-[60]',
+  );
 
   const settingsSample: SettingsState = {
     language: 'th',
@@ -1685,7 +1696,11 @@ function testMassiveStudioAudioAndBirthTalents(): void {
   // 4. UI Integration Checks: 4-tab Studio, 1x-5x Match Speed, Centered Highlight Card, Auto/Manual Scale, Jukebox UI
   const matchPageSrc = fs.readFileSync('src/ui/pages/MatchPage.tsx', 'utf8');
   assert.ok(matchPageSrc.includes('[1, 2, 3, 4, 5]'), 'MatchPage must provide 1x to 5x match speed');
-  assert.ok(matchPageSrc.includes('top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2'), 'MatchPage Highlight UI must be dead-centered');
+  assert.ok(
+    matchPageSrc.includes('createPortal') &&
+      matchPageSrc.includes('fixed inset-0 z-[60] flex items-center justify-center'),
+    'MatchPage Highlight UI must be dead-centered via viewport portal',
+  );
 
   const settingsSrc = fs.readFileSync('src/ui/SettingsModal.tsx', 'utf8');
   assert.ok(settingsSrc.includes('Auto Fit') && settingsSrc.includes('Manual'), 'SettingsModal must support Auto vs Manual scale');
@@ -1945,11 +1960,14 @@ function testEpicExpansionSystems(): void {
     assert.ok(hubSrc.includes(symbol), `CareerHubPage missing Epic Expansion integration: ${symbol}`);
   }
   const matchSrc = fs.readFileSync('src/ui/pages/MatchPage.tsx', 'utf8');
-  for (const symbol of ['aiTacticalState', 'doubleMarkingUser', 'psychologicalTagEn', 'top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2']) {
+  for (const symbol of ['aiTacticalState', 'doubleMarkingUser', 'psychologicalTagEn', 'createPortal', 'z-[60]']) {
     assert.ok(matchSrc.includes(symbol), `MatchPage missing Epic Expansion integration: ${symbol}`);
   }
-  const highlightSlice = matchSrc.slice(matchSrc.indexOf('session.phase === \'highlight\''), matchSrc.indexOf('{activeCutIn &&'));
-  assert.equal(highlightSlice.includes('fixed inset-0'), false, 'MatchPage highlight overlay must never use fixed inset-0');
+  const highlightSlice = matchSrc.slice(matchSrc.lastIndexOf("session.phase === 'highlight'"), matchSrc.indexOf('{activeCutIn &&'));
+  assert.ok(
+    highlightSlice.includes('fixed inset-0 z-[60] flex items-center justify-center'),
+    'MatchPage highlight overlay must render via centered viewport portal',
+  );
 
   const pitchSrc = fs.readFileSync('src/ui/PitchCanvas.tsx', 'utf8');
   assert.ok(pitchSrc.includes('doubleMarkingUser') && pitchSrc.includes('2X'));
@@ -2470,6 +2488,320 @@ function testCrestsBannersAndAllPositionDecisions() {
   );
 }
 
+function testMatchQualityPhysicsSpritesAndClubCodes(): void {
+  // 1. Tactic-switch continuity during live match (Player Mode & Manager Mode)
+  const seed = 'MATCH_QUALITY_AND_CLUB_CODE_SEED';
+  const birth = rollBirthDestiny(seed);
+  const world = generateWorldUniverse(seed, 'male', birth);
+  const player = createInitialPlayerState({
+    name: 'Kitsada Test',
+    gender: 'male',
+    preferredPosition: 'FWD',
+    birth,
+    appearance: rollRandomAppearance(seed, 'male'),
+    world,
+  });
+  const clubs = Object.values(world.clubs);
+  const homeClub = world.clubs[player.contract.clubId] ?? clubs[0]!;
+  const awayClub = clubs.find((c) => c.id !== homeClub.id) ?? clubs[1]!;
+  const playerFix: Fixture = {
+    id: 'fix_tactic_continuity',
+    week: 10,
+    competitionType: 'league',
+    competitionNameEn: 'National League',
+    competitionNameTh: 'ลีกแห่งชาติ',
+    homeClubId: homeClub.id,
+    awayClubId: awayClub.id,
+    played: false,
+    homeGoals: 0,
+    awayGoals: 0,
+  };
+
+  let pSess = createMatchSession({
+    fixture: playerFix,
+    homeClub,
+    awayClub,
+    player,
+    seed: `${seed}::player`,
+  });
+  pSess.phase = 'playing';
+  pSess.highlightsRemaining = []; // Keep uninterrupted continuous play from 24' to 35'
+  pSess.minute = 24;
+  let prevSeq = pSess.ballPhysics?.seq ?? 0;
+  for (let tick = 0; tick < 12; tick++) {
+    if (tick === 2) {
+      pSess = { ...pSess, mentality: 'attacking', offBallCommand: 'make_run' };
+    } else if (tick === 5) {
+      pSess = { ...pSess, mentality: 'defensive', offBallCommand: 'high_press' };
+    } else if (tick === 8) {
+      pSess = { ...pSess, mentality: 'balanced', offBallCommand: 'drop_deep' };
+    }
+    const prevMinute = pSess.minute;
+    pSess = stepMatchMinute(pSess, player);
+    assert.equal(pSess.minute, prevMinute + 1, 'Player match clock must increment strictly +1 across tactic switches');
+    assert.ok(pSess.ballPhysics, 'ballPhysics must remain defined every tick');
+    assert.ok(pSess.ballPhysics.seq > prevSeq, 'ballPhysics.seq must strictly increase every tick');
+    prevSeq = pSess.ballPhysics.seq;
+    assert.ok(
+      Number.isFinite(pSess.ballPhysics.x) &&
+        pSess.ballPhysics.x >= 0 &&
+        pSess.ballPhysics.x <= 100 &&
+        Number.isFinite(pSess.ballPhysics.y) &&
+        pSess.ballPhysics.y >= 0 &&
+        pSess.ballPhysics.y <= 100,
+      'Player match ball coordinates must stay finite and bounded',
+    );
+    for (const ent of pSess.entities) {
+      assert.ok(
+        Number.isFinite(ent.x) &&
+          ent.x >= 0 &&
+          ent.x <= 100 &&
+          Number.isFinite(ent.y) &&
+          ent.y >= 0 &&
+          ent.y <= 100,
+        `Entity ${ent.id} must stay finite and bounded after tactic switch`,
+      );
+    }
+  }
+
+  // Manager Mode: live formation switches, touchline shouts, and substitutions during 24'-35'
+  const { manager: mgrState, world: mgrWorld } = createManagerCareerWithPath(player, world, 'current_club');
+  const mgrClub = mgrWorld.clubs[mgrState.clubId] ?? homeClub;
+  const mgrOpp = clubs.find((c) => c.id !== mgrClub.id) ?? awayClub;
+  const mgrFix: Fixture = {
+    id: 'fix_mgr_tactic_continuity',
+    week: 11,
+    competitionType: 'league',
+    competitionNameEn: 'National League',
+    competitionNameTh: 'ลีกแห่งชาติ',
+    homeClubId: mgrClub.id,
+    awayClubId: mgrOpp.id,
+    played: false,
+    homeGoals: 0,
+    awayGoals: 0,
+  };
+  let mSess = createManagerMatchSession({
+    fixture: mgrFix,
+    homeClub: mgrClub,
+    awayClub: mgrOpp,
+    manager: mgrState,
+    seed: `${seed}::mgr`,
+  });
+  mSess.phase = 'playing';
+  mSess.minute = 24;
+  let mgrSeq = mSess.ballPhysics?.seq ?? 0;
+  for (let tick = 0; tick < 12; tick++) {
+    if (tick === 2) {
+      mSess = switchManagerFormationInMatch(mSess, '4-2-3-1');
+    } else if (tick === 4) {
+      mSess = applyManagerTouchlineShout(mSess, 'high_press');
+    } else if (tick === 6 && mSess.managerBench && mSess.managerBench.length > 0) {
+      const managedTeam = mSess.isHomeUser ? 'home' : 'away';
+      const starter = mSess.entities.find((e) => e.team === managedTeam && e.role !== 'GK');
+      const subIn = mSess.managerBench[0]!;
+      if (starter) {
+        mSess = makeManagerSubstitution(mSess, starter.id, subIn.id);
+      }
+    } else if (tick === 9) {
+      mSess = switchManagerFormationInMatch(mSess, '3-5-2');
+      mSess = applyManagerTouchlineShout(mSess, 'push_forward');
+    }
+    const prevMinute = mSess.minute;
+    mSess = stepMatchMinute(mSess, player);
+    assert.equal(mSess.minute, prevMinute + 1, 'Manager match clock must advance +1 every tick across live tactics');
+    assert.ok(mSess.ballPhysics && mSess.ballPhysics.seq > mgrSeq, 'Manager ballPhysics.seq must advance every tick');
+    mgrSeq = mSess.ballPhysics.seq;
+    for (const ent of mSess.entities) {
+      assert.ok(
+        Number.isFinite(ent.x) &&
+          ent.x >= 0 &&
+          ent.x <= 100 &&
+          Number.isFinite(ent.y) &&
+          ent.y >= 0 &&
+          ent.y <= 100 &&
+          Number.isFinite(ent.targetX) &&
+          Number.isFinite(ent.targetY),
+        `Manager entity ${ent.id} must remain finite and bounded`,
+      );
+    }
+  }
+
+  // 2. Real goal-line, save deflection, post rebound, and miss bounds in resolveHighlightChoice
+  let verifiedNonGoalOutcomes = 0;
+  for (let k = 0; k < 60; k++) {
+    let sess = createMatchSession({
+      fixture: playerFix,
+      homeClub,
+      awayClub,
+      player,
+      seed: `${seed}::shot_physics::${k}`,
+    });
+    sess.phase = 'playing';
+    sess.highlightsRemaining = [20 + (k % 50)];
+    for (let m = 0; m < 76; m++) {
+      sess = stepMatchMinute(sess, player);
+      if (sess.phase === 'highlight' && sess.activeHighlight) break;
+    }
+    if (sess.phase === 'highlight' && sess.activeHighlight) {
+      for (const opt of sess.activeHighlight.options) {
+        for (const timing of [0.12, 0.5, 0.94]) {
+          const res = resolveHighlightChoice(sess, opt.action, `${seed}::res::${k}::${opt.action}`, timing);
+          const anim = res.nextSession.lastAnimation;
+          const bp = res.nextSession.ballPhysics;
+          const isRealGoal = anim?.type === 'goal';
+          if (isRealGoal) {
+            assert.ok(
+              bp?.kind === 'goal_net' || bp?.kind === 'chip' || bp?.kind === 'shot_finesse',
+              `Real goal animation (${opt.action}) must use goal_net, chip, or shot_finesse (got ${bp?.kind})`,
+            );
+            assert.equal(res.nextSession.refereeSignal, 'goal', `Real goal (${opt.action}) must set refereeSignal=goal`);
+          } else if (res.outcome === 'miss' || res.outcome === 'saved' || bp?.kind === 'post_rebound' || bp?.kind === 'save_deflect') {
+            verifiedNonGoalOutcomes += 1;
+            assert.notEqual(bp?.kind, 'goal_net', `Non-goal outcome (${res.outcome} / ${opt.action}) must never use goal_net`);
+            const endX = anim?.endX ?? bp?.targetX ?? 50;
+            const endY = anim?.endY ?? bp?.targetY ?? 50;
+            const insideGoalMouth = (endX >= 93.8 || endX <= 6.2) && endY >= 39.5 && endY <= 60.5;
+            assert.equal(
+              insideGoalMouth,
+              false,
+              `Non-goal outcome (${res.outcome} / ${opt.action}) must never finish inside goal mouth (got ${endX}, ${endY})`,
+            );
+            if (bp) {
+              const bpInsideGoalMouth = (bp.targetX >= 93.8 || bp.targetX <= 6.2) && bp.targetY >= 39.5 && bp.targetY <= 60.5;
+              assert.equal(
+                bpInsideGoalMouth,
+                false,
+                `Non-goal ballPhysics target (${res.outcome} / ${opt.action}) must stay outside goal mouth (got ${bp.targetX}, ${bp.targetY})`,
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+  assert.ok(verifiedNonGoalOutcomes >= 10, 'Expected sufficient non-goal highlight outcomes to verify goal-line boundaries');
+
+  // 3. Source invariants for PitchCanvas 4-direction sprites, net gate, viewport locking, and z-index hierarchy
+  const pitchSrc = fs.readFileSync('src/ui/PitchCanvas.tsx', 'utf8');
+  assert.ok(pitchSrc.includes('isGoalOutcome'), 'PitchCanvas must gate net penetration/ripples on real goal outcomes');
+  assert.ok(pitchSrc.includes('hasBounced'), 'PitchCanvas must render two-stage post ricochets and keeper parries');
+  assert.ok(
+    pitchSrc.includes('isFacingBack') && pitchSrc.includes('isFacingFront') && pitchSrc.includes('isSideView'),
+    'PitchCanvas must render distinct 4-direction sprites (Back, Front, Left/Right Side)',
+  );
+  assert.ok(pitchSrc.includes('jersey back number patch'), 'PitchCanvas must draw jersey number patch on back-facing player sprites');
+
+  const matchPageSrc = fs.readFileSync('src/ui/pages/MatchPage.tsx', 'utf8');
+  assert.ok(matchPageSrc.includes('overflow-x-clip'), 'MatchPage root must use overflow-x-clip to keep sticky scoreboard working');
+  assert.ok(matchPageSrc.includes('z-[60]') && matchPageSrc.includes('z-[62]'), 'MatchPage highlight & fulltime portals must use z-[60]/z-[62]');
+
+  const heroSrc = fs.readFileSync('src/ui/HeroicCutInOverlay.tsx', 'utf8');
+  assert.ok(heroSrc.includes('z-[65]'), 'HeroicCutInOverlay must layer at z-[65] above match highlight portals');
+
+  const settingsSrc = fs.readFileSync('src/ui/SettingsModal.tsx', 'utf8');
+  assert.ok(
+    settingsSrc.includes('z-[70]') && settingsSrc.includes('z-[75]'),
+    'Global Pixel Gear Settings button and modal must layer at z-[70]/z-[75] above all match modals',
+  );
+
+  const indexCssSrc = fs.readFileSync('src/index.css', 'utf8');
+  assert.ok(indexCssSrc.includes('overflow-x: clip'), 'index.css must use overflow-x: clip rather than hidden on root');
+
+  const appSrc = fs.readFileSync('src/App.tsx', 'utf8');
+  assert.ok(appSrc.includes('--thai-font'), 'App.tsx must sync --thai-font CSS variable onto documentElement for portals');
+
+  // 4. Clean Club Abbreviations & Legacy Save Sanitization
+  assert.equal(formatCleanClubShortCode('DBN_G', 'Durban Club'), 'DBN');
+  assert.equal(formatCleanClubShortCode('CPT_M', 'Cape Town'), 'CPT');
+  assert.equal(formatCleanClubShortCode('REC_E', 'Recife'), 'REC');
+  assert.equal(formatCleanClubShortCode('__ab-1_', 'Fallback'), 'AB1');
+
+  for (const club of Object.values(world.clubs)) {
+    assert.ok(
+      /^[A-Z0-9]{2,3}$/.test(club.shortCode),
+      `Club ${club.name} shortCode "${club.shortCode}" must contain only 2-3 clean alphanumeric chars`,
+    );
+    assert.equal(club.shortCode.includes('_'), false, `Club shortCode "${club.shortCode}" must not contain underscore`);
+  }
+
+  // Legacy slot sanitization checks (DBN_G shortCode + legacy 'ด้วยวัย X สัปดาห์' news item)
+  const legacySlot: SaveSlot = {
+    slotId: 'legacy_sanitize_test',
+    updatedAt: new Date().toISOString(),
+    player,
+    world: {
+      ...world,
+      clubs: {
+        ...world.clubs,
+        [homeClub.id]: {
+          ...homeClub,
+          shortCode: 'DBN_G',
+        },
+      },
+      newsFeed: [
+        {
+          id: 'legacy_age_news',
+          week: 2,
+          season: 1,
+          textEn: 'Signs pro contract at age 16 weeks',
+          textTh: 'เซ็นสัญญาอาชีพด้วยวัย 16 สัปดาห์ กับทีมทดสอบ',
+        },
+      ],
+    },
+    managerMode: null,
+  };
+  const sanitizedSlot = normalizeLoadedSlot(legacySlot);
+  assert.equal(sanitizedSlot.world.clubs[homeClub.id]?.shortCode, 'DBN', 'normalizeLoadedSlot must sanitize DBN_G to DBN');
+  assert.equal(
+    sanitizedSlot.world.newsFeed[0]?.textTh.includes('สัปดาห์'),
+    false,
+    'normalizeLoadedSlot must sanitize legacy สัปดาห์ player age news to ปี',
+  );
+  assert.ok(
+    sanitizedSlot.world.newsFeed[0]?.textTh.includes('ด้วยวัย 16 ปี'),
+    'normalizeLoadedSlot must convert legacy ด้วยวัย 16 สัปดาห์ to ด้วยวัย 16 ปี',
+  );
+
+  // 5. Pro / Transfer Signing News displays age in years (ปี), never weeks (สัปดาห์)
+  const transferTarget = awayClub;
+  const transferOffer = {
+    id: 'offer_age_years_test',
+    clubId: transferTarget.id,
+    weeklyWage: 5000,
+    signingBonus: 12000,
+    years: 3,
+    appearanceBonus: 250,
+    goalBonus: 400,
+    squadRole: 'starter' as SquadRole,
+    isLoan: false,
+    isRivalClub: false,
+    expiresWeek: world.week + 2,
+    releaseClause: 250000,
+  };
+  const accepted = acceptTransferOffer(player, world, transferOffer);
+  const transferNews = accepted.world.newsFeed[0];
+  assert.ok(transferNews, 'acceptTransferOffer must prepend signing news');
+  assert.ok(
+    transferNews.textTh.includes(`ด้วยวัย ${player.age} ปี`),
+    `Signing Thai headline must display age in ปี (got: ${transferNews.textTh})`,
+  );
+  assert.ok(
+    transferNews.textEn.includes(`at age ${player.age}`),
+    `Signing English headline must display age in years (got: ${transferNews.textEn})`,
+  );
+  assert.equal(
+    /ด้วยวัย\s+\d+\s+สัปดาห์/.test(transferNews.textTh),
+    false,
+    'Signing headline must never express player age in สัปดาห์',
+  );
+  const collisionRegex = /([\u0E00-\u0E7F][A-Za-z0-9])|([A-Za-z0-9][\u0E00-\u0E7F])/;
+  assert.equal(
+    collisionRegex.test(transferNews.textTh),
+    false,
+    `Signing Thai headline must obey bilateral spacing: ${transferNews.textTh}`,
+  );
+}
+
 testZeroUnicodeEmojis();
 testThaiBilateralSpacing();
 testEtheriaCatalogAndContent();
@@ -2484,5 +2816,7 @@ testMassiveStudioAudioAndBirthTalents();
 testEpicExpansionSystems();
 testManagerCareerAndTrophyCompendium();
 testCrestsBannersAndAllPositionDecisions();
-console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, 48x48 Pixel Club Crests & Team Banners, All-Position GK/DEF Match Decisions, Trophy Compendium, Manager Career, and World AI verified.');
+testMatchQualityPhysicsSpritesAndClubCodes();
+console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, Tactic-Switch continuity, Viewport Portals, Coherent Pitch Physics, 4-Direction Sprites, Clean Club Codes, and Contract Age verified.');
+
 

@@ -1,0 +1,70 @@
+# MASTER PROMPT: CRITICAL MATCH ENGINE & VIEWPORT POLISH — ELIMINATE TACTIC-SWITCH FREEZE, DEAD-CENTER ZERO-CLIP HIGHLIGHT MODALS, LOCKED TOP SCOREBOARD & RIGHT PANEL, TRUE ON-PITCH OUTCOME CHOREOGRAPHY & MULTI-DIRECTIONAL RUNNING SPRITES
+
+Act as a Principal 2D Sports Match Engine Architect, Defensive TypeScript/React Engineer, Responsive Viewport UI Specialist, and 16-Bit Pixel Sprite Animator. Deliver **studio-grade, production-ready `TypeScript` + `React` code** with zero shortcuts, zero stub functions, zero `any` type hacks, and 100% backward save-file compatibility.
+
+Inspect the entire repository first and read `PROGRESS.md` to trace the live match loop, tactical stance buttons, highlight modal positioning, responsive viewport scaling, sprite renderer, club abbreviation formatter, and news ticker templates. Fix every single issue below cleanly and thoroughly.
+
+---
+
+## 1. ELIMINATE TACTIC-SWITCH FREEZE & DESYNCED MATCH CLOCK (`00:24`–`00:31` BUG FIX)
+
+**Continuous Uninterrupted Simulation Loop Mandate:**
+1. **Fix Player Freeze When Changing Tactics (`All-Out Attack`, `Balanced`, `Defensive`, `Pressing`):**
+   - Audit the `requestAnimationFrame` match loop and tactical stance state handler so clicking **บุกเต็มกำลัง (`All-Out Attack`)**, **สมดุล (`Balanced`)**, **เน้นเกมรับ (`Defensive`)**, or **เพรสซิ่งสูง (`High Press`)** updates team formation targets smoothly **without halting player/ball velocity updates or desynchronizing the simulation tick from the match clock**.
+   - Never allow the match clock to advance while all `22` players and the ball are frozen in place. Add an invariant watchdog inside the match step so whenever the match state is `PLAYING` (not paused by user or an active decision modal), ball and player physics always step continuously.
+
+---
+
+## 2. VIEWPORT LOCKING: TOP SCOREBOARD, RIGHT FITNESS CARD & DEAD-CENTER ZERO-CLIP HIGHLIGHT MODALS
+
+**100% Visible Match HUD Across iPad, Mobile & Desktop Mandate:**
+1. **Lock Top Scoreboard & Match Clock Inside Viewport:**
+   - Ensure the top match header bar displaying both clubs' bespoke 16-bit crests, clean abbreviations, live score, and **live match clock (`00'`–`90+'` + `1st Half` / `2nd Half`)** stays pinned and visible at the top of the match screen at all times—never scrolling off the top edge when kickoff begins.
+2. **Fix Right-Hand Fitness / Rating Panel Clipping (`50%` Card Overflow):**
+   - Fix the horizontal layout and container width of the live match layout (`flex`/`grid` + `minmax(0, 1fr)` + responsive Auto-Fit scaling) so the right-side **In-Match Rating & Fitness (`ความฟิต`)** panel never overflows or gets sliced in half on iPad landscape, mobile, or desktop screens.
+3. **True Dead-Center Viewport Modal for Key Highlight Decisions (Zero Bottom Clipping):**
+   - Fix the Key Highlight decision modal (`จังหวะสำคัญชี้ชะตา`) so it renders in a **fixed dead-center viewport overlay (`position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 60`)**—never anchored at the bottom edge of the screen where the 3rd option gets cut off below the fold.
+   - Ensure all `2`–`4` decision cards/buttons fit comfortably inside the visible screen with zero scrolling required.
+
+---
+
+## 3. SYNCHRONIZE ON-PITCH CHOREOGRAPHY WITH HIGHLIGHT OUTCOMES (NO GHOST GOALS OR TELEPORT KICKOFFS)
+
+**True Visual-to-Outcome Choreography Mandate:**
+1. **Real Goal-Line & Save Physics:**
+   - Prevent the ball from visually crossing inside the goal net and bouncing back out without registering a goal or goalkeeper save. Every ball crossing the goal line must trigger a real goal celebration (and `GOAL!!!` pixel cut-in if scored by the user's player) followed by a proper kickoff reset, while saved/blocked shots deflect cleanly off the keeper or defender.
+2. **Coherent Action Execution After Highlight Decisions:**
+   - When the player chooses a highlight action (such as **"สกัดเด็ดขาด!" / "Clean Tackle!"**, **"ยิงปั่นโค้ง" / "Finesse Shot"**, or **"จ่ายทะลุช่อง" / "Through Ball"**), choreograph the on-pitch sprites to execute that exact play smoothly (`player sprints into tackle -> wins possession cleanly -> passes out to teammate` or `shoots -> keeper saves/concedes`).
+   - **Never teleport players back to the center circle for a kickoff unless an actual goal was scored or a half just ended.**
+
+---
+
+## 4. MULTI-DIRECTIONAL RUNNING & FACING ANIMATIONS FOR ALL `22` ON-PITCH PLAYERS
+
+**Expressive 16-Bit Pixel Pitch Sprites Mandate:**
+Upgrade the `24x32` on-pitch player sprites from static front-facing sliding figures into **animated, directional 16-bit footballers**:
+1. **Directional Facing (`Left`, `Right`, `Up`, `Down` / Movement Vector):**
+   - Turn each player's head, torso, and eyes toward their actual movement or ball-tracking direction so players attacking right face right, players defending left face left, and players tracking vertically face up/down naturally.
+2. **Smooth 4-Frame Running & Stride Cycle + Action Poses:**
+   - Animate alternating leg strides and pumping arms proportional to movement speed (idle breathing pose when stationary, jogging stride when repositioning, fast sprint stride when chasing a ball or making a forward run, and dedicated kick/slide-tackle/dive poses during highlights).
+
+---
+
+## 5. CLEAN CLUB ABBREVIATIONS & NEWS TICKER AGE FORMATTING
+
+1. **Remove Trailing Underscores From Club Abbreviations:**
+   - Fix club badge abbreviation generation (such as `DBN_` and `CPT_`) so every club displays a crisp 3-letter uppercase code (e.g., `DBN`, `CPT`) with **zero trailing underscores or stray punctuation**.
+2. **Fix News Ticker Age Unit (`ปี` / `years old` Instead of `สัปดาห์` / `weeks`):**
+   - Fix the news ticker headline formatter so signing a first professional contract displays the player's actual age in **years** (`ด้วยวัย 17 ปี` / `at age 17`) rather than mistakenly printing `14 สัปดาห์` (`14 weeks`).
+3. **Preserve All Core Project Standards:**
+   - Keep `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) on the Title screen, the persistent **Pixel Gear Settings Button** on every screen and modal, non-selectable fate-determined birth origins with unlimited free rerolls and the gold-bordered motto plaque, `100%` bespoke pixel art (`zero` Unicode emojis), `100%` Thai bilateral spacing around numbers and English words, and backward save compatibility.
+
+---
+
+## 6. VERIFICATION & HANDOVER
+
+1. Update and run automated tests verifying:
+   - Switching match tactics (`All-Out Attack`, `Balanced`, `Defensive`, `High Press`) never freezes player/ball movement while the clock advances.
+   - Highlight decision modals render dead-center inside the viewport with all options visible (`zero` bottom clipping), and the top scoreboard and right fitness card remain unclipped across iPad/mobile/desktop viewports.
+   - Highlight outcomes execute coherent on-pitch animations without false kickoff teleports, club abbreviations contain zero underscores, and news ticker contract headlines display age in years (`ปี`).
+2. Run `npm run typecheck`, the full test suite, and `npm run build` until all checks pass with zero errors, and document all fixes in `PROGRESS.md` in both English and Thai.

@@ -107,7 +107,7 @@ export function GlobalSettingsButton({
           setOpen(true);
         }}
         aria-label={tr(lang, I18N.settings.en, I18N.settings.th)}
-        className="fixed top-3 right-3 z-50 pixel-btn pixel-btn-slate text-amber-300 px-3 py-2 flex items-center gap-2 text-xs font-bold min-h-[42px]"
+        className="fixed top-2 right-2 sm:top-3 sm:right-3 z-[70] pixel-btn pixel-btn-slate text-amber-300 px-3 py-2 flex items-center gap-2 text-xs font-bold min-h-[42px]"
       >
         <PixelIcon id="gear" size={18} />
         <span className="hidden sm:inline">{tr(lang, I18N.settings.en, I18N.settings.th)}</span>
@@ -115,7 +115,7 @@ export function GlobalSettingsButton({
 
       {open && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
+          className="fixed inset-0 z-[75] bg-black/80 flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
           role="dialog"
           aria-modal="true"
         >

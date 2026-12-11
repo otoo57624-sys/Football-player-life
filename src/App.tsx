@@ -398,6 +398,17 @@ export function App() {
         ? 'font-thai-ibm'
         : 'font-thai-chakra';
 
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const fontFamily =
+      settings.thaiFont === 'noto-serif'
+        ? "'Noto Serif Thai', serif"
+        : settings.thaiFont === 'ibm-plex'
+          ? "'IBM Plex Sans Thai', sans-serif"
+          : "'Chakra Petch', sans-serif";
+    document.documentElement.style.setProperty('--thai-font', fontFamily);
+  }, [settings.thaiFont]);
+
   const scaleFactor = settings.autoFit ? autoFitScale : settings.uiScale / 100;
   const reducedMotion = Boolean(settings.reducedMotion);
 
