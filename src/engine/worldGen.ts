@@ -1073,34 +1073,98 @@ export function generateWorldUniverse(
   };
 }
 
+function resolveDreamTeamArchetype(name: string): {
+  archetype: 'playful_joker' | 'quiet_pro' | 'fierce_captain' | 'cocky_rival' | 'supportive_friend';
+  roleTag: 'best_friend' | 'position_rival' | 'mentor' | 'captain' | 'tension' | 'teammate';
+} {
+  switch (name) {
+    case 'Wai':
+      return { archetype: 'cocky_rival', roleTag: 'position_rival' };
+    case 'Jeng':
+      return { archetype: 'cocky_rival', roleTag: 'position_rival' };
+    case 'Man':
+      return { archetype: 'playful_joker', roleTag: 'teammate' };
+    case 'Natee':
+      return { archetype: 'quiet_pro', roleTag: 'mentor' };
+    case 'Gino':
+      return { archetype: 'supportive_friend', roleTag: 'best_friend' };
+    case 'Ohm':
+      return { archetype: 'fierce_captain', roleTag: 'captain' };
+    case 'Bonus':
+      return { archetype: 'quiet_pro', roleTag: 'mentor' };
+    case 'iPhone':
+      return { archetype: 'playful_joker', roleTag: 'teammate' };
+    case 'Smart':
+      return { archetype: 'quiet_pro', roleTag: 'teammate' };
+    case 'Ter':
+      return { archetype: 'fierce_captain', roleTag: 'mentor' };
+    default:
+      return { archetype: 'supportive_friend', roleTag: 'teammate' };
+  }
+}
+
 export function generateTeammatesForClub(club: Club, gender: Gender, seed: string) {
   const rng = createRng(seed);
   if (isDreamTeamClub(club)) {
-    return DREAM_TEAM_SQUAD_SPECS.map((spec) => ({
-      id: spec.id,
-      name: spec.name,
-      age: spec.age,
-      role: spec.role,
-      ovr: spec.ovr,
-      potential: spec.potential,
-      relationship:
-        spec.name === 'Wai'
-          ? rng.int(-15, 25)
-          : spec.name === 'Jeng' || spec.name === 'Gino'
-            ? rng.int(35, 65)
-            : rng.int(48, 82),
-      isRival: spec.name === 'Jeng' || spec.name === 'Wai',
-      goalsSeason: 0,
-      assistsSeason: 0,
-      appearance: createRandomAppearance(rng, gender),
-    }));
+    return DREAM_TEAM_SQUAD_SPECS.map((spec) => {
+      const meta = resolveDreamTeamArchetype(spec.name);
+      return {
+        id: spec.id,
+        name: spec.name,
+        age: spec.age,
+        role: spec.role,
+        ovr: spec.ovr,
+        potential: spec.potential,
+        relationship:
+          spec.name === 'Wai'
+            ? rng.int(-15, 25)
+            : spec.name === 'Jeng'
+              ? rng.int(15, 45)
+              : spec.name === 'Gino'
+                ? rng.int(55, 82)
+                : rng.int(42, 78),
+        isRival: spec.name === 'Jeng' || spec.name === 'Wai',
+        goalsSeason: 0,
+        assistsSeason: 0,
+        appearance: createRandomAppearance(rng, gender),
+        archetype: meta.archetype,
+        roleTag: meta.roleTag,
+      };
+    });
   }
 
   const roles: PlayerRole[] = ['GK', 'LB', 'CB', 'CB', 'RB', 'CDM', 'CM', 'CAM', 'LW', 'RW', 'ST'];
   const firstPool = gender === 'male' ? FIRST_NAMES_M : FIRST_NAMES_F;
+  const archetypes: Array<
+    'playful_joker' | 'quiet_pro' | 'fierce_captain' | 'cocky_rival' | 'supportive_friend'
+  > = ['quiet_pro', 'supportive_friend', 'fierce_captain', 'playful_joker', 'cocky_rival'];
 
   return roles.map((role, idx) => {
     const ovr = Math.min(92, Math.max(40, club.midfieldRating + rng.int(-6, 5)));
+    const isRival = idx === 10 && rng.chance(0.45);
+    const archetype = isRival
+      ? 'cocky_rival'
+      : idx === 2
+        ? 'fierce_captain'
+        : idx === 7
+          ? 'supportive_friend'
+          : archetypes[(idx + rng.int(0, 4)) % archetypes.length]!;
+    const roleTag: 'best_friend' | 'position_rival' | 'mentor' | 'captain' | 'tension' | 'teammate' =
+      isRival
+        ? 'position_rival'
+        : idx === 2
+          ? 'captain'
+          : idx === 7
+            ? 'best_friend'
+            : idx === 0 || idx === 5
+              ? 'mentor'
+              : 'teammate';
+    const relationship =
+      roleTag === 'best_friend'
+        ? rng.int(58, 78)
+        : roleTag === 'position_rival'
+          ? rng.int(5, 32)
+          : rng.int(24, 65);
     return {
       id: `tm_${club.id}_${idx}`,
       name: `${rng.pick(firstPool)} ${rng.pick(LAST_NAMES)}`,
@@ -1108,11 +1172,13 @@ export function generateTeammatesForClub(club: Club, gender: Gender, seed: strin
       role,
       ovr,
       potential: Math.min(95, ovr + rng.int(1, 14)),
-      relationship: rng.int(20, 65),
-      isRival: idx === 10 && rng.chance(0.4),
+      relationship,
+      isRival,
       goalsSeason: 0,
       assistsSeason: 0,
       appearance: createRandomAppearance(rng, gender),
+      archetype,
+      roleTag,
     };
   });
 }
@@ -1632,6 +1698,14 @@ export function createInitialPlayerState(params: {
     squadRivalry: null,
     offPitch: createDefaultOffPitchProfile(birth.nationId),
     comebackPending: false,
+    formerClubs: [],
+    lostCupFinals: [],
+    matchesWithoutGoalOrAssist: 0,
+    losingStreak: 0,
+    unbeatenStreak: 0,
+    careerMemories: [],
+    scrapbook: [],
+    seenPersonalStoryIds: [],
   };
 
   if (!world.prodigyRivals || world.prodigyRivals.length === 0) {

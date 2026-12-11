@@ -131,11 +131,14 @@ import type {
   WorldState,
 } from '../../engine/types';
 import { AnimatedNumber, PixelStatBar, usePixelFx } from '../PixelFx';
+import { CareerScrapbookModal } from '../CareerScrapbookModal';
+import { LockerRoomChatModal } from '../LockerRoomChatModal';
 import { PixelIcon } from '../PixelIcon';
 import { PixelClubCrest, PixelNationCrest, PixelPortrait } from '../PixelPortrait';
 import { PixelTrophy } from '../PixelTrophy';
 import { MatchVsBanner, TeamBanner } from '../TeamBanner';
 import { TrophyCabinetPanel } from '../TrophyCabinetPanel';
+import { getRoleTagLabel } from '../../engine/lockerRoomEngine';
 
 type CareerTab = 'overview' | 'training' | 'world' | 'transfers' | 'life' | 'legacy';
 
@@ -214,6 +217,8 @@ export function CareerHubPage({
   const [offPitchCat, setOffPitchCat] = useState<'all' | OffPitchActivityCategory>('all');
   const [bucketCat, setBucketCat] = useState<'all' | LegacyBucketListItem['category']>('all');
   const [showLedgerHistory, setShowLedgerHistory] = useState(false);
+  const [showLockerChat, setShowLockerChat] = useState(false);
+  const [showScrapbook, setShowScrapbook] = useState(false);
   const [continentFilter, setContinentFilter] = useState<'all' | ContinentId>('all');
   const [selectedLeagueId, setSelectedLeagueId] = useState<string>(
     world.clubs[player.contract.clubId]?.leagueId ?? world.leagues[0]?.id ?? '',
@@ -1851,6 +1856,38 @@ export function CareerHubPage({
                 </button>
               )}
 
+              <button
+                type="button"
+                onClick={() => {
+                  pixelAudio.playSfx('click');
+                  setShowLockerChat(true);
+                }}
+                className="pixel-btn pixel-btn-teal px-3 py-2.5 text-xs font-bold flex items-center gap-1.5 relative"
+              >
+                <PixelIcon id="chat" size={15} />
+                <span>{tr(language, 'Club Chat', 'แชทกลุ่มทีม')}</span>
+                {(player.lockerRoom?.unreadCount ?? 0) > 0 && (
+                  <span className="bg-amber-400 text-slate-950 border border-slate-950 font-pixel text-[8px] px-1 py-0.5 leading-none tabular-nums">
+                    {player.lockerRoom?.unreadCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  pixelAudio.playSfx('camera');
+                  setShowScrapbook(true);
+                }}
+                className="pixel-btn pixel-btn-violet px-3 py-2.5 text-xs font-bold flex items-center gap-1.5"
+              >
+                <PixelIcon id="camera" size={15} />
+                <span>{tr(language, 'Scrapbook', 'สมุดภาพ')}</span>
+                <span className="bg-slate-950/85 text-amber-300 border border-amber-400/50 px-1 py-0.5 text-[9px] font-pixel leading-none tabular-nums">
+                  {player.scrapbook?.length ?? 0}
+                </span>
+              </button>
+
               {(player.age >= 26 || player.longTermWear >= 60) && (
                 <button
                   type="button"
@@ -2535,10 +2572,28 @@ export function CareerHubPage({
             </section>
 
             <section className="pixel-panel p-4 space-y-3">
-              <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
-                <PixelIcon id="user" size={16} />
-                <span>{tr(language, 'Dressing Room Squad', 'เพื่อนร่วมทีมและคู่แข่ง')}</span>
-              </h2>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                  <PixelIcon id="user" size={16} />
+                  <span>{tr(language, 'Dressing Room Squad', 'เพื่อนร่วมทีมและคู่แข่ง')}</span>
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => {
+                    pixelAudio.playSfx('click');
+                    setShowLockerChat(true);
+                  }}
+                  className="pixel-btn pixel-btn-sapphire px-2.5 py-1 text-[11px] font-bold flex items-center gap-1"
+                >
+                  <PixelIcon id="chat" size={13} />
+                  <span>{tr(language, 'Group Chat', 'แชทห้องแต่งตัว')}</span>
+                  {(player.lockerRoom?.unreadCount ?? 0) > 0 && (
+                    <span className="bg-amber-400 text-slate-950 px-1 text-[9px] font-pixel leading-none py-0.5 tabular-nums">
+                      {player.lockerRoom?.unreadCount}
+                    </span>
+                  )}
+                </button>
+              </div>
               <div className="space-y-2 max-h-[430px] overflow-y-auto pr-1">
                 {world.teammates.map((tm) => {
                   const dtSpec = isDreamTeamClub(club)
@@ -2546,6 +2601,8 @@ export function CareerHubPage({
                         (s) => s.id === tm.id || s.name.toLowerCase() === tm.name.toLowerCase(),
                       )
                     : undefined;
+                  const lockerContact = player.lockerRoom?.contacts.find((c) => c.id === tm.id);
+                  const activeRoleTag = lockerContact?.roleTag ?? tm.roleTag;
                   return (
                     <div
                       key={tm.id}
@@ -2561,14 +2618,28 @@ export function CareerHubPage({
                           size={40}
                         />
                         <div className="min-w-0">
-                          <p className="text-xs font-bold text-white truncate">
-                            {tm.name}{' '}
-                            {tm.isRival && (
-                              <span className="text-rose-400">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-xs font-bold text-white truncate">{tm.name}</p>
+                            {activeRoleTag && activeRoleTag !== 'teammate' ? (
+                              <span
+                                className={`text-[9px] font-bold px-1.5 py-0.5 border ${
+                                  activeRoleTag === 'best_friend'
+                                    ? 'bg-emerald-900/90 text-emerald-200 border-emerald-400/60'
+                                    : activeRoleTag === 'position_rival' || activeRoleTag === 'tension'
+                                      ? 'bg-rose-900/90 text-rose-200 border-rose-400/60'
+                                      : activeRoleTag === 'captain'
+                                        ? 'bg-amber-400 text-slate-950 border-amber-200'
+                                        : 'bg-indigo-900/90 text-indigo-200 border-indigo-400/60'
+                                }`}
+                              >
+                                {getRoleTagLabel(activeRoleTag, language)}
+                              </span>
+                            ) : tm.isRival ? (
+                              <span className="text-[10px] text-rose-400 font-bold">
                                 ({tr(language, 'Rival', 'คู่แข่งตำแหน่ง')})
                               </span>
-                            )}
-                          </p>
+                            ) : null}
+                          </div>
                           <p className="text-[11px] text-slate-400">
                             {tm.role} · OVR {tm.ovr} · {tr(language, 'Age', 'อายุ')} {tm.age}
                           </p>
@@ -2579,8 +2650,14 @@ export function CareerHubPage({
                           )}
                         </div>
                       </div>
-                      <span className="text-xs font-bold text-emerald-300 tabular-nums shrink-0">
-                        {tr(language, 'Bond', 'สนิท')} {tm.relationship}
+                      <span
+                        className={`text-xs font-bold tabular-nums shrink-0 ${
+                          (lockerContact?.relationship ?? tm.relationship) < 0
+                            ? 'text-rose-300'
+                            : 'text-emerald-300'
+                        }`}
+                      >
+                        {tr(language, 'Bond', 'สนิท')} {lockerContact?.relationship ?? tm.relationship}
                       </span>
                     </div>
                   );
@@ -4618,7 +4695,7 @@ export function CareerHubPage({
                               emitSparks(rect.left + rect.width / 2, rect.top, 'emerald', 6);
                             }
                             setResolvedEventResult(res);
-                            onUpdateState(res.player, world);
+                            onUpdateState(res.player, res.world ?? world);
                           }}
                           className="w-full pixel-btn pixel-btn-slate text-left p-2.5 space-y-1"
                         >
@@ -4997,6 +5074,22 @@ export function CareerHubPage({
           document.body,
         ) : null;
       })()}
+
+      <LockerRoomChatModal
+        open={showLockerChat}
+        language={language}
+        player={player}
+        world={world}
+        onClose={() => setShowLockerChat(false)}
+        onUpdateState={(nextPlayer, nextWorld) => onUpdateState(nextPlayer, nextWorld)}
+      />
+
+      <CareerScrapbookModal
+        open={showScrapbook}
+        language={language}
+        player={player}
+        onClose={() => setShowScrapbook(false)}
+      />
     </div>
   );
 }

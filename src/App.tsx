@@ -551,11 +551,17 @@ export function App() {
             <MatchPage
               language={settings.language}
               player={player}
+              world={world}
               seed={world.seed}
               session={matchSession}
               matchSpeed={settings.matchSpeed}
               onChangeSpeed={(spd) => setSettings((prev) => ({ ...prev, matchSpeed: spd }))}
               onUpdateSession={setMatchSession}
+              onUpdateCareerState={(nextPlayer, nextWorld) => {
+                setPlayer(nextPlayer);
+                setWorld(nextWorld);
+                persistActiveState(nextPlayer, nextWorld);
+              }}
               onFinishMatch={handleFinishMatch}
             />
           )}

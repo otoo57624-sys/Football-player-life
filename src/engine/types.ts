@@ -336,6 +336,22 @@ export type Agent = {
   minReputation: number;
 };
 
+export type NpcPersonalityArchetype =
+  | 'playful_joker'
+  | 'quiet_pro'
+  | 'fierce_captain'
+  | 'cocky_rival'
+  | 'supportive_friend';
+
+export type NpcRoleTag =
+  | 'best_friend'
+  | 'position_rival'
+  | 'mentor'
+  | 'captain'
+  | 'tension'
+  | 'teammate'
+  | 'coach';
+
 export type AiTeammate = {
   id: string;
   name: string;
@@ -348,6 +364,177 @@ export type AiTeammate = {
   goalsSeason: number;
   assistsSeason: number;
   appearance: AppearanceConfig;
+  archetype?: NpcPersonalityArchetype;
+  roleTag?: NpcRoleTag;
+};
+
+export type LockerRoomNpcRecord = {
+  id: string;
+  name: string;
+  role: PlayerRole | 'COACH';
+  archetype: NpcPersonalityArchetype;
+  roleTag: NpcRoleTag;
+  relationship: number; // -100..100
+  clubId: string;
+  clubName: string;
+  stillSameClub: boolean;
+  isDreamTeamCast?: boolean;
+  lastInteractedSeason: number;
+  lastInteractedWeek: number;
+  appearance: AppearanceConfig;
+};
+
+export type CareerMemoryKind =
+  | 'debut'
+  | 'debut_goal_assist'
+  | 'penalty_miss'
+  | 'red_card'
+  | 'comeback_win'
+  | 'benched_rival'
+  | 'dressing_room_clash'
+  | 'trophy_lift'
+  | 'cup_final_loss'
+  | 'injury_setback'
+  | 'injury_comeback'
+  | 'club_transfer'
+  | 'hat_trick'
+  | 'clean_sheet_hero'
+  | 'story_decision';
+
+export type CareerMemory = {
+  id: string;
+  kind: CareerMemoryKind;
+  season: number;
+  week: number;
+  clubId: string;
+  clubName: string;
+  opponentClubId?: string;
+  opponentName?: string;
+  scoreLabel?: string;
+  npcId?: string;
+  npcName?: string;
+  summaryEn: string;
+  summaryTh: string;
+  tone: 'triumph' | 'heartbreak' | 'rivalry' | 'bond' | 'drama';
+  importance: number; // 1..10
+};
+
+export type LockerRoomReplyIntent = 'fire_up' | 'stay_humble' | 'back_teammate' | 'clap_back';
+
+export type LockerRoomReplyOption = {
+  id: string;
+  intent: LockerRoomReplyIntent;
+  labelEn: string;
+  labelTh: string;
+  replyTextEn: string;
+  replyTextTh: string;
+  followupNpcTextEn: string;
+  followupNpcTextTh: string;
+  relationshipDelta: number;
+  moraleDelta: number;
+  chemistryDelta: number;
+  managerTrustDelta?: number;
+  createsMemorySummaryEn?: string;
+  createsMemorySummaryTh?: string;
+};
+
+export type LockerRoomMessage = {
+  id: string;
+  templateId: string;
+  season: number;
+  week: number;
+  context: 'pre_match' | 'post_match' | 'hub';
+  speakerId: string;
+  speakerName: string;
+  speakerRole: PlayerRole | 'COACH';
+  archetype: NpcPersonalityArchetype;
+  roleTag: NpcRoleTag;
+  clubId: string;
+  textEn: string;
+  textTh: string;
+  memoryCallbackId?: string;
+  memoryCallbackLabelEn?: string;
+  memoryCallbackLabelTh?: string;
+  appearance: AppearanceConfig;
+  replyOptions?: LockerRoomReplyOption[];
+  selectedReplyId?: string;
+  playerReplyTextEn?: string;
+  playerReplyTextTh?: string;
+  followupTextEn?: string;
+  followupTextTh?: string;
+};
+
+export type LockerRoomState = {
+  contacts: LockerRoomNpcRecord[]; // capped at 15 key NPCs
+  messages: LockerRoomMessage[]; // rolling recent messages
+  shownTemplateIds: string[]; // anti-repetition guard
+  unreadCount: number;
+  lastThreadContext?: 'pre_match' | 'post_match' | 'hub';
+  lastThreadSeasonWeek?: string;
+};
+
+export type ScrapbookMomentKind =
+  | 'pro_debut'
+  | 'first_goal_or_clean_sheet'
+  | 'first_major_trophy'
+  | 'squad_celebration'
+  | 'golden_award'
+  | 'injury_comeback'
+  | 'farewell_retirement';
+
+export type ScrapbookEntry = {
+  id: string;
+  milestoneKey: string;
+  kind: ScrapbookMomentKind;
+  season: number;
+  week: number;
+  age: number;
+  dateLabelEn: string;
+  dateLabelTh: string;
+  clubId: string;
+  clubName: string;
+  clubNameTh: string;
+  primaryColor: string;
+  secondaryColor: string;
+  accentColor: string;
+  kitPattern?: ClubKitPattern;
+  crest?: ClubCrestConfig;
+  opponentName?: string;
+  opponentNameTh?: string;
+  matchScore?: string;
+  captionEn: string;
+  captionTh: string;
+  featuredTeammateName?: string;
+  featuredTeammateAppearance?: AppearanceConfig;
+  playerAppearance: AppearanceConfig;
+  trophyId?: string;
+  awardId?: string;
+};
+
+export type FormerClubRecord = {
+  clubId: string;
+  clubName: string;
+  clubNameTh: string;
+  nationId: string;
+  joinedSeason: number;
+  leftSeason: number;
+  appearances: number;
+  goals: number;
+  trophies: number;
+  isFirstClub: boolean;
+  firstCoachName: string;
+  exitTone: 'legend' | 'amicable' | 'rivalry' | 'relegated';
+};
+
+export type LostCupFinalRecord = {
+  season: number;
+  competitionType: CompetitionType;
+  competitionNameEn: string;
+  competitionNameTh: string;
+  opponentClubId: string;
+  opponentName: string;
+  opponentNameTh: string;
+  scoreLabel: string;
 };
 
 export type Club = {
@@ -660,6 +847,7 @@ export type ResolvedLifeEventResult = {
     familyBond: number;
   };
   player: PlayerState;
+  world?: WorldState;
 };
 
 export type Achievement = {
@@ -1041,6 +1229,12 @@ export type MatchSession = {
     rivalOvr: number;
     rivalGoals: number;
   } | null;
+  missedPenalty?: boolean;
+  comebackWin?: boolean;
+  trailedInMatch?: boolean;
+  hadLateMiss?: boolean;
+  goalAssisterName?: string;
+  goalScorerTeammateName?: string;
 };
 
 export type MatchBanterBubble = {
@@ -1661,6 +1855,15 @@ export type PlayerState = {
   comebackPending?: boolean;
   lastCompletedInjuryNameEn?: string;
   lastCompletedInjuryNameTh?: string;
+  formerClubs?: FormerClubRecord[];
+  lostCupFinals?: LostCupFinalRecord[];
+  matchesWithoutGoalOrAssist?: number;
+  losingStreak?: number;
+  unbeatenStreak?: number;
+  careerMemories?: CareerMemory[];
+  lockerRoom?: LockerRoomState;
+  scrapbook?: ScrapbookEntry[];
+  seenPersonalStoryIds?: string[];
 };
 
 export type WorldState = {
@@ -1811,4 +2014,6 @@ export type PixelIconId =
   | 'coffee'
   | 'building'
   | 'statue'
-  | 'paw';
+  | 'paw'
+  | 'chat'
+  | 'camera';

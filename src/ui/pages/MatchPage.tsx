@@ -30,6 +30,7 @@ import {
   TEAM_TALK_LABELS,
   TOUCHLINE_SHOUT_LABELS,
 } from '../../engine/managerCareerEngine';
+import { generateLockerRoomThread } from '../../engine/lockerRoomEngine';
 import type {
   HalftimeAdjustment,
   HeroicCutInEvent,
@@ -44,8 +45,10 @@ import type {
   PreMatchInstruction,
   TeamTalkType,
   TouchlineShout,
+  WorldState,
 } from '../../engine/types';
 import { HeroicCutInOverlay } from '../HeroicCutInOverlay';
+import { LockerRoomChatModal } from '../LockerRoomChatModal';
 import { AnimatedNumber, PixelStatBar, usePixelFx } from '../PixelFx';
 import { PixelIcon } from '../PixelIcon';
 import { PixelClubCrest } from '../PixelPortrait';
@@ -55,26 +58,31 @@ import { MatchVsBanner } from '../TeamBanner';
 type MatchPageProps = {
   language: Language;
   player: PlayerState;
+  world?: WorldState;
   seed: string;
   session: MatchSession;
   matchSpeed: 1 | 2 | 3 | 4 | 5;
   onChangeSpeed: (spd: 1 | 2 | 3 | 4 | 5) => void;
   onUpdateSession: (next: MatchSession) => void;
+  onUpdateCareerState?: (nextPlayer: PlayerState, nextWorld: WorldState) => void;
   onFinishMatch: (finalSession: MatchSession) => void;
 };
 
 export function MatchPage({
   language,
   player,
+  world,
   seed,
   session,
   matchSpeed,
   onChangeSpeed,
   onUpdateSession,
+  onUpdateCareerState,
   onFinishMatch,
 }: MatchPageProps) {
   const { triggerImpact, emitConfetti, emitFloatingText } = usePixelFx();
   const [paused, setPaused] = useState(false);
+  const [showLockerChat, setShowLockerChat] = useState(false);
   const [cameraMode, setCameraMode] = useState<'broadcast' | 'full'>('broadcast');
   const [hoveredAction, setHoveredAction] = useState<HighlightActionType | null>(null);
   const [execHold, setExecHold] = useState(false);
@@ -166,8 +174,20 @@ export function MatchPage({
       setHoveredAction(null);
       setLockedCursor(null);
       setPaused(false);
+      if (!session.isManagerMatch && world && onUpdateCareerState) {
+        const expectedKey = `${world.season}_${world.week}_post_match`;
+        if (playerRef.current.lockerRoom?.lastThreadSeasonWeek !== expectedKey) {
+          const nextPlayer = generateLockerRoomThread({
+            player: playerRef.current,
+            world,
+            context: 'post_match',
+            session: sessionRef.current,
+          });
+          onUpdateCareerState(nextPlayer, world);
+        }
+      }
     }
-  }, [session.phase]);
+  }, [session.phase, session.isManagerMatch, world, onUpdateCareerState]);
 
   const isSimulationActive =
     session.phase === 'playing' && !paused && !execHold && activeCutIn === null;
@@ -1097,10 +1117,30 @@ export function MatchPage({
                     {tr(language, I18N.scoutingReportTitle.en, I18N.scoutingReportTitle.th)}
                   </span>
                 </h3>
-                <span className="text-[11px] font-bold bg-slate-950/80 text-sky-200 px-2 py-0.5 border border-sky-400/40 tabular-nums">
-                  {getTacticalStyleLabel(session.scoutingReport.oppStyle, language)} · OVR{' '}
-                  {session.scoutingReport.oppStrength}
-                </span>
+                <div className="flex items-center gap-2 flex-wrap">
+                  {world && onUpdateCareerState && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pixelAudio.playSfx('click');
+                        setShowLockerChat(true);
+                      }}
+                      className="pixel-btn pixel-btn-sapphire px-2.5 py-1 text-[11px] font-bold flex items-center gap-1"
+                    >
+                      <PixelIcon id="chat" size={13} />
+                      <span>{tr(language, 'Locker Chat', 'แชทกลุ่มทีม')}</span>
+                      {(player.lockerRoom?.unreadCount ?? 0) > 0 && (
+                        <span className="bg-amber-400 text-slate-950 px-1 text-[9px] font-pixel leading-none py-0.5 tabular-nums">
+                          {player.lockerRoom?.unreadCount}
+                        </span>
+                      )}
+                    </button>
+                  )}
+                  <span className="text-[11px] font-bold bg-slate-950/80 text-sky-200 px-2 py-0.5 border border-sky-400/40 tabular-nums">
+                    {getTacticalStyleLabel(session.scoutingReport.oppStyle, language)} · OVR{' '}
+                    {session.scoutingReport.oppStrength}
+                  </span>
+                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -1802,6 +1842,45 @@ export function MatchPage({
               </p>
             </div>
 
+            {!session.isManagerMatch && world && onUpdateCareerState && (() => {
+              const latestMsg =
+                player.lockerRoom?.messages[player.lockerRoom.messages.length - 1];
+              const unread = player.lockerRoom?.unreadCount ?? 0;
+              return (
+                <div className="pixel-panel-dark border-sky-500/50 p-3 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-sky-200">
+                      <PixelIcon id="chat" size={15} />
+                      <span>
+                        {tr(language, 'Post-Match Locker Room Group Chat', 'แชทกลุ่มห้องแต่งตัวหลังจบเกม')}
+                      </span>
+                      {unread > 0 && (
+                        <span className="bg-amber-400 text-slate-950 px-1.5 py-0.5 text-[9px] font-pixel tabular-nums">
+                          {unread}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        pixelAudio.playSfx('click');
+                        setShowLockerChat(true);
+                      }}
+                      className="pixel-btn pixel-btn-sapphire px-3 py-1 text-xs font-bold"
+                    >
+                      {tr(language, 'Open Chat & Reply', 'เปิดแชทและตอบเพื่อนร่วมทีม')}
+                    </button>
+                  </div>
+                  {latestMsg && (
+                    <p className="text-[11px] text-slate-200 line-clamp-2 leading-snug">
+                      <span className="font-bold text-amber-300">{latestMsg.speakerName}: </span>
+                      {tr(language, latestMsg.textEn, latestMsg.textTh)}
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
+
             <button
               type="button"
               onClick={() => {
@@ -1815,6 +1894,18 @@ export function MatchPage({
           </div>
         </div>,
         document.body,
+      )}
+
+      {world && onUpdateCareerState && (
+        <LockerRoomChatModal
+          open={showLockerChat}
+          language={language}
+          player={player}
+          world={world}
+          matchSession={session}
+          onClose={() => setShowLockerChat(false)}
+          onUpdateState={onUpdateCareerState}
+        />
       )}
     </div>
   );

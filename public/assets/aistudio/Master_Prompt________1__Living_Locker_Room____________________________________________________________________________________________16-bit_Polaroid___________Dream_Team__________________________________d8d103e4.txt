@@ -1,0 +1,75 @@
+# MASTER PROMPT (PART 1): LIVING LOCKER ROOM WITH CHARACTER MEMORY, MASSIVE CONTEXT-AWARE PERSONAL STORY MOMENTS, 16-BIT CAREER SCRAPBOOK & PRESTIGE-GATED "DREAM TEAM" RARITY
+
+Act as a Principal Game Feel & Narrative Systems Architect, Character Memory & Relationship Designer, 16-Bit Pixel-Art UI Craftsman, and Senior TypeScript/React Engineer. Deliver **studio-grade, production-ready `TypeScript` + `React` code** with zero shortcuts, zero stub logic, zero `any` type hacks, and 100% backward save-file compatibility.
+
+**PART 1 FOCUS MANDATE:**
+Do **NOT** implement Match Juice/Heartbeat audio, Family Roots/Aging Fans, or Stadium Fan Culture yet (those are reserved for Part 2). Dedicate **100% of your engineering and writing depth** to making the three interconnected Part 1 systems—**Living Locker Room (`Character Memory`)**, **Massive Personal Story Moments (`Save-History Driven`)**, and the **16-Bit Career Scrapbook**—plus the **Rare `Dream Team` Offer Tuning** feel unforgettable, emotionally resonant, bug-free, and rock-solid.
+
+Inspect the entire repository first and read `PROGRESS.md` to understand the current locker-room banter, starting club offer generator, match history/stats, club transfer history, and UI components. Preserve all existing systems, club rosters (keeping `Dream Team` and its established roster/banter intact), `1x`–`5x` match speeds, dead-center zero-scroll modals, Auto/Manual viewport scaling, procedural chiptune jukebox, player-only pixel cut-ins, and save compatibility.
+
+---
+
+## 1. PRESTIGE-GATED `"DREAM TEAM"` RARITY IN STARTING CLUB OFFERS
+
+1. **Make `"Dream Team"` (`ดรีมทีม`) a Truly Rare, Thrilling Kickoff Offer (`~5%`–`8%` Appearance Rate):**
+   - Lower **`Dream Team`**'s spawn probability in the initial career kickoff offer pool so most careers begin at hungry lower-division or mid-table clubs—making a rare kickoff offer from **`Dream Team`** feel like an exciting golden ticket!
+   - Display a gold **"RARE ELITE OFFER" (`ข้อเสนอทีมเต็งสุดหายาก`)** badge on `Dream Team` offers along with fierce competition for a starting XI spot (`Jeng`, `Man`, `iPhone`, `Wai`, `Smart`) and high expectations from **Coach Pathapee**.
+
+---
+
+## 2. LIVING LOCKER ROOM & CHARACTER MEMORY (`แชทกลุ่มห้องแต่งตัวที่มีความจำต่อเนื่อง`)
+
+**Persistent, Personality-Driven Locker-Room Group Chat Mandate:**
+Build a dedicated, `16`-bit phone/tablet **Club Locker-Room Group Chat (`แชทกลุ่มสโมสร`)** accessible from the main hub and post-match summary where teammates and the head coach remember past events and build real, evolving relationships with the player:
+
+1. **Distinct Teammate Archetypes, Best Friends & Position Rivals:**
+   - Assign clear personalities to key squad members (**Playful Joker**, **Quiet Professional**, **Fierce Captain**, **Cocky Rival**, **Supportive Best Friend**, plus **Dream Team**'s iconic cast: **Wai**, **Jeng**, **Man**, **Natee**, **Gino**, **Ohm**, and **Coach Pathapee**).
+   - Track a **Relationship Score (`-100` to `+100`)** and **Role Tag** (`Best Friend`, `Position Rival`, `Mentor`, `Captain`, `Tension`) for up to `12`–`15` key squad/club NPCs (`bounded memory cap` so saves remain fast and compact).
+2. **True Character Memory & Callback Dialogue (`จำเหตุการณ์เก่าแล้วนำกลับมาพูดถึงได้`):**
+   - Store a rolling log of **`30`–`50` significant career & match memories** in the save file (e.g., *who assisted your debut goal*, *who you benched to win a starting spot*, *a match where you missed a penalty or got sent off*, *a comeback win you rescued*, *a heated dressing-room argument*).
+   - Teammates and the coach explicitly reference these saved memories in future pre-match and post-match messages (e.g., *"Don't forget who set up your first goal here—pay me back with an assist today!"* or *"Last time we faced them you missed that late sitter; time to shut the critics up!"*).
+3. **Interactive Chat Replies & Anti-Repetition Guardrails:**
+   - Trigger meaningful pre-match and post-match group chat threads with `2`–`3` player reply choices (`Fire Up the Squad`, `Stay Humble & Focused`, `Back Up Your Teammate`, `Clap Back at Rival`) that shift relationship scores, morale, and on-pitch pass chemistry.
+   - Track recently shown message template IDs in save state so the exact same chat line never repeats back-to-back.
+
+---
+
+## 3. MASSIVE CONTEXT-AWARE PERSONAL STORY MOMENTS (`เหตุการณ์เฉพาะตัวมหาศาลจากประวัติจริงในเซฟ`)
+
+**Save-History-Driven Emotional Narrative Engine Mandate:**
+Create a massive library (`50+` rich, multi-stage scenarios) of **Personal Story Moments** triggered strictly by the player's actual save history, relationships, form, injuries, transfers, and milestones—never random disconnected filler:
+
+1. **Deep Save-History Triggers Across the Entire Career:**
+   - **Roots & Former Clubs:** Facing the youth/first club that raised you (`นัดดวลทีมเก่าที่ปลุกปั้นเรามา`), returning to your former home stadium to either warm applause or deafening boos depending on how you left, or receiving a late-night message from your very first coach checking in on your rise.
+   - **Former Teammates & Position Rivals:** Clashing on the pitch against a former best friend who transferred to a title rival, battling a fiercely competitive position rival inside your own squad for the starting XI before a cup final, or reconciling with an old rival after a grueling match.
+   - **Form Slumps, Comebacks & Leadership:** Enduring a `5`-match goal/assist drought under intense media scrutiny, stepping up as dressing-room leader during a losing streak, earning the captain's armband after years of loyalty, or overcoming a painful injury setback with teammates rallying behind you.
+   - **Trophy Heartbreak & Redemption:** Losing a major final and facing the exact same opponent a season later, or playing your emotional farewell match for a beloved club before a blockbuster transfer or retirement.
+2. **Meaningful Multi-Choice Outcomes & Emotional Range:**
+   - Cover the full spectrum of football emotion—**joy, pride, pressure, heartbreak, nostalgia, rivalry, and forgiveness**—where every choice leaves a lasting memory tag and visibly shapes relationships, morale, media headlines, and future story callbacks.
+
+---
+
+## 4. `16-BIT` POLAROID CAREER SCRAPBOOK (`สมุดภาพความทรงจำ 16-bit ตลอดอาชีพ`)
+
+**Living Visual Memoir Saved Permanently in Save State Mandate:**
+1. **Automatic Milestone Polaroid Snapshots:**
+   - Automatically capture bespoke `16`-bit pixel-art Polaroid frames (`image-rendering: pixelated`, `shape-rendering="crispEdges"`) stored permanently in the player's save file whenever landmark moments occur:
+     - **Professional Debut** (`นัดประเดิมสนามอาชีพ`)
+     - **First Career Goal / First Clean Sheet** (`ประตูแรก / คลีนชีตแรกในอาชีพ`)
+     - **First Major Trophy Lift** (`ชูถ้วยแชมป์ใบแรก`)
+     - **Locker-Room Celebration With Best Friend / Squad** (`ภาพฉลองกับเพื่อนร่วมทีม`)
+     - **Individual Golden Award Night** (`คืนรับรางวัลเกียรติยศส่วนบุคคล`)
+     - **Emotional Return From Major Injury** (`วันที่คัมแบ็กหลังบาดเจ็บหนัก`)
+     - **Final Farewell Match & Retirement** (`แมตช์อำลาสนามและวันแขวนสตั๊ด`)
+2. **Browsable Scrapbook Gallery UI:**
+   - Render a handsome `16`-bit leather-bound **Career Scrapbook** modal/tab displaying each pixel snapshot alongside the exact **Season, Week, Date, Club Crest, Match Score, and a heartfelt journal caption** reflecting the player's actual teammates and journey.
+
+---
+
+## 5. STRICT PRESERVATION OF CORE PROJECT STANDARDS
+
+- **Title Screen Credit:** Display only `"จัดทำโดยออโต้"` (Thai) / `"Created by auto"` (English) cleanly styled on the Title screen.
+- **Persistent Settings Access:** Keep the **Pixel Gear Settings Button** accessible on **every single screen and modal**, preserving Auto vs. Manual viewport scaling (`50%`–`150%`), language switching, Thai fonts, and the `16-bit` Chiptune Jukebox.
+- **Fate-Determined Birth:** Keep birth nation, football culture tier, family background, dominant foot, and innate talents strictly non-selectable (rolled by seed with unlimited free rerolls) alongside the prominent gold-bordered motto plaque (`"ไม่ต้องเกิดมามีทุกอย่างเริ่มสร้างจากศูนย์สิท้าทายกว่าตั้งเยอะ!"` / `"You don't need to be born with everything—building your legacy from nothing is far more thrilling!"`).
+- **100% Bespoke Pixel-Art Visuals (`Zero` Unicode Emojis):** Every scrapbook Polaroid, chat avatar, crest, icon, portrait, pet, trophy, and cut-in must use crisp pixel art (`image-rendering: pixelated`, `shape-rendering="crispEdges"`) with **zero Unicode emojis anywhere**.
+- **100% Bilingual Parity & Thai Bilateral Spacing:** Maintain full English/Thai translations with **strict spaces before and after every number and English/Latin word inside Thai strings**, and verify `npm run typecheck`, all automated tests, and `npm run build` pass with zero errors before updating `PROGRESS.md`.

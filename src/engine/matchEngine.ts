@@ -3590,6 +3590,13 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
     next.commentary = next.commentary.slice(0, 45);
   }
 
+  // Track whether user club ever trailed during the match
+  const curUserGoals = next.isHomeUser ? next.homeGoals : next.awayGoals;
+  const curOppGoals = next.isHomeUser ? next.awayGoals : next.homeGoals;
+  if (curUserGoals < curOppGoals) {
+    next.trailedInMatch = true;
+  }
+
   // Check halftime
   if (nextMinute === 45 && session.minute < 45) {
     next.phase = 'halftime';
@@ -3618,6 +3625,9 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
     next.phase = 'fulltime';
     next.activeHighlight = null;
     next.highlightsRemaining = [];
+    if (next.trailedInMatch && curUserGoals > curOppGoals) {
+      next.comebackWin = true;
+    }
 
     if (next.isManagerMatch) {
       const ourGoals = next.isHomeUser ? next.homeGoals : next.awayGoals;
@@ -3965,6 +3975,12 @@ export function resolveHighlightChoice(
         ),
       });
     } else {
+      if (hl.scenario === 'penalty_kick') {
+        next.missedPenalty = true;
+      }
+      if (hl.minute >= 75) {
+        next.hadLateMiss = true;
+      }
       const onTarget = rng.chance(0.58);
       const hitPost = onTarget && rng.chance(0.38);
       if (onTarget) next.playerShotsOnTarget += 1;

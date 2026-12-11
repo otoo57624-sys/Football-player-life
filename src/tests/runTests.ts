@@ -150,6 +150,17 @@ import {
   resolveInteractiveLifeEvent,
 } from '../engine/lifeEventsEngine.ts';
 import {
+  generateLockerRoomThread,
+  recordCareerMemory,
+  replyToLockerRoomMessage,
+  syncLockerRoomContacts,
+} from '../engine/lockerRoomEngine.ts';
+import {
+  PERSONAL_STORY_EVENTS,
+  evaluateEligiblePersonalStories,
+} from '../engine/personalStoriesEngine.ts';
+import { captureScrapbookMilestone } from '../engine/scrapbookEngine.ts';
+import {
   buildOppositionScoutingReport,
   evaluatePrecisionTiming,
   generateHighlightTacticalCue,
@@ -194,6 +205,7 @@ import {
 import type {
   Attributes,
   AppearanceConfig,
+  BirthDestiny,
   Club,
   ContinentId,
   Fixture,
@@ -3099,21 +3111,51 @@ function testThreeWeekBlockOffersAndDreamTeam(): void {
   );
   assert.equal(dtLeagueFixtures.length, 28, '15-team double round-robin must schedule 28 league matches per club');
 
-  // 2. Randomized Starting Club Offers Modal Data & Contract Selection
-  const starterPlayer = createInitialPlayerState({
-    name: 'Thai Prodigy',
-    gender: 'male',
-    preferredPosition: 'CM',
-    appearance: rollRandomAppearance('PRODIGY-LOOK', 'male'),
-    birth: thaiBirth,
-    world,
-  });
-  const offers = generateStartingClubOffers(starterPlayer, thaiBirth, world);
-  assert.ok(offers.length >= 3 && offers.length <= 5, `Expected 3-5 starting club offers, got ${offers.length}`);
+  // 2. Prestige-Gated Randomized Starting Club Offers (Dream Team Rare ~5-8% Spawn)
+  let dreamOfferCount = 0;
+  let dreamOfferResult: {
+    offers: ReturnType<typeof generateStartingClubOffers>;
+    player: PlayerState;
+    world: WorldState;
+    birth: BirthDestiny;
+  } | null = null;
+  for (let i = 0; i < 240; i++) {
+    const probeBirth: BirthDestiny = {
+      ...rollBirthDestiny(`THAI-RARITY-PROBE-${i}`),
+      nationId: 'tha',
+      regionTier: (i % 3 === 0 ? 1 : i % 3 === 1 ? 2 : 3) as 1 | 2 | 3,
+    };
+    const probeWorld = generateWorldUniverse(probeBirth.seed, 'male', probeBirth);
+    const probePlayer = createInitialPlayerState({
+      name: `Thai Probe ${i}`,
+      gender: 'male',
+      preferredPosition: 'CM',
+      appearance: rollRandomAppearance(`PROBE-LOOK-${i}`, 'male'),
+      birth: probeBirth,
+      world: probeWorld,
+    });
+    const probeOffers = generateStartingClubOffers(probePlayer, probeBirth, probeWorld);
+    assert.ok(
+      probeOffers.length >= 3 && probeOffers.length <= 5,
+      `Expected 3-5 starting club offers, got ${probeOffers.length}`,
+    );
+    if (probeOffers.some((o) => o.clubId === DREAM_TEAM_CLUB_ID)) {
+      dreamOfferCount += 1;
+      if (!dreamOfferResult) {
+        dreamOfferResult = {
+          offers: probeOffers,
+          player: probePlayer,
+          world: probeWorld,
+          birth: probeBirth,
+        };
+      }
+    }
+  }
   assert.ok(
-    offers.some((o) => o.clubId === DREAM_TEAM_CLUB_ID),
-    'Thai birth starting offers must include Dream Team opportunity',
+    dreamOfferCount >= 2 && dreamOfferCount <= 48,
+    `Dream Team offer rate must be prestige-gated (~5-8%), got ${dreamOfferCount}/240`,
   );
+  assert.ok(dreamOfferResult, 'Must hit at least one Dream Team rare offer within 240 seeds');
 
   // Non-Thai birth also receives 3-5 randomized starting offers
   const engBirth = { ...rollBirthDestiny('ENG-OFFERS-SEED'), nationId: 'eng', regionTier: 1 as const };
@@ -3129,11 +3171,12 @@ function testThreeWeekBlockOffersAndDreamTeam(): void {
   const engOffers = generateStartingClubOffers(engPlayer, engBirth, engWorld);
   assert.ok(engOffers.length >= 3 && engOffers.length <= 5);
 
-  const dreamOffer = offers.find((o) => o.clubId === DREAM_TEAM_CLUB_ID)!;
-  const signedRes = selectStartingClubOffer(starterPlayer, world, dreamOffer);
+  const dreamOffer = dreamOfferResult.offers.find((o) => o.clubId === DREAM_TEAM_CLUB_ID)!;
+  assert.ok(isDreamTeamClub(dreamOffer.clubId));
+  const signedRes = selectStartingClubOffer(dreamOfferResult.player, dreamOfferResult.world, dreamOffer);
   assert.equal(signedRes.player.contract.clubId, DREAM_TEAM_CLUB_ID);
   assert.equal(signedRes.player.contract.weeklyWage, dreamOffer.weeklyWage);
-  assert.equal(signedRes.player.money, starterPlayer.money + dreamOffer.signingBonus);
+  assert.equal(signedRes.player.money, dreamOfferResult.player.money + dreamOffer.signingBonus);
   assert.equal(signedRes.world.teammates.length, 22, 'Dream Team player mode must spawn all 22 named squadmates');
   const signedDtLeagueFixtures = signedRes.world.fixtures.filter(
     (f) => f.competitionType === 'league' && (f.homeClubId === DREAM_TEAM_CLUB_ID || f.awayClubId === DREAM_TEAM_CLUB_ID),
@@ -3553,6 +3596,231 @@ function testUnifiedEditionSystems(): void {
   assert.ok((DIFFICULTY_PROFILES.legend.ownershipThresholdMult ?? 1) > 1);
 }
 
+function testPart1MemoryStoriesAndScrapbook(): void {
+  const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
+  const collisionRegex = /([\u0E00-\u0E7F][A-Za-z0-9])|([A-Za-z0-9][\u0E00-\u0E7F])/;
+
+  // 1. Personal Stories Registry (50+ scenarios) + Zero Emoji + Clean Thai Spacing
+  assert.ok(
+    PERSONAL_STORY_EVENTS.length >= 50,
+    `Expected >= 50 Personal Story scenarios, got ${PERSONAL_STORY_EVENTS.length}`,
+  );
+  for (const evt of PERSONAL_STORY_EVENTS) {
+    assert.equal(emojiRegex.test(evt.titleTh) || emojiRegex.test(evt.bodyTh), false);
+    assert.equal(
+      collisionRegex.test(enforceThaiBilateralSpacing(evt.titleTh)),
+      false,
+      `Thai spacing collision in ${evt.id} title`,
+    );
+    assert.equal(
+      collisionRegex.test(enforceThaiBilateralSpacing(evt.bodyTh)),
+      false,
+      `Thai spacing collision in ${evt.id} body`,
+    );
+  }
+
+  // 2. Locker-Room Group Chat, Character Memory & Dynamic Relationship Tags
+  const birth = { ...rollBirthDestiny('PART1-MEMORY-SEED'), nationId: 'eng', regionTier: 1 as const };
+  let world = generateWorldUniverse(birth.seed, 'male', birth);
+  let player = createInitialPlayerState({
+    name: 'Kai Sterling',
+    gender: 'male',
+    preferredPosition: 'FWD',
+    appearance: rollRandomAppearance('KAI-LOOK', 'male'),
+    birth,
+    world,
+  });
+  const offers = generateStartingClubOffers(player, birth, world);
+  const pickedStart = selectStartingClubOffer(player, world, offers[0]!);
+  player = pickedStart.player;
+  world = pickedStart.world;
+
+  assert.ok(player.lockerRoom && player.lockerRoom.contacts.length <= 15);
+  assert.ok((player.lockerRoom?.messages.length ?? 0) >= 1, 'Initial club selection should spark welcome chat');
+
+  // Record CareerMemory entries and verify 45-entry pruning & callback trigger
+  for (let i = 1; i <= 50; i++) {
+    player = recordCareerMemory(player, {
+      id: `mem_batch_${i}`,
+      kind: i === 1 ? 'debut_goal_assist' : i === 2 ? 'penalty_miss' : 'comeback_win',
+      season: i > 40 ? 2 : 1,
+      week: ((i - 1) % 40) + 1,
+      clubId: player.contract.clubId,
+      clubName: world.clubs[player.contract.clubId]?.name ?? 'Club',
+      opponentName: 'Old Rivals FC',
+      summaryEn: `Memory moment #${i}`,
+      summaryTh: `ความทรงจำช่วงเวลาที่ ${i}`,
+      tone: 'triumph',
+      importance: i <= 2 ? 10 : 5,
+    });
+  }
+  assert.equal(player.careerMemories?.length, 45, 'Career memories must be pruned at 45 entries max');
+  assert.ok(
+    player.careerMemories?.some((m) => m.id === 'mem_batch_1'),
+    'High-importance memories must survive pruning',
+  );
+
+  const hubThreadPlayer = generateLockerRoomThread({
+    player,
+    world,
+    context: 'hub',
+    forceRefresh: true,
+    seed: 'LOCKER-MEM-TEST',
+  });
+  const latestMsg = hubThreadPlayer.lockerRoom?.messages[hubThreadPlayer.lockerRoom.messages.length - 1];
+  assert.ok(latestMsg && latestMsg.replyOptions && latestMsg.replyOptions.length >= 2);
+  const chosenReply = latestMsg!.replyOptions![0]!;
+  const afterReply = replyToLockerRoomMessage(hubThreadPlayer, world, latestMsg!.id, chosenReply.id);
+  const updatedMsg = afterReply.player.lockerRoom?.messages.find((m) => m.id === latestMsg!.id);
+  assert.equal(updatedMsg?.selectedReplyId, chosenReply.id);
+  assert.ok(updatedMsg?.playerReplyTextEn && updatedMsg?.followupTextEn);
+
+  // Relationship promotion to best_friend (>=72) and clamping at [-100, +100]
+  const promoTargetId = afterReply.player.lockerRoom!.contacts.find(
+    (c) => c.stillSameClub && c.role !== 'COACH' && c.roleTag !== 'captain',
+  )!.id;
+  const boostedWorld: WorldState = {
+    ...afterReply.world,
+    teammates: afterReply.world.teammates.map((tm) =>
+      tm.id === promoTargetId ? { ...tm, relationship: 98, isRival: false } : tm,
+    ),
+  };
+  const syncedBoosted = syncLockerRoomContacts(afterReply.player, boostedWorld);
+  const firstTmContact = syncedBoosted.contacts.find((c) => c.id === promoTargetId);
+  assert.ok(
+    firstTmContact && firstTmContact.relationship === 98 && firstTmContact.roleTag === 'best_friend',
+    `Expected best_friend promotion at rel=98, got rel=${firstTmContact?.relationship} tag=${firstTmContact?.roleTag}`,
+  );
+
+  // 3. Context-Aware Personal Stories Triggered Strictly By Save History
+  const clubIds = Object.keys(world.clubs).filter((id) => id !== player.contract.clubId);
+  const formerClubId = clubIds[0]!;
+  const formerClubObj = world.clubs[formerClubId];
+  const oppFinalId = clubIds[1] ?? formerClubId;
+  const oppFinalObj = world.clubs[oppFinalId];
+  const historyRichPlayer: PlayerState = {
+    ...afterReply.player,
+    matchesWithoutGoalOrAssist: 6,
+    losingStreak: 4,
+    formerClubs: [
+      {
+        clubId: formerClubId,
+        clubName: formerClubObj?.name ?? 'Old Club',
+        clubNameTh: formerClubObj?.nameTh ?? formerClubObj?.name ?? 'สโมสรเก่า',
+        nationId: formerClubObj?.nationId ?? 'eng',
+        joinedSeason: 1,
+        leftSeason: 2,
+        appearances: 34,
+        goals: 12,
+        trophies: 1,
+        isFirstClub: true,
+        firstCoachName: formerClubObj?.managerName ?? 'Old Gaffer',
+        exitTone: 'rivalry',
+      },
+    ],
+    lostCupFinals: [
+      {
+        season: 2,
+        competitionType: 'domestic_cup',
+        competitionNameEn: 'National Cup',
+        competitionNameTh: 'ฟุตบอลถ้วย',
+        opponentClubId: oppFinalId,
+        opponentName: oppFinalObj?.name ?? 'Final Foe',
+        opponentNameTh: oppFinalObj?.nameTh ?? oppFinalObj?.name ?? 'คู่ชิงชนะเลิศ',
+        scoreLabel: '1-2',
+      },
+    ],
+  };
+  const eligibleStories = evaluateEligiblePersonalStories(historyRichPlayer, boostedWorld);
+  assert.ok(
+    eligibleStories.some(
+      (s) =>
+        s.event.id === 'ps_form_drought_media_storm' ||
+        s.event.id === 'ps_form_losing_streak_crisis' ||
+        s.event.id === 'ps_trophy_cup_final_rematch' ||
+        s.event.id.startsWith('ps_roots_'),
+    ),
+    'Save history (drought, former club, lost final) must unlock context-specific Personal Stories',
+  );
+  // Strict gating: non-Dream-Team player must not receive Dream-Team personal stories
+  assert.equal(
+    eligibleStories.some((s) => s.event.clubId === DREAM_TEAM_CLUB_ID),
+    false,
+    'Non-Dream-Team club must never evaluate Dream-Team personal stories as eligible',
+  );
+
+  // 4. 16-Bit Polaroid Scrapbook Milestone Captures (All 7 Kinds + Dedup)
+  const homeClub = world.clubs[player.contract.clubId]!;
+  const oppClub = world.clubs[formerClubId]!;
+  let albumPlayer = player;
+  const milestoneKinds = [
+    'pro_debut',
+    'first_goal_or_clean_sheet',
+    'first_major_trophy',
+    'squad_celebration',
+    'golden_award',
+    'injury_comeback',
+    'farewell_retirement',
+  ] as const;
+  for (const kind of milestoneKinds) {
+    albumPlayer = captureScrapbookMilestone({
+      player: albumPlayer,
+      world,
+      kind,
+      milestoneKey: `test_${kind}`,
+      club: homeClub,
+      opponentClub: oppClub,
+      matchScore: '2-1',
+      captionEn: `Milestone ${kind}`,
+      captionTh: `ความทรงจำสำคัญ ${kind}`,
+    });
+    // Duplicate key must be ignored
+    albumPlayer = captureScrapbookMilestone({
+      player: albumPlayer,
+      world,
+      kind,
+      milestoneKey: `test_${kind}`,
+      club: homeClub,
+      captionEn: `Duplicate ${kind}`,
+      captionTh: `ซ้ำ ${kind}`,
+    });
+  }
+  assert.equal(albumPlayer.scrapbook?.length, 7, 'Scrapbook must capture all 7 distinct milestone kinds and deduplicate by milestoneKey');
+
+  // 5. Backward Save Migration for Pre-Part-1 Save Slots
+  const prePart1Slot: SaveSlot = {
+    slotId: 'pre_part1_save',
+    updatedAt: new Date().toISOString(),
+    player: {
+      ...player,
+      formerClubs: undefined,
+      lostCupFinals: undefined,
+      careerMemories: undefined,
+      lockerRoom: undefined,
+      scrapbook: undefined,
+      seenPersonalStoryIds: undefined,
+    },
+    world,
+    managerMode: null,
+  };
+  const migratedPart1 = normalizeLoadedSlot(prePart1Slot);
+  assert.ok(Array.isArray(migratedPart1.player.formerClubs));
+  assert.ok(Array.isArray(migratedPart1.player.lostCupFinals));
+  assert.ok(Array.isArray(migratedPart1.player.careerMemories));
+  assert.ok(Array.isArray(migratedPart1.player.scrapbook));
+  assert.ok(migratedPart1.player.lockerRoom && migratedPart1.player.lockerRoom.contacts.length > 0);
+
+  // 6. UI Component Source Presence Verification
+  const offersModalSrc = fs.readFileSync('src/ui/StartingClubOffersModal.tsx', 'utf8');
+  assert.ok(offersModalSrc.includes('isDreamTeam') && offersModalSrc.includes('RARE ELITE OFFER'));
+  const chatModalSrc = fs.readFileSync('src/ui/LockerRoomChatModal.tsx', 'utf8');
+  assert.ok(chatModalSrc.includes('replyToLockerRoomMessage') && chatModalSrc.includes('MEMORY CALLBACK'));
+  const scrapbookModalSrc = fs.readFileSync('src/ui/CareerScrapbookModal.tsx', 'utf8');
+  assert.ok(scrapbookModalSrc.includes('PolaroidSnapshot'));
+  const endingSrc = fs.readFileSync('src/ui/pages/EndingPage.tsx', 'utf8');
+  assert.ok(endingSrc.includes('CareerScrapbookModal'));
+}
+
 testZeroUnicodeEmojis();
 testThaiBilateralSpacing();
 testEtheriaCatalogAndContent();
@@ -3571,7 +3839,9 @@ testMatchQualityPhysicsSpritesAndClubCodes();
 testNextLevelStadiumSetPiecesAndMomentum();
 testThreeWeekBlockOffersAndDreamTeam();
 testUnifiedEditionSystems();
-console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, Unified Edition 1-3 Week Fixture Block, AP-Free Rests, Difficulty Modes & Legend Badges, Auditable Financial Ledger, 28-Goal Bucket List & Retirement Statue, Lifelong AI Rivals, 4-Year World Cup Cycle, 30+ Season Living World Bounds, and Post-Retirement Club Ownership verified.');
+testPart1MemoryStoriesAndScrapbook();
+console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, Unified Edition 1-3 Week Fixture Block, AP-Free Rests, Difficulty Modes & Legend Badges, Auditable Financial Ledger, 28-Goal Bucket List & Retirement Statue, Lifelong AI Rivals, 4-Year World Cup Cycle, 30+ Season Living World Bounds, Post-Retirement Club Ownership, and Part 1 Living Locker Room, Personal Stories & Polaroid Scrapbook verified.');
+
 
 
 

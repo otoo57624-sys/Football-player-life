@@ -17,9 +17,11 @@ import type {
   WorldState,
 } from '../../engine/types';
 import { AnimatedNumber, usePixelFx } from '../PixelFx';
+import { CareerScrapbookModal } from '../CareerScrapbookModal';
 import { PixelIcon } from '../PixelIcon';
 import { PixelPortrait } from '../PixelPortrait';
 import { PixelTrophy } from '../PixelTrophy';
+import { PolaroidSnapshot } from '../PolaroidSnapshot';
 import { TeamBanner } from '../TeamBanner';
 import { TrophyCabinetPanel } from '../TrophyCabinetPanel';
 
@@ -87,6 +89,7 @@ export function EndingPage({
   const club = resolveFixtureClub(player.contract.clubId, world);
   const ending = player.ending;
   const { emitConfetti } = usePixelFx();
+  const [showScrapbook, setShowScrapbook] = useState(false);
 
   const [selectedPath, setSelectedPath] = useState<ManagerEntryPath>('current_club');
   const [customDraft, setCustomDraft] = useState<CustomClubDraft>(() => {
@@ -304,6 +307,59 @@ export function EndingPage({
             titleTh="ตู้ถ้วยแชมป์ตลอดเส้นทางค้าแข้ง"
             compact
           />
+        </div>
+
+        {/* Career Polaroid Scrapbook Keepsake Preview */}
+        <div className="pixel-panel p-4 text-left space-y-3 bg-[#1d140e] border-amber-700/75">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/35 pb-2">
+            <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+              <PixelIcon id="camera" size={16} />
+              <span>
+                {tr(
+                  language,
+                  `16-Bit Career Polaroid Scrapbook (${player.scrapbook?.length ?? 0})`,
+                  enforceThaiBilateralSpacing(
+                    `สมุดภาพความทรงจำ 16-bit ตลอดอาชีพ (${player.scrapbook?.length ?? 0})`,
+                  ),
+                )}
+              </span>
+            </h2>
+            <button
+              type="button"
+              onClick={() => {
+                pixelAudio.playSfx('camera');
+                setShowScrapbook(true);
+              }}
+              className="pixel-btn pixel-btn-gold text-slate-950 px-3 py-1.5 text-xs font-bold flex items-center gap-1.5"
+            >
+              <PixelIcon id="camera" size={14} />
+              <span>{tr(language, 'Open Full Scrapbook', 'เปิดสมุดภาพความทรงจำ')}</span>
+            </button>
+          </div>
+          {(player.scrapbook?.length ?? 0) > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+              {(player.scrapbook ?? []).slice(-3).map((snap) => (
+                <PolaroidSnapshot
+                  key={snap.id}
+                  entry={snap}
+                  language={language}
+                  size="sm"
+                  onClick={() => {
+                    pixelAudio.playSfx('click');
+                    setShowScrapbook(true);
+                  }}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-amber-100/75">
+              {tr(
+                language,
+                'Open your album to inspect archived career moments.',
+                'เปิดสมุดภาพเพื่อย้อนชมช่วงเวลาสำคัญตลอดชีวิตนักฟุตบอล',
+              )}
+            </p>
+          )}
         </div>
 
         {/* Post-Retirement World All-Time Records & Team of the Era */}
@@ -646,6 +702,13 @@ export function EndingPage({
           </div>
         </div>
       </div>
+
+      <CareerScrapbookModal
+        open={showScrapbook}
+        language={language}
+        player={player}
+        onClose={() => setShowScrapbook(false)}
+      />
     </div>
   );
 }

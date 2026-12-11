@@ -100,8 +100,8 @@ export function StartingClubOffersModal({
                             {displayClubName}
                           </span>
                           {isDreamTeam && (
-                            <span className="bg-amber-400 text-slate-950 px-1.5 py-0.5 text-[10px] font-bold uppercase shrink-0">
-                              {tr(language, 'ELITE THAI D1', 'ยอดทีมไทยลีก 1')}
+                            <span className="bg-amber-400 text-slate-950 px-1.5 py-0.5 text-[10px] font-bold uppercase shrink-0 border border-amber-200">
+                              {tr(language, 'RARE ELITE OFFER', 'ข้อเสนอทีมเต็งสุดหายาก')}
                             </span>
                           )}
                         </div>
@@ -159,12 +159,21 @@ export function StartingClubOffersModal({
                   </div>
 
                   {isDreamTeam && (
-                    <div className="bg-blue-950/75 border border-amber-400/50 px-2.5 py-1.5 text-[11px] text-amber-200 leading-snug">
-                      {tr(
-                        language,
-                        `Backed by Main Sponsor ${DREAM_TEAM_STAFF.sponsorName} at Daniel Golden Dome — 22 named stars & wildcard Ball Boy ${DREAM_TEAM_STAFF.ballBoyName}!`,
-                        `หนุนหลังโดยสปอนเซอร์ ${DREAM_TEAM_STAFF.sponsorNameTh} ที่สนาม แดเนียล โกลเดน โดม พร้อมเพื่อนร่วมทีม 22 คนครบชุดและเด็กเก็บบอล ${DREAM_TEAM_STAFF.ballBoyNameTh}`,
-                      )}
+                    <div className="bg-blue-950/75 border border-amber-400/50 px-2.5 py-1.5 text-[11px] text-amber-200 leading-snug space-y-1">
+                      <div>
+                        {tr(
+                          language,
+                          `Backed by Main Sponsor ${DREAM_TEAM_STAFF.sponsorName} at Daniel Golden Dome — 22 named stars & wildcard Ball Boy ${DREAM_TEAM_STAFF.ballBoyName}!`,
+                          `หนุนหลังโดยสปอนเซอร์ ${DREAM_TEAM_STAFF.sponsorNameTh} ที่สนาม แดเนียล โกลเดน โดม พร้อมเพื่อนร่วมทีม 22 คนครบชุดและเด็กเก็บบอล ${DREAM_TEAM_STAFF.ballBoyNameTh}`,
+                        )}
+                      </div>
+                      <div className="text-amber-300 font-semibold">
+                        {tr(
+                          language,
+                          'Warning: Fierce Starting XI battle vs Jeng, Man, iPhone, Wai & Smart + strict Coach Pathapee expectations!',
+                          'คำเตือน: ต้องแย่งตัวจริงสุดเดือดกับ เจ๋ง, มั่น, ไอโฟน, หวาย และ สมาร์ท พร้อมความกดดันระดับสูงจากโค้ช ปฐพี',
+                        )}
+                      </div>
                     </div>
                   )}
 

@@ -17,10 +17,16 @@ import {
 } from './internationalCycleEngine';
 import { pickWeeklyLifeEvent } from './lifeEventsEngine';
 import {
+  generateLockerRoomThread,
+  recordCareerMemory,
+  syncLockerRoomContacts,
+} from './lockerRoomEngine';
+import {
   enrichManagerModeState,
   finalizeManagerMatch,
   getNextManagerFixture,
 } from './managerCareerEngine';
+import { captureScrapbookMilestone } from './scrapbookEngine';
 import { ensureOffPitchProfile, processWeeklyOffPitchEconomy } from './offPitchEngine';
 import { createRng, seededRandom } from './prng';
 import { createStructuredInjury } from './rehabEngine';
@@ -1103,15 +1109,16 @@ export function applyMatchResult(
   }
 
   // Cup & Tournament Trophy Check on Final Weeks & Season-Opening Super Cup
-  const isCupFinalWin =
-    isWin &&
-    (session.fixture.competitionType === 'super_cup' ||
-      (session.fixture.competitionType === 'domestic_cup' && session.fixture.week >= 24) ||
-      (session.fixture.competitionType === 'league_cup' && session.fixture.week >= 28) ||
-      (session.fixture.competitionType === 'continental_cup' && session.fixture.week >= 36) ||
-      (session.fixture.competitionType === 'global_club_cup' && session.fixture.week >= 36) ||
-      (session.fixture.competitionType === 'continental_nations_cup' && session.fixture.week >= 38) ||
-      (session.fixture.competitionType === 'world_cup' && session.fixture.week >= 38));
+  const isCupFinalFixture =
+    session.fixture.competitionType === 'super_cup' ||
+    (session.fixture.competitionType === 'domestic_cup' && session.fixture.week >= 24) ||
+    (session.fixture.competitionType === 'league_cup' && session.fixture.week >= 28) ||
+    (session.fixture.competitionType === 'continental_cup' && session.fixture.week >= 36) ||
+    (session.fixture.competitionType === 'global_club_cup' && session.fixture.week >= 36) ||
+    (session.fixture.competitionType === 'continental_nations_cup' && session.fixture.week >= 38) ||
+    (session.fixture.competitionType === 'world_cup' && session.fixture.week >= 38);
+  const isCupFinalWin = isWin && isCupFinalFixture;
+  const isCupFinalLoss = !isWin && !isDraw && isCupFinalFixture;
 
   if (isCupFinalWin) {
     const compNationId = session.fixture.isNationalTeam ? player.birth.nationId : club.nationId;
@@ -1131,6 +1138,36 @@ export function applyMatchResult(
         nameTh: session.fixture.competitionNameTh,
         type: session.fixture.competitionType,
         trophyId: resolvedTrophyId,
+      },
+    ];
+  }
+
+  // Track streaks & drought counters for Part 1 Living Locker Room & Personal Stories
+  const isDebutMatch = player.careerAppearances === 0;
+  const oppClub = session.isHomeUser ? session.awayClub : session.homeClub;
+  const scoreLabel = `${session.homeClub.shortCode} ${session.homeGoals}-${session.awayGoals} ${session.awayClub.shortCode}`;
+  const bestAlly =
+    world.teammates.find((t) => t.roleTag === 'best_friend') ??
+    world.teammates.find((t) => !t.isRival) ??
+    world.teammates[0];
+
+  nextPlayer.matchesWithoutGoalOrAssist =
+    safeGoals + safeAssists > 0 ? 0 : (player.matchesWithoutGoalOrAssist ?? 0) + 1;
+  nextPlayer.losingStreak = isWin || isDraw ? 0 : (player.losingStreak ?? 0) + 1;
+  nextPlayer.unbeatenStreak = isWin || isDraw ? (player.unbeatenStreak ?? 0) + 1 : 0;
+
+  if (isCupFinalLoss) {
+    nextPlayer.lostCupFinals = [
+      ...(player.lostCupFinals ?? []),
+      {
+        season: world.season,
+        competitionType: session.fixture.competitionType,
+        competitionNameEn: session.fixture.competitionNameEn,
+        competitionNameTh: session.fixture.competitionNameTh,
+        opponentClubId: oppClub.id,
+        opponentName: oppClub.name,
+        opponentNameTh: getClubDisplayName(oppClub, 'th'),
+        scoreLabel,
       },
     ];
   }
@@ -1192,6 +1229,277 @@ export function applyMatchResult(
     nextPlayer,
     nextWorld.internationalCycle?.worldCupWinnersHistory,
   );
+
+  // Record CareerMemory entries
+  if (isDebutMatch && (safeGoals > 0 || safeAssists > 0)) {
+    nextPlayer = recordCareerMemory(nextPlayer, {
+      kind: 'debut_goal_assist',
+      season: world.season,
+      week: world.week,
+      clubId: club.id,
+      clubName: club.name,
+      opponentClubId: oppClub.id,
+      opponentName: oppClub.name,
+      scoreLabel,
+      npcId: bestAlly?.id,
+      npcName: bestAlly?.name,
+      summaryEn: `Unforgettable debut for ${club.name} vs ${oppClub.name} (${safeGoals}G/${safeAssists}A)!`,
+      summaryTh: `ประเดิมสนามให้ ${getClubDisplayName(club, 'th')} พบ ${getClubDisplayName(oppClub, 'th')} พร้อมผลงาน ${safeGoals} ประตู ${safeAssists} แอสซิสต์`,
+      tone: 'triumph',
+      importance: 9,
+    });
+  } else if (isDebutMatch) {
+    nextPlayer = recordCareerMemory(nextPlayer, {
+      kind: 'debut',
+      season: world.season,
+      week: world.week,
+      clubId: club.id,
+      clubName: club.name,
+      opponentClubId: oppClub.id,
+      opponentName: oppClub.name,
+      scoreLabel,
+      summaryEn: `Made professional debut for ${club.name} against ${oppClub.name}.`,
+      summaryTh: `ประเดิมสนามนัดแรกให้ ${getClubDisplayName(club, 'th')} พบ ${getClubDisplayName(oppClub, 'th')}`,
+      tone: 'bond',
+      importance: 8,
+    });
+  }
+  if (session.missedPenalty) {
+    nextPlayer = recordCareerMemory(nextPlayer, {
+      kind: 'penalty_miss',
+      season: world.season,
+      week: world.week,
+      clubId: club.id,
+      clubName: club.name,
+      opponentClubId: oppClub.id,
+      opponentName: oppClub.name,
+      scoreLabel,
+      summaryEn: `Missed a high-pressure penalty against ${oppClub.name}.`,
+      summaryTh: `ยิงจุดโทษพลาดในเกมกดดันพบ ${getClubDisplayName(oppClub, 'th')}`,
+      tone: 'heartbreak',
+      importance: 8,
+    });
+  }
+  if (session.redCarded) {
+    nextPlayer = recordCareerMemory(nextPlayer, {
+      kind: 'red_card',
+      season: world.season,
+      week: world.week,
+      clubId: club.id,
+      clubName: club.name,
+      opponentClubId: oppClub.id,
+      opponentName: oppClub.name,
+      scoreLabel,
+      summaryEn: `Sent off with a red card in a heated battle against ${oppClub.name}.`,
+      summaryTh: `โดนใบแดงไล่ออกจากสนามในเกมเดือดพบ ${getClubDisplayName(oppClub, 'th')}`,
+      tone: 'drama',
+      importance: 8,
+    });
+  }
+  if (session.comebackWin) {
+    nextPlayer = recordCareerMemory(nextPlayer, {
+      kind: 'comeback_win',
+      season: world.season,
+      week: world.week,
+      clubId: club.id,
+      clubName: club.name,
+      opponentClubId: oppClub.id,
+      opponentName: oppClub.name,
+      scoreLabel,
+      npcId: bestAlly?.id,
+      npcName: bestAlly?.name,
+      summaryEn: `Rallied from behind to conquer ${oppClub.name} (${scoreLabel})!`,
+      summaryTh: `คัมแบ็กพลิกแซงเอาชนะ ${getClubDisplayName(oppClub, 'th')} สุดมัน (${scoreLabel})`,
+      tone: 'triumph',
+      importance: 9,
+    });
+  }
+  if (safeGoals >= 3) {
+    nextPlayer = recordCareerMemory(nextPlayer, {
+      kind: 'hat_trick',
+      season: world.season,
+      week: world.week,
+      clubId: club.id,
+      clubName: club.name,
+      opponentClubId: oppClub.id,
+      opponentName: oppClub.name,
+      scoreLabel,
+      summaryEn: `Smashed a sensational hat-trick past ${oppClub.name}!`,
+      summaryTh: `ซัดแฮตทริกสุดโหดถล่มตาข่าย ${getClubDisplayName(oppClub, 'th')}`,
+      tone: 'triumph',
+      importance: 9,
+    });
+  }
+  if (player.primaryRole === 'GK' && cleanSheet && (safeRating >= 7.6 || safeSaves >= 4)) {
+    nextPlayer = recordCareerMemory(nextPlayer, {
+      kind: 'clean_sheet_hero',
+      season: world.season,
+      week: world.week,
+      clubId: club.id,
+      clubName: club.name,
+      opponentClubId: oppClub.id,
+      opponentName: oppClub.name,
+      scoreLabel,
+      summaryEn: `Brick-wall clean sheet display vs ${oppClub.name} (${safeSaves} saves)!`,
+      summaryTh: `โชว์ฟอร์มเหนียวหนึบเก็บคลีนชีตพบ ${getClubDisplayName(oppClub, 'th')} (${safeSaves} เซฟ)`,
+      tone: 'triumph',
+      importance: 8,
+    });
+  }
+  if (isCupFinalWin) {
+    nextPlayer = recordCareerMemory(nextPlayer, {
+      kind: 'trophy_lift',
+      season: world.season,
+      week: world.week,
+      clubId: club.id,
+      clubName: club.name,
+      opponentClubId: oppClub.id,
+      opponentName: oppClub.name,
+      scoreLabel,
+      summaryEn: `Lifted the ${session.fixture.competitionNameEn} trophy with ${club.name}!`,
+      summaryTh: `ชูถ้วยแชมป์ ${session.fixture.competitionNameTh} ร่วมกับ ${getClubDisplayName(club, 'th')}`,
+      tone: 'triumph',
+      importance: 10,
+    });
+  }
+  if (isCupFinalLoss) {
+    nextPlayer = recordCareerMemory(nextPlayer, {
+      kind: 'cup_final_loss',
+      season: world.season,
+      week: world.week,
+      clubId: club.id,
+      clubName: club.name,
+      opponentClubId: oppClub.id,
+      opponentName: oppClub.name,
+      scoreLabel,
+      summaryEn: `Heartbreaking final defeat to ${oppClub.name} (${scoreLabel}).`,
+      summaryTh: `อกหักแพ้ในนัดชิงต่อ ${getClubDisplayName(oppClub, 'th')} (${scoreLabel})`,
+      tone: 'heartbreak',
+      importance: 9,
+    });
+  }
+  if (clearedComeback) {
+    nextPlayer = recordCareerMemory(nextPlayer, {
+      kind: 'injury_comeback',
+      season: world.season,
+      week: world.week,
+      clubId: club.id,
+      clubName: club.name,
+      opponentClubId: oppClub.id,
+      opponentName: oppClub.name,
+      scoreLabel,
+      summaryEn: `Returned from injury layoff to battle ${oppClub.name}!`,
+      summaryTh: `คัมแบ็กกลับลงสนามหลังหายเจ็บในเกมพบ ${getClubDisplayName(oppClub, 'th')}`,
+      tone: 'triumph',
+      importance: 8,
+    });
+  }
+  if (newlyInjured) {
+    nextPlayer = recordCareerMemory(nextPlayer, {
+      kind: 'injury_setback',
+      season: world.season,
+      week: world.week,
+      clubId: club.id,
+      clubName: club.name,
+      summaryEn: `Suffered ${newlyInjured.nameEn} on matchday.`,
+      summaryTh: `โชคร้ายได้รับบาดเจ็บ ${newlyInjured.nameTh} จากเกมการแข่งขัน`,
+      tone: 'heartbreak',
+      importance: 7,
+    });
+  }
+
+  // Auto-Capture 16-bit Polaroid Scrapbook Milestones
+  if (isDebutMatch) {
+    nextPlayer = captureScrapbookMilestone({
+      player: nextPlayer,
+      world: nextWorld,
+      kind: 'pro_debut',
+      milestoneKey: 'pro_debut',
+      club,
+      opponentClub: oppClub,
+      matchScore: scoreLabel,
+      featuredTeammateName: bestAlly?.name,
+      captionEn: `Day 1 on the big pitch! Stepped out for ${club.name} vs ${oppClub.name} beside ${bestAlly?.name ?? 'the squad'}.`,
+      captionTh: `ก้าวแรกในฐานะนักเตะอาชีพ! ลงสนามนัดแรกให้ ${getClubDisplayName(club, 'th')} พบ ${getClubDisplayName(oppClub, 'th')} เคียงข้าง ${bestAlly?.name ?? 'เพื่อนร่วมทีม'}`,
+    });
+  }
+  const achievedFirstBreakthrough =
+    player.primaryRole === 'GK'
+      ? cleanSheet && player.careerCleanSheets === 0
+      : safeGoals > 0 && player.careerGoals === 0;
+  if (achievedFirstBreakthrough) {
+    nextPlayer = captureScrapbookMilestone({
+      player: nextPlayer,
+      world: nextWorld,
+      kind: 'first_goal_or_clean_sheet',
+      milestoneKey: 'first_goal_or_clean_sheet',
+      club,
+      opponentClub: oppClub,
+      matchScore: scoreLabel,
+      featuredTeammateName: bestAlly?.name,
+      captionEn:
+        player.primaryRole === 'GK'
+          ? `Unbreakable gloves! Recorded your very first clean sheet for ${club.name}!`
+          : `First pro goal hits the net! Celebrated with ${bestAlly?.name ?? 'teammates'} against ${oppClub.name}.`,
+      captionTh:
+        player.primaryRole === 'GK'
+          ? `กำแพงเหล็ก! เก็บคลีนชีตแรกในชีวิตค้าแข้งให้ ${getClubDisplayName(club, 'th')} ได้สำเร็จ`
+          : `ประตูแรกในชีวิตค้าแข้ง! วิ่งฉลองกับ ${bestAlly?.name ?? 'เพื่อนร่วมทีม'} ในเกมพบ ${getClubDisplayName(oppClub, 'th')}`,
+    });
+  }
+  if (isCupFinalWin) {
+    const firstTrophyObj = nextPlayer.trophiesWon[nextPlayer.trophiesWon.length - 1];
+    nextPlayer = captureScrapbookMilestone({
+      player: nextPlayer,
+      world: nextWorld,
+      kind: 'first_major_trophy',
+      milestoneKey: 'first_major_trophy',
+      club,
+      opponentClub: oppClub,
+      matchScore: scoreLabel,
+      featuredTeammateName: bestAlly?.name,
+      trophyId: firstTrophyObj?.trophyId,
+      captionEn: `Gold confetti everywhere! Lifted ${session.fixture.competitionNameEn} with ${club.name}.`,
+      captionTh: `กระดาษสีทองโปรยปราย! ชูถ้วย ${session.fixture.competitionNameTh} ร่วมกับ ${getClubDisplayName(club, 'th')}`,
+    });
+  }
+  if (clearedComeback) {
+    nextPlayer = captureScrapbookMilestone({
+      player: nextPlayer,
+      world: nextWorld,
+      kind: 'injury_comeback',
+      milestoneKey: 'injury_comeback',
+      club,
+      opponentClub: oppClub,
+      matchScore: scoreLabel,
+      featuredTeammateName: bestAlly?.name,
+      captionEn: `Back from rehab stronger than ever! Returned to action against ${oppClub.name}.`,
+      captionTh: `คัมแบ็กแกร่งกว่าเดิมหลังหายเจ็บ! กลับมาลงสนามพบ ${getClubDisplayName(oppClub, 'th')} ท่ามกลางเสียงเชียร์`,
+    });
+  }
+  if (isWin && (session.fixture.isDerby || session.comebackWin || safeGoals >= 2 || safeAssists >= 2)) {
+    nextPlayer = captureScrapbookMilestone({
+      player: nextPlayer,
+      world: nextWorld,
+      kind: 'squad_celebration',
+      milestoneKey: 'squad_celebration',
+      club,
+      opponentClub: oppClub,
+      matchScore: scoreLabel,
+      featuredTeammateName: bestAlly?.name,
+      captionEn: `Pure dressing-room euphoria after beating ${oppClub.name} with ${bestAlly?.name ?? 'the boys'}!`,
+      captionTh: `ฉลองสุดเหวี่ยงหลังเกมชนะ ${getClubDisplayName(oppClub, 'th')} ร่วมกับ ${bestAlly?.name ?? 'เพื่อนร่วมทีม'}`,
+    });
+  }
+
+  // Generate post-match Locker-Room thread if not already generated in fulltime view
+  nextPlayer = generateLockerRoomThread({
+    player: nextPlayer,
+    world: nextWorld,
+    context: 'post_match',
+    session,
+  });
+
   nextPlayer = checkAndUnlockAchievements(nextPlayer, nextWorld, session);
   const bktRes = evaluateLegacyBucketList(nextPlayer, nextWorld);
   nextPlayer = {
@@ -1285,6 +1593,35 @@ export function acceptTransferOffer(
   };
 
   const currentClub = world.clubs[player.contract.clubId];
+  const departingClubName = currentClub?.name ?? player.contract.clubId;
+  const departingClubNameTh = currentClub ? getClubDisplayName(currentClub, 'th') : departingClubName;
+  const prevFormerClubs = player.formerClubs ?? [];
+  const exitTone = offer.isRivalClub
+    ? 'rivalry'
+    : player.contract.loyaltySeasons >= 3 ||
+        player.trophiesWon.length >= 1
+      ? 'legend'
+      : 'amicable';
+  if (currentClub && currentClub.id !== newClub.id) {
+    nextPlayer.formerClubs = [
+      ...prevFormerClubs,
+      {
+        clubId: currentClub.id,
+        clubName: currentClub.name,
+        clubNameTh: departingClubNameTh,
+        nationId: currentClub.nationId,
+        joinedSeason: player.contract.signedSeason,
+        leftSeason: world.season,
+        appearances: player.careerAppearances,
+        goals: player.careerGoals,
+        trophies: player.trophiesWon.length,
+        isFirstClub: prevFormerClubs.length === 0,
+        firstCoachName: currentClub.managerName || 'Coach',
+        exitTone,
+      },
+    ];
+  }
+
   const isFirstPro = (currentClub?.tier ?? 0) === 0 && newClub.tier >= 1;
   const newClubNameTh = getClubDisplayName(newClub, 'th');
   let nextWorld: WorldState = {
@@ -1325,6 +1662,32 @@ export function acceptTransferOffer(
       `${world.seed}_riv_xfer_${world.season}_${world.week}`,
     ),
   };
+  nextPlayer = recordCareerMemory(nextPlayer, {
+    kind: 'club_transfer',
+    season: world.season,
+    week: world.week,
+    clubId: newClub.id,
+    clubName: newClub.name,
+    summaryEn: offer.isRivalClub
+      ? `Crossed enemy lines from ${departingClubName} to rival ${newClub.name}.`
+      : `Transferred from ${departingClubName} to begin a new chapter at ${newClub.name}.`,
+    summaryTh: offer.isRivalClub
+      ? `ย้ายข้ามฟากจาก ${departingClubNameTh} สู่คู่ปรับตลอดกาลอย่าง ${newClubNameTh}`
+      : `ย้ายจาก ${departingClubNameTh} มาเริ่มต้นบทใหม่กับ ${newClubNameTh}`,
+    tone: offer.isRivalClub ? 'rivalry' : 'drama',
+    importance: 8,
+  });
+  nextPlayer = {
+    ...nextPlayer,
+    lockerRoom: syncLockerRoomContacts(nextPlayer, nextWorld),
+  };
+  nextPlayer = generateLockerRoomThread({
+    player: nextPlayer,
+    world: nextWorld,
+    context: 'hub',
+    forceRefresh: true,
+    seed: `LOCKER_XFER::${world.seed}::${newClub.id}::${world.season}_${world.week}`,
+  });
   nextPlayer = checkAndUnlockAchievements(nextPlayer, nextWorld);
   return { player: nextPlayer, world: nextWorld };
 }
@@ -1685,6 +2048,26 @@ export function advanceWeek(
     nextWorld = rollover.world;
   }
 
+  // Trigger pre-match or periodic hub Locker-Room Group Chat thread
+  if (hasPlayableMatchInWeek(nextPlayer, nextWorld)) {
+    nextPlayer = generateLockerRoomThread({
+      player: nextPlayer,
+      world: nextWorld,
+      context: 'pre_match',
+    });
+  } else if (nextWorld.week % 3 === 0) {
+    nextPlayer = generateLockerRoomThread({
+      player: nextPlayer,
+      world: nextWorld,
+      context: 'hub',
+    });
+  } else {
+    nextPlayer = {
+      ...nextPlayer,
+      lockerRoom: syncLockerRoomContacts(nextPlayer, nextWorld),
+    };
+  }
+
   nextPlayer = checkAndUnlockAchievements(nextPlayer, nextWorld);
   const bktRes = evaluateLegacyBucketList(nextPlayer, nextWorld);
   nextPlayer = bktRes.player;
@@ -1829,12 +2212,9 @@ export function generateStartingClubOffers(
   const homeLower = rng.shuffle(homeClubs.filter((c) => c.tier === 0 || c.tier === 3));
   addClub(homeLower[0] ?? homeClubs[0]);
 
-  // 2. Include Dream Team when born in Thailand or picked up by Asian youth scouting
-  const dreamTeamEligible =
-    birth.nationId === 'tha' ||
-    birth.hiddenPotentialCeiling >= 74 ||
-    rng.chance(0.55);
-  if (dreamTeam && dreamTeamEligible && (birth.nationId === 'tha' || rng.chance(0.65))) {
+  // 2. Prestige-gated Dream Team elite trial (~5%–8% appearance rate)
+  const dreamChance = birth.nationId === 'tha' ? 0.075 : 0.055;
+  if (dreamTeam && rng.chance(dreamChance)) {
     addClub(dreamTeam);
   }
 
@@ -1854,16 +2234,19 @@ export function generateStartingClubOffers(
     if (birth.hiddenPotentialCeiling >= 80 || rng.chance(0.45)) {
       addClub(homePro[1]);
     }
-    // Realistic Thai Div 1 & 2 international youth scouting offer
-    const thaiScoutingPool = rng.shuffle([...thaiDiv2, ...thaiDiv1]);
+    // Realistic Thai Div 1 & 2 international youth scouting offer (excluding Dream Team so it stays ~5–8% rare)
+    const thaiScoutingPool = rng.shuffle(
+      [...thaiDiv2, ...thaiDiv1].filter((c) => c.id !== DREAM_TEAM_CLUB_ID),
+    );
     addClub(thaiScoutingPool[0]);
   }
 
-  // 4. International development wildcard matching player potential
+  // 4. International development wildcard matching player potential (never sneak Dream Team in as a fallback)
   const foreignPool = rng.shuffle(
     allClubs.filter(
       (c) =>
         !usedIds.has(c.id) &&
+        c.id !== DREAM_TEAM_CLUB_ID &&
         c.nationId !== birth.nationId &&
         c.tier >= 1 &&
         c.tier <= 3 &&
@@ -1871,7 +2254,11 @@ export function generateStartingClubOffers(
     ),
   );
   const desiredCount = rng.int(4, 5);
-  for (const cand of [...foreignPool, ...rng.shuffle(homeClubs), ...rng.shuffle(allClubs)]) {
+  for (const cand of [
+    ...foreignPool,
+    ...rng.shuffle(homeClubs).filter((c) => c.id !== DREAM_TEAM_CLUB_ID),
+    ...rng.shuffle(allClubs).filter((c) => c.id !== DREAM_TEAM_CLUB_ID),
+  ]) {
     if (chosenClubs.length >= desiredCount) break;
     addClub(cand);
   }
@@ -1905,7 +2292,7 @@ export function generateStartingClubOffers(
           ? 'rotation'
           : 'prospect';
     const tagEn = isDream
-      ? 'Dream Team Golden Trial'
+      ? 'Rare Elite Trial — Fierce XI battle vs Jeng, Man, iPhone, Wai & Smart under demanding Coach Pathapee!'
       : isHome
         ? club.tier === 0
           ? 'Hometown Academy'
@@ -1913,7 +2300,7 @@ export function generateStartingClubOffers(
         : 'Overseas Youth Scout';
     const tagTh = enforceThaiBilateralSpacing(
       isDream
-        ? 'โอกาสทองสโมสร ดรีมทีม'
+        ? 'ข้อเสนอทีมเต็งสุดหายาก — ต้องแย่งตัวจริงสุดเดือดกับ เจ๋ง, มั่น, ไอโฟน, หวาย และ สมาร์ท ภายใต้ความคาดหวังสูงของโค้ช ปฐพี'
         : isHome
           ? club.tier === 0
             ? 'อคาเดมีบ้านเกิด'
@@ -2013,6 +2400,17 @@ export function selectStartingClubOffer(
       `${world.seed}_riv_start_${newClub.id}`,
     ),
   };
+  nextPlayer = {
+    ...nextPlayer,
+    lockerRoom: syncLockerRoomContacts(nextPlayer, nextWorld),
+  };
+  nextPlayer = generateLockerRoomThread({
+    player: nextPlayer,
+    world: nextWorld,
+    context: 'pre_match',
+    forceRefresh: true,
+    seed: `LOCKER_START::${world.seed}::${newClub.id}`,
+  });
   nextPlayer = checkAndUnlockAchievements(nextPlayer, nextWorld);
   return { player: nextPlayer, world: nextWorld };
 }
@@ -2432,6 +2830,43 @@ function processEndOfSeason(
     legendBadges: evaluateLegendBadges(bktEnd.player),
   };
 
+  if (leaguePos === 1) {
+    nextPlayer = recordCareerMemory(nextPlayer, {
+      kind: 'trophy_lift',
+      season: world.season,
+      week: 40,
+      clubId: club.id,
+      clubName: club.name,
+      summaryEn: `Crowned ${league.nameEn} champions with ${club.name}!`,
+      summaryTh: `คว้าแชมป์ลีก ${league.nameTh} ร่วมกับ ${getClubDisplayName(club, 'th')}`,
+      tone: 'triumph',
+      importance: 10,
+    });
+    nextPlayer = captureScrapbookMilestone({
+      player: nextPlayer,
+      world: nextWorld,
+      kind: 'first_major_trophy',
+      milestoneKey: 'first_major_trophy',
+      club,
+      captionEn: `League champions! Paraded the ${league.nameEn} trophy across the city with ${club.name}.`,
+      captionTh: `แชมป์ลีกอย่างเป็นทางการ! แห่ถ้วย ${league.nameTh} ฉลองกับทัพ ${getClubDisplayName(club, 'th')}`,
+    });
+  }
+
+  if (nextAwards.length > player.awardsWon.length) {
+    const newestAward = nextAwards[nextAwards.length - 1];
+    nextPlayer = captureScrapbookMilestone({
+      player: nextPlayer,
+      world: nextWorld,
+      kind: 'golden_award',
+      milestoneKey: 'golden_award',
+      club,
+      awardId: newestAward?.awardId,
+      captionEn: `Gala night glory! Claimed ${newestAward?.nameEn ?? 'Individual Award'} in ${club.name} colors.`,
+      captionTh: `ค่ำคืนอันทรงเกียรติ! คว้ารางวัล ${newestAward?.nameTh ?? 'เกียรติยศส่วนตัว'} ในสีเสื้อ ${getClubDisplayName(club, 'th')}`,
+    });
+  }
+
   return { player: nextPlayer, world: nextWorld };
 }
 
@@ -2512,12 +2947,21 @@ export function retirePlayerAndCreateEnding(
   const ending = evaluateCareerEnding(evaluatedPlayer, world);
   const club = world.clubs[evaluatedPlayer.contract.clubId] ?? resolveFixtureClub(evaluatedPlayer.contract.clubId, world);
   const statueTier = computeRetirementStatueTier(evaluatedPlayer.legacyBucketList);
-  const retiredPlayer: PlayerState = {
+  let retiredPlayer: PlayerState = {
     ...evaluatedPlayer,
     retired: true,
     ending,
     retirementStatueTier: statueTier,
   };
+  retiredPlayer = captureScrapbookMilestone({
+    player: retiredPlayer,
+    world,
+    kind: 'farewell_retirement',
+    milestoneKey: 'farewell_retirement',
+    club,
+    captionEn: `One last walk under the sunset floodlights after ${retiredPlayer.careerAppearances} pro appearances. Thank you, football.`,
+    captionTh: `เดินอำลาสนามครั้งสุดท้ายใต้แสงอาทิตย์อัสดง หลังลงเล่นอาชีพมาทั้งหมด ${retiredPlayer.careerAppearances} นัด ขอบคุณฟุตบอลตลอดไป`,
+  });
   const hofEntry: HallOfFameEntry = {
     id: `hof_${Date.now()}_${evaluatedPlayer.birth.seed}`,
     name: evaluatedPlayer.name,
@@ -2938,6 +3382,15 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
       birth: { ...(p?.birth ?? { nationId: 'thailand' }) },
     } as PlayerState),
     comebackPending: Boolean(p?.comebackPending),
+    formerClubs: Array.isArray(p?.formerClubs) ? p.formerClubs : [],
+    lostCupFinals: Array.isArray(p?.lostCupFinals) ? p.lostCupFinals : [],
+    matchesWithoutGoalOrAssist: Math.max(0, Math.round(clampFinite(p?.matchesWithoutGoalOrAssist, 0, 0, 100))),
+    losingStreak: Math.max(0, Math.round(clampFinite(p?.losingStreak, 0, 0, 100))),
+    unbeatenStreak: Math.max(0, Math.round(clampFinite(p?.unbeatenStreak, 0, 0, 100))),
+    careerMemories: Array.isArray(p?.careerMemories) ? p.careerMemories : [],
+    scrapbook: Array.isArray(p?.scrapbook) ? p.scrapbook : [],
+    seenPersonalStoryIds: Array.isArray(p?.seenPersonalStoryIds) ? p.seenPersonalStoryIds : [],
+    lockerRoom: p?.lockerRoom,
     contract: {
       ...p.contract,
       clubId: resolvedClubId,
@@ -3026,6 +3479,7 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
   if (!normalizedWorld.scoutWatchlist || normalizedWorld.scoutWatchlist.length === 0) {
     normalizedWorld.scoutWatchlist = computeScoutWatchlist(normalizedPlayer, normalizedWorld);
   }
+  normalizedPlayer.lockerRoom = syncLockerRoomContacts(normalizedPlayer, normalizedWorld);
 
   const validStyles = new Set(['gegenpress', 'counter', 'tiki_taka', 'low_block', 'wing_play']);
   const normalizedManager: ManagerModeState | null = slot.managerMode
