@@ -1,6 +1,16 @@
 import { computeTalentModifiers } from '../data/birthTalentsCatalog';
 import { DREAM_TEAM_CLUB_ID } from '../data/dreamTeamCatalog';
 import { enforceThaiBilateralSpacing } from '../data/i18n';
+import { DOMAIN_INJURY_AND_INTERNATIONAL_EVENTS } from '../data/lifeEvents/domainInjuryAndInternational';
+import { DOMAIN_LOCKER_AND_RIVALS_EVENTS } from '../data/lifeEvents/domainLockerAndRivals';
+import { DOMAIN_MANAGER_AND_FAMILY_EVENTS } from '../data/lifeEvents/domainManagerAndFamily';
+import { DOMAIN_MEDIA_AND_SPONSOR_EVENTS } from '../data/lifeEvents/domainMediaAndSponsor';
+import {
+  inferEventBackdrop,
+  makeEvent,
+  resolveChainMemoryCallback,
+} from '../data/lifeEvents/helpers';
+import { THREE_STAGE_STORY_CHAINS } from '../data/lifeEvents/storyChains';
 import { seededRandom } from './prng';
 import {
   applyPersonalStoryOutcome,
@@ -9,6 +19,7 @@ import {
   PERSONAL_STORY_EVENTS,
 } from './personalStoriesEngine';
 import type {
+  Attributes,
   LifeEvent,
   LifeEventCheckStat,
   LifeEventChoice,
@@ -25,13 +36,7 @@ function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-/**
- * Curated 62 interactive scenarios across:
- * - Category A: Grassroots, Youth Academy, Locker Room, Family, Recovery & Craft
- * - Category B: Media Storms, Moral Turning Points, Sponsorships, Rival Mind Games
- * - Category C: Multi-Week Branching Story Chains (storyFlags + pendingFollowUps)
- */
-export const CURATED_LIFE_EVENTS: LifeEvent[] = [
+const BASE_CURATED_LIFE_EVENTS: LifeEvent[] = [
   // ================= ORIGINAL 11 CORE EVENTS (UPGRADED WITH STANCE & CHECKS) =================
   {
     id: 'evt_press_breakout',
@@ -4643,6 +4648,15 @@ export const CURATED_LIFE_EVENTS: LifeEvent[] = [
   },
 ];
 
+export const CURATED_LIFE_EVENTS: LifeEvent[] = [
+  ...BASE_CURATED_LIFE_EVENTS.map(makeEvent),
+  ...DOMAIN_LOCKER_AND_RIVALS_EVENTS,
+  ...DOMAIN_MEDIA_AND_SPONSOR_EVENTS,
+  ...DOMAIN_MANAGER_AND_FAMILY_EVENTS,
+  ...DOMAIN_INJURY_AND_INTERNATIONAL_EVENTS,
+  ...THREE_STAGE_STORY_CHAINS,
+];
+
 function getCheckStatValue(player: PlayerState, stat?: LifeEventCheckStat): number {
   if (!stat) return 55;
   if (stat === 'discipline') return player.discipline;
@@ -4651,7 +4665,104 @@ function getCheckStatValue(player: PlayerState, stat?: LifeEventCheckStat): numb
   if (stat === 'fame') return player.fame;
   if (stat === 'familyBond') return player.familyBond;
   if (stat === 'managerTrust') return player.managerTrust;
+  if (stat === 'fanApproval') return player.fanApproval;
   return player.attributes[stat] ?? 55;
+}
+
+function buildDynamicEventTokenReplacer(
+  event: LifeEvent,
+  player: PlayerState,
+  world: WorldState,
+): (text: string, isTh: boolean) => string {
+  const club = world.clubs[player.contract.clubId];
+  const nation = world.nations.find((n) => n.id === player.birth.nationId);
+  const ratings = player.recentMatchRatings ?? [];
+  const lastRating =
+    ratings.length > 0 ? ratings[ratings.length - 1]!.toFixed(1) : '6.8';
+  const avgRecentRating =
+    ratings.length > 0
+      ? ratings.reduce((sum, r) => sum + r, 0) / ratings.length
+      : 6.8;
+
+  const formSummaryEn =
+    avgRecentRating >= 7.6
+      ? 'blistering hot streak'
+      : avgRecentRating >= 6.8
+        ? 'steady match rhythm'
+        : 'tough confidence patch';
+  const formSummaryTh =
+    avgRecentRating >= 7.6
+      ? 'ฟอร์มร้อนแรงสุดขีด'
+      : avgRecentRating >= 6.8
+        ? 'ฟอร์มสม่ำเสมอมั่นใจ'
+        : 'ช่วงที่ต้องเรียกความมั่นใจกลับมา';
+
+  const tierNum = club?.tier ?? 1;
+  const leagueTierEn = tierNum === 0 ? 'Grassroots Academy' : `Division ${tierNum}`;
+  const leagueTierTh = tierNum === 0 ? 'อะคาเดมีเยาวชน' : `ดิวิชัน ${tierNum}`;
+
+  const storyTokens = buildPersonalStoryTokenContext(player, world);
+  const primaryTeammate =
+    world.teammates.find((t) => !t.isRival && t.roleTag === 'best_friend') ??
+    world.teammates.find((t) => !t.isRival) ??
+    world.teammates[0];
+  const rivalTeammate =
+    player.squadRivalry?.rivalName ??
+    world.teammates.find((t) => t.isRival)?.name ??
+    storyTokens.rivalTeammateName;
+  const eternalRivalName =
+    world.prodigyRivals?.[0]?.name ??
+    rivalTeammate ??
+    storyTokens.rivalTeammateName;
+  const sponsorNameEn = player.offPitch?.activeSponsor?.brandEn ?? 'Apex Athletics';
+  const sponsorNameTh = player.offPitch?.activeSponsor?.brandTh ?? 'Apex Athletics';
+  const chainMemory = resolveChainMemoryCallback(event.chainId, player.storyFlags);
+
+  return (str: string, isTh: boolean): string => {
+    const withMemory = str.replace(
+      /\{chainMemory\}/g,
+      isTh ? chainMemory.th : chainMemory.en,
+    );
+    const replaced = withMemory
+      .replace(/\{playerName\}/g, player.name)
+      .replace(/\{age\}/g, String(player.age))
+      .replace(
+        /\{clubName\}/g,
+        isTh ? club?.nameTh ?? club?.name ?? 'สโมสร' : club?.name ?? 'Club',
+      )
+      .replace(/\{managerName\}/g, club?.managerName ?? (isTh ? 'ผู้จัดการทีม' : 'Coach'))
+      .replace(
+        /\{nationName\}/g,
+        isTh ? nation?.nameTh ?? 'บ้านเกิด' : nation?.nameEn ?? 'Home',
+      )
+      .replace(/\{leagueTier\}/g, isTh ? leagueTierTh : leagueTierEn)
+      .replace(
+        /\{teammateName\}/g,
+        primaryTeammate?.name ?? storyTokens.bestFriendName ?? (isTh ? 'เพื่อนร่วมทีม' : 'Teammate'),
+      )
+      .replace(/\{bestFriendName\}/g, storyTokens.bestFriendName)
+      .replace(
+        /\{rivalName\}/g,
+        rivalTeammate ?? (isTh ? 'คู่แข่งตัวฉกาจ' : 'Rival'),
+      )
+      .replace(/\{eternalRivalName\}/g, eternalRivalName)
+      .replace(/\{sponsorName\}/g, isTh ? sponsorNameTh : sponsorNameEn)
+      .replace(/\{formSummary\}/g, isTh ? formSummaryTh : formSummaryEn)
+      .replace(/\{lastRating\}/g, lastRating)
+      .replace(
+        /\{formerClubName\}/g,
+        isTh ? storyTokens.formerClubTh : storyTokens.formerClubEn,
+      )
+      .replace(/\{formerCoachName\}/g, storyTokens.formerCoachName)
+      .replace(/\{rivalTeammateName\}/g, storyTokens.rivalTeammateName)
+      .replace(
+        /\{finalOpponentName\}/g,
+        isTh ? storyTokens.finalOpponentTh : storyTokens.finalOpponentEn,
+      )
+      .replace(/\{droughtMatches\}/g, storyTokens.droughtMatches);
+
+    return isTh ? enforceThaiBilateralSpacing(replaced) : replaced;
+  };
 }
 
 export function resolveEventNarrative(
@@ -4659,67 +4770,62 @@ export function resolveEventNarrative(
   player: PlayerState,
   world: WorldState,
 ): { titleEn: string; titleTh: string; bodyEn: string; bodyTh: string } {
-  const club = world.clubs[player.contract.clubId];
-  const nation = world.nations.find((n) => n.id === player.birth.nationId);
-  const lastRating =
-    player.recentMatchRatings && player.recentMatchRatings.length > 0
-      ? player.recentMatchRatings[player.recentMatchRatings.length - 1]!.toFixed(1)
-      : '6.8';
-  const storyTokens = buildPersonalStoryTokenContext(player, world);
-
-  const replaceTokens = (str: string) =>
-    str
-      .replace(/\{playerName\}/g, player.name)
-      .replace(/\{age\}/g, String(player.age))
-      .replace(/\{clubName\}/g, club?.name ?? 'Club')
-      .replace(/\{managerName\}/g, club?.managerName ?? 'Coach')
-      .replace(/\{nationName\}/g, nation?.nameEn ?? 'Home')
-      .replace(/\{lastRating\}/g, lastRating)
-      .replace(/\{rivalName\}/g, player.squadRivalry?.rivalName ?? 'Rival')
-      .replace(/\{formerClubName\}/g, storyTokens.formerClubEn)
-      .replace(/\{formerCoachName\}/g, storyTokens.formerCoachName)
-      .replace(/\{bestFriendName\}/g, storyTokens.bestFriendName)
-      .replace(/\{rivalTeammateName\}/g, storyTokens.rivalTeammateName)
-      .replace(/\{finalOpponentName\}/g, storyTokens.finalOpponentEn)
-      .replace(/\{droughtMatches\}/g, storyTokens.droughtMatches);
-
-  const replaceTokensTh = (str: string) =>
-    enforceThaiBilateralSpacing(
-      str
-        .replace(/\{playerName\}/g, player.name)
-        .replace(/\{age\}/g, String(player.age))
-        .replace(/\{clubName\}/g, club?.nameTh ?? club?.name ?? 'สโมสร')
-        .replace(/\{managerName\}/g, club?.managerName ?? 'ผู้จัดการทีม')
-        .replace(/\{nationName\}/g, nation?.nameTh ?? 'บ้านเกิด')
-        .replace(/\{lastRating\}/g, lastRating)
-        .replace(/\{rivalName\}/g, player.squadRivalry?.rivalName ?? 'คู่แข่งตำแหน่ง')
-        .replace(/\{formerClubName\}/g, storyTokens.formerClubTh)
-        .replace(/\{formerCoachName\}/g, storyTokens.formerCoachName)
-        .replace(/\{bestFriendName\}/g, storyTokens.bestFriendName)
-        .replace(/\{rivalTeammateName\}/g, storyTokens.rivalTeammateName)
-        .replace(/\{finalOpponentName\}/g, storyTokens.finalOpponentTh)
-        .replace(/\{droughtMatches\}/g, storyTokens.droughtMatches),
-    );
-
+  const replaceTokens = buildDynamicEventTokenReplacer(event, player, world);
   return {
-    titleEn: replaceTokens(event.titleEn),
-    titleTh: replaceTokensTh(event.titleTh),
-    bodyEn: replaceTokens(event.bodyEn),
-    bodyTh: replaceTokensTh(event.bodyTh),
+    titleEn: replaceTokens(event.titleEn, false),
+    titleTh: replaceTokens(event.titleTh, true),
+    bodyEn: replaceTokens(event.bodyEn, false),
+    bodyTh: replaceTokens(event.bodyTh, true),
   };
+}
+
+function isEventCompatibleWithMode(evt: LifeEvent, isManagerMode: boolean): boolean {
+  if (isManagerMode) {
+    return Boolean(
+      evt.managerEraOnly ||
+        evt.includeInManagerMode ||
+        evt.domain === 'manager_boardroom',
+    );
+  }
+  return !evt.managerEraOnly;
+}
+
+function weightedRandomEventPick(
+  pool: LifeEvent[],
+  seenMap: NonNullable<PlayerState['seenEventHistory']>,
+  rng: () => number,
+): LifeEvent {
+  if (pool.length <= 1) return pool[0]!;
+  let totalWeight = 0;
+  const weights = pool.map((evt) => {
+    const seen = seenMap[evt.id];
+    const w = !seen || seen.count === 0 ? 10 : 1;
+    totalWeight += w;
+    return w;
+  });
+  let roll = rng() * totalWeight;
+  for (let i = 0; i < pool.length; i++) {
+    roll -= weights[i]!;
+    if (roll <= 0) return pool[i]!;
+  }
+  return pool[pool.length - 1]!;
 }
 
 export function pickWeeklyLifeEvent(
   player: PlayerState,
   world: WorldState,
   seed: string,
+  options?: { isManagerMode?: boolean },
 ): { event: LifeEvent; consumedFollowUpIndex: number | null } {
   const rng = seededRandom(seed);
   const flags = player.storyFlags ?? {};
   const club = world.clubs[player.contract.clubId];
   const clubTier = club?.tier ?? 1;
+  const isManagerMode = Boolean(options?.isManagerMode);
+  const seenMap = player.seenEventHistory ?? {};
+  const currentAbsWeek = (world.season - 1) * 40 + world.week;
 
-  // 1. Check scheduled multi-week follow-up chains first
+  // 1. Check scheduled multi-week follow-up chains first (Stage 2 -> Stage 3)
   const followUps = player.pendingFollowUps ?? [];
   for (let i = 0; i < followUps.length; i++) {
     const fu = followUps[i]!;
@@ -4730,45 +4836,91 @@ export function pickWeeklyLifeEvent(
       const target =
         CURATED_LIFE_EVENTS.find((e) => e.id === fu.eventId) ??
         PERSONAL_STORY_EVENTS.find((e) => e.id === fu.eventId);
-      if (target) {
+      if (target && isEventCompatibleWithMode(target, isManagerMode)) {
         return { event: target, consumedFollowUpIndex: i };
       }
     }
   }
 
-  // 2. Prioritize save-history-triggered Personal Story Moments (~52% priority when eligible)
-  const personalEligible = evaluateEligiblePersonalStories(player, world);
-  if (personalEligible.length > 0 && rng() < 0.52) {
-    const chosenSpec = personalEligible[Math.floor(rng() * personalEligible.length)]!;
-    return { event: chosenSpec.event, consumedFollowUpIndex: null };
+  // 2. Prioritize save-history-triggered Personal Story Moments in Player Career Mode
+  if (!isManagerMode) {
+    const personalEligible = evaluateEligiblePersonalStories(player, world);
+    if (personalEligible.length > 0 && rng() < 0.45) {
+      const chosenSpec = personalEligible[Math.floor(rng() * personalEligible.length)]!;
+      return { event: chosenSpec.event, consumedFollowUpIndex: null };
+    }
   }
 
-  // 3. Filter eligible curated events by age, tier, clubId, and storyFlags
-  const eligible = CURATED_LIFE_EVENTS.filter((evt) => {
+  // 3. Filter eligible Stage-1 / standalone curated events with strict anti-repetition & 120-week cooldown
+  const passesBaseFilters = (evt: LifeEvent): boolean => {
+    if ((evt.chainStage ?? 1) > 1) return false;
+    if (!isEventCompatibleWithMode(evt, isManagerMode)) return false;
     if (evt.minAge !== undefined && player.age < evt.minAge) return false;
     if (evt.maxAge !== undefined && player.age > evt.maxAge) return false;
     if (evt.minTier !== undefined && clubTier < evt.minTier) return false;
     if (evt.maxTier !== undefined && clubTier > evt.maxTier) return false;
+    if (evt.minFame !== undefined && player.fame < evt.minFame) return false;
     if (evt.clubId && club?.id !== evt.clubId) return false;
     if (evt.requiredFlag && !flags[evt.requiredFlag]) return false;
     if (evt.forbiddenFlag && flags[evt.forbiddenFlag]) return false;
     return true;
+  };
+
+  const eligibleStrict = CURATED_LIFE_EVENTS.filter((evt) => {
+    if (!passesBaseFilters(evt)) return false;
+    const seen = seenMap[evt.id];
+    if (evt.oneTimeOnly && seen && seen.count > 0) return false;
+    if (seen && seen.count > 0) {
+      const seenAbsWeek = (seen.lastSeason - 1) * 40 + seen.lastWeek;
+      if (currentAbsWeek - seenAbsWeek < 120) return false;
+    }
+    return true;
   });
 
-  if (club?.id === DREAM_TEAM_CLUB_ID) {
-    const dreamTeamEvents = eligible.filter((evt) => evt.clubId === DREAM_TEAM_CLUB_ID);
-    if (dreamTeamEvents.length > 0 && rng() < 0.42) {
-      const chosenDt = dreamTeamEvents[Math.floor(rng() * dreamTeamEvents.length)]!;
-      return { event: chosenDt, consumedFollowUpIndex: null };
+  if (club?.id === DREAM_TEAM_CLUB_ID && !isManagerMode) {
+    const dreamTeamEvents = eligibleStrict.filter((evt) => evt.clubId === DREAM_TEAM_CLUB_ID);
+    if (dreamTeamEvents.length > 0 && rng() < 0.38) {
+      return {
+        event: weightedRandomEventPick(dreamTeamEvents, seenMap, rng),
+        consumedFollowUpIndex: null,
+      };
     }
   }
 
-  const pool =
-    eligible.length > 0
-      ? eligible
-      : CURATED_LIFE_EVENTS.filter((e) => !e.requiredFlag && (!e.clubId || club?.id === e.clubId));
-  const chosen = pool[Math.floor(rng() * pool.length)] ?? CURATED_LIFE_EVENTS[0]!;
-  return { event: chosen, consumedFollowUpIndex: null };
+  if (eligibleStrict.length > 0) {
+    return {
+      event: weightedRandomEventPick(eligibleStrict, seenMap, rng),
+      consumedFollowUpIndex: null,
+    };
+  }
+
+  // Graceful fallback if all eligible events are on 120-week cooldown (never replays oneTimeOnly)
+  const fallbackPool = CURATED_LIFE_EVENTS.filter((evt) => {
+    if (!passesBaseFilters(evt)) return false;
+    const seen = seenMap[evt.id];
+    if (evt.oneTimeOnly && seen && seen.count > 0) return false;
+    return true;
+  });
+
+  if (fallbackPool.length > 0) {
+    return {
+      event: weightedRandomEventPick(fallbackPool, seenMap, rng),
+      consumedFollowUpIndex: null,
+    };
+  }
+
+  const emergencyPool = CURATED_LIFE_EVENTS.filter(
+    (evt) =>
+      (evt.chainStage ?? 1) === 1 &&
+      isEventCompatibleWithMode(evt, isManagerMode) &&
+      !evt.requiredFlag &&
+      (!evt.clubId || club?.id === evt.clubId),
+  );
+  const finalPool = emergencyPool.length > 0 ? emergencyPool : CURATED_LIFE_EVENTS;
+  return {
+    event: weightedRandomEventPick(finalPool, seenMap, rng),
+    consumedFollowUpIndex: null,
+  };
 }
 
 export function resolveInteractiveLifeEvent(
@@ -4785,6 +4937,7 @@ export function resolveInteractiveLifeEvent(
     storyFlags: { ...(player.storyFlags ?? {}) },
     pendingFollowUps: [...(player.pendingFollowUps ?? [])],
     unlockedTraits: [...player.unlockedTraits],
+    seenEventHistory: { ...(player.seenEventHistory ?? {}) },
   };
 
   const statValue = getCheckStatValue(player, choice.checkStat);
@@ -4822,11 +4975,17 @@ export function resolveInteractiveLifeEvent(
     next.money = Math.max(0, next.money + scaledMoney);
   }
   if (e.morale) {
-    const delta = tier === 'backfire' && e.morale > 0 ? -Math.max(3, Math.round(e.morale * 0.5)) : Math.round(e.morale * mult);
+    const delta =
+      tier === 'backfire' && e.morale > 0
+        ? -Math.max(3, Math.round(e.morale * 0.5))
+        : Math.round(e.morale * mult);
     next.morale = clamp(next.morale + delta, 5, 100);
   }
   if (e.energy) {
-    const delta = tier === 'backfire' && e.energy < 0 ? Math.round(e.energy * 1.35) : Math.round(e.energy * (e.energy > 0 ? mult : 1));
+    const delta =
+      tier === 'backfire' && e.energy < 0
+        ? Math.round(e.energy * 1.35)
+        : Math.round(e.energy * (e.energy > 0 ? mult : 1));
     next.energy = clamp(next.energy + delta, 5, 100);
   }
   if (e.discipline) {
@@ -4834,15 +4993,18 @@ export function resolveInteractiveLifeEvent(
     next.discipline = clamp(next.discipline + delta, 5, 100);
   }
   if (e.fame) {
-    const delta = tier === 'backfire' && e.fame > 0 ? Math.round(e.fame * 0.4) : Math.round(e.fame * mult);
+    const delta =
+      tier === 'backfire' && e.fame > 0 ? Math.round(e.fame * 0.4) : Math.round(e.fame * mult);
     next.fame = clamp(next.fame + delta, 0, 100);
   }
   if (e.managerTrust) {
-    const delta = tier === 'backfire' && e.managerTrust > 0 ? -4 : Math.round(e.managerTrust * mult);
+    const delta =
+      tier === 'backfire' && e.managerTrust > 0 ? -4 : Math.round(e.managerTrust * mult);
     next.managerTrust = clamp(next.managerTrust + delta, 5, 100);
   }
   if (e.fanApproval) {
-    const delta = tier === 'backfire' && e.fanApproval > 0 ? -5 : Math.round(e.fanApproval * mult);
+    const delta =
+      tier === 'backfire' && e.fanApproval > 0 ? -5 : Math.round(e.fanApproval * mult);
     next.fanApproval = clamp(next.fanApproval + delta, 5, 100);
   }
   if (e.familyBond) {
@@ -4854,13 +5016,20 @@ export function resolveInteractiveLifeEvent(
   if (e.triggerScandal) {
     next.scandalsCount += 1;
   }
+
+  const attributeDeltas: Partial<Record<keyof Attributes, number>> = {};
   if (e.attributeBoost && tier !== 'backfire') {
     for (const [k, delta] of Object.entries(e.attributeBoost)) {
       if (!delta) continue;
-      const key = k as keyof PlayerState['attributes'];
+      const key = k as keyof Attributes;
       if (key in next.attributes) {
+        const beforeAttr = next.attributes[key] ?? 50;
         const boost = tier === 'critical' ? delta + 1 : delta;
-        next.attributes[key] = clamp((next.attributes[key] ?? 50) + boost, 10, 99);
+        const afterAttr = clamp(beforeAttr + boost, 10, 99);
+        if (afterAttr !== beforeAttr) {
+          attributeDeltas[key] = afterAttr - beforeAttr;
+        }
+        next.attributes[key] = afterAttr;
       }
     }
     next.ovr = calculateOvr(next.attributes, next.primaryRole);
@@ -4874,8 +5043,9 @@ export function resolveInteractiveLifeEvent(
   }
   if (choice.triggersFollowUp) {
     const rawTargetWeek = world.week + choice.triggersFollowUp.delayWeeks;
-    const triggerSeason = rawTargetWeek > 40 ? world.season + 1 : world.season;
-    const triggerWeek = rawTargetWeek > 40 ? rawTargetWeek - 40 : rawTargetWeek;
+    const seasonShift = Math.floor((rawTargetWeek - 1) / 40);
+    const triggerSeason = world.season + seasonShift;
+    const triggerWeek = ((rawTargetWeek - 1) % 40) + 1;
     const followUp: PendingStoryFollowUp = {
       eventId: choice.triggersFollowUp.eventId,
       triggerWeek,
@@ -4898,6 +5068,19 @@ export function resolveInteractiveLifeEvent(
     }
   }
 
+  // Record anti-repetition history on the player save
+  const prevSeen = next.seenEventHistory![event.id];
+  next.seenEventHistory![event.id] = {
+    count: (prevSeen?.count ?? 0) + 1,
+    lastSeason: world.season,
+    lastWeek: world.week,
+    lastOutcome: tier,
+  };
+
+  let workingWorld: WorldState = world;
+  let teammateName: string | undefined;
+  let teammateBondDelta: number | undefined;
+
   if (e.teammateBond) {
     const curOff = next.offPitch ?? {
       languageFluency: {},
@@ -4907,40 +5090,48 @@ export function resolveInteractiveLifeEvent(
       completedActivitiesThisWeek: [],
       ventureCycles: {},
     };
-    const delta = tier === 'backfire' && e.teammateBond > 0 ? -2 : Math.round(e.teammateBond * 0.45 * mult);
+    const chemDelta =
+      tier === 'backfire' && e.teammateBond > 0 ? -2 : Math.round(e.teammateBond * 0.45 * mult);
     next.offPitch = {
       ...curOff,
-      teammateChemistryBoost: clamp(curOff.teammateChemistryBoost + delta, -15, 25),
+      teammateChemistryBoost: clamp(curOff.teammateChemistryBoost + chemDelta, -15, 25),
     };
+
+    const rawBondDelta =
+      tier === 'backfire' && e.teammateBond > 0 ? -3 : Math.round(e.teammateBond * mult);
+    const targetMate =
+      workingWorld.teammates.find((t) => !t.isRival && t.roleTag === 'best_friend') ??
+      workingWorld.teammates.find((t) => !t.isRival) ??
+      workingWorld.teammates[0];
+    if (targetMate && rawBondDelta !== 0) {
+      teammateName = targetMate.name;
+      teammateBondDelta = rawBondDelta;
+      workingWorld = {
+        ...workingWorld,
+        teammates: workingWorld.teammates.map((t) =>
+          t.id === targetMate.id
+            ? { ...t, relationship: clamp(t.relationship + rawBondDelta, -100, 100) }
+            : t,
+        ),
+      };
+      if (next.lockerRoom) {
+        next.lockerRoom = {
+          ...next.lockerRoom,
+          contacts: next.lockerRoom.contacts.map((c) =>
+            c.id === targetMate.id || c.name === targetMate.name
+              ? { ...c, relationship: clamp(c.relationship + rawBondDelta, -100, 100) }
+              : c,
+          ),
+        };
+      }
+    }
   }
 
-  const storyOutcome = applyPersonalStoryOutcome(next, world, event.id, choice.id);
+  const storyOutcome = applyPersonalStoryOutcome(next, workingWorld, event.id, choice.id);
   const finalizedPlayer = storyOutcome.player;
+  const finalizedWorld = storyOutcome.world ?? workingWorld;
 
-  const club = world.clubs[player.contract.clubId];
-  const nation = world.nations.find((n) => n.id === player.birth.nationId);
-  const lastRating =
-    player.recentMatchRatings && player.recentMatchRatings.length > 0
-      ? player.recentMatchRatings[player.recentMatchRatings.length - 1]!.toFixed(1)
-      : '7.0';
-  const storyTokens = buildPersonalStoryTokenContext(finalizedPlayer, world);
-  const replaceTokens = (txt: string, isTh: boolean) => {
-    const out = txt
-      .replace(/\{playerName\}/g, player.name)
-      .replace(/\{age\}/g, String(player.age))
-      .replace(/\{clubName\}/g, isTh ? club?.nameTh ?? club?.name ?? 'สโมสร' : club?.name ?? 'Club')
-      .replace(/\{managerName\}/g, club?.managerName ?? (isTh ? 'ผู้จัดการทีม' : 'Coach'))
-      .replace(/\{nationName\}/g, isTh ? nation?.nameTh ?? 'บ้านเกิด' : nation?.nameEn ?? 'Home')
-      .replace(/\{lastRating\}/g, lastRating)
-      .replace(/\{rivalName\}/g, player.squadRivalry?.rivalName ?? (isTh ? 'คู่แข่งตำแหน่ง' : 'Rival'))
-      .replace(/\{formerClubName\}/g, isTh ? storyTokens.formerClubTh : storyTokens.formerClubEn)
-      .replace(/\{formerCoachName\}/g, storyTokens.formerCoachName)
-      .replace(/\{bestFriendName\}/g, storyTokens.bestFriendName)
-      .replace(/\{rivalTeammateName\}/g, storyTokens.rivalTeammateName)
-      .replace(/\{finalOpponentName\}/g, isTh ? storyTokens.finalOpponentTh : storyTokens.finalOpponentEn)
-      .replace(/\{droughtMatches\}/g, storyTokens.droughtMatches);
-    return isTh ? enforceThaiBilateralSpacing(out) : out;
-  };
+  const replaceTokens = buildDynamicEventTokenReplacer(event, finalizedPlayer, finalizedWorld);
 
   const rawEn =
     tier === 'critical' && choice.criticalEn
@@ -4963,6 +5154,10 @@ export function resolveInteractiveLifeEvent(
     narrativeEn: replaceTokens(rawEn, false),
     narrativeTh: replaceTokens(rawTh, true),
     unlockedTrait,
+    teammateName,
+    teammateBondDelta,
+    attributeDeltas: Object.keys(attributeDeltas).length > 0 ? attributeDeltas : undefined,
+    resolvedSceneBackdrop: inferEventBackdrop(event),
     deltaSummary: {
       money: finalizedPlayer.money - beforeMoney,
       morale: finalizedPlayer.morale - beforeMorale,
@@ -4973,8 +5168,9 @@ export function resolveInteractiveLifeEvent(
       fanApproval: finalizedPlayer.fanApproval - beforeFan,
       integrity: finalizedPlayer.integrity - beforeInt,
       familyBond: finalizedPlayer.familyBond - beforeFam,
+      teammateBond: teammateBondDelta,
     },
     player: finalizedPlayer,
-    world: storyOutcome.world,
+    world: finalizedWorld,
   };
 }

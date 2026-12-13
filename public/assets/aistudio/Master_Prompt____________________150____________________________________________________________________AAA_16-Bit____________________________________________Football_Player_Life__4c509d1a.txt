@@ -1,0 +1,64 @@
+# MASTER PROMPT: MASSIVE LIFE EVENTS EXPANSION (`150+` EVENTS, ANTI-REPETITION & MULTI-STAGE ARCS) + IMMERSIVE NO-SPOILER AAA `16`-BIT EVENT & POPUP UI OVERHAUL
+
+**QUALITY & ARCHITECTURAL MANDATE FOR THE AI ENGINEER:**
+Inspect `src/engine/lifeEventsEngine.ts`, `src/engine/personalStoriesEngine.ts`, `src/data/eventsAndAchievements.ts`, `src/ui/pages/CareerHubPage.tsx`, `src/ui/HeroicCutInOverlay.tsx`, `src/ui/PixelIcon.tsx`, `src/ui/PixelPortrait.tsx`, and `src/data/i18n.ts` first.
+You are upgrading a mature, working `104`-file `TypeScript` + `React` football career simulation (`Football-player-life`). **Preserve all existing career mechanics, `Dream Team`, `Living Locker Room`, `Polaroid` scrapbook, `30+` season generational turnover, manager mode, `100%` Thai/English bilingual parity, zero Unicode emojis, and passing `npm run typecheck`, `npm run build`, and `src/tests/runTests.ts` tests.**
+
+---
+
+## 1. MASSIVE EVENT EXPANSION (`150+` DISTINCT EVENTS) + ZERO-REPETITION & MULTI-STAGE STORY ENGINE (`src/engine/lifeEventsEngine.ts`)
+
+Expand the event engine from `52` to **`150+` handcrafted bilingual events (`ไทย + English`)** while guaranteeing **freshness, narrative continuity, and deep save-state reactivity**:
+
+1. **Expand to `150+` Distinct Events Across `8` Rich Domains:**
+   - **Domain A — Locker Room & Teammate Chemistry (`25+` events):** Training ground 1v1 duels, captaincy votes, rookie mentorship, defending a teammate from media blame, tactical disagreements, secret extra training sessions, and milestone celebrations.
+   - **Domain B — Rivals, Derbies & On-Pitch Drama (`25+` events):** Heated tunnel confrontations before derby matches, opponent mind-games in the press, viral skill-move challenges, referee controversy aftermath, and redemption rematches against your eternal rival (`rivalsAndHistoryEngine.ts`).
+   - **Domain C — Media, Social Buzz & Fame (`20+` events):** Viral post-match interview traps, podcast invitations, documentary film crews, tabloid rumors, fan-club charity matches, and Ballon d'Or / Golden Boot hype waves.
+   - **Domain D — Sponsors, Contracts & Finances (`20+` events):** Boot sponsor bidding wars, energy-drink endorsements, local business investments, agent commission disputes, charity foundations, and `Dream Team` scouting whispers.
+   - **Domain E — Manager, Tactics & Boardroom Politics (`20+` events):** New manager demanding a tactical role shift, assistant coach secret tips, boardroom ultimatum during a slump, youth academy showcase, and veteran leadership demands.
+   - **Domain F — Family, Hometown & Personal Life (`20+` events):** Parents watching from the VIP stand, hometown pitch renovation requests, childhood friend asking for help, balancing rest vs. fame, and burnout recovery retreats.
+   - **Domain G — Injury, Rehab & Comeback Grit (`15+` events):** Playing through minor knocks vs. resting, experimental physio treatments, mental doubts during long rehab, and triumphant comeback goals.
+   - **Domain H — International Duty, World Cup & Post-Retirement Manager Era (`15+` events):** National team camp rivalries, World Cup knockout pressure, veteran farewell tour decisions, and boardroom/dressing-room crises when playing as a retired Manager.
+
+2. **Strict Anti-Repetition & Cooldown Architecture (`ระบบป้องกันเหตุการณ์ซ้ำซาก`):**
+   - Track `seenEventHistory: Record<string, { count: number; lastSeason: number; lastWeek: number; lastOutcome: string }>` in save state (with backward-compatible default initialization for existing saves).
+   - **Hard Deduplication Rules:**
+     - `oneTimeOnly: true` events (milestone/origin/career-defining arcs) can **never** trigger twice in the same career.
+     - Repeatable situational events enforce a **minimum cooldown of `3` full seasons (`120` weeks)** AND weight unseen events **`10x` higher** than previously seen events so players experience dozens of brand-new stories before ever seeing a familiar situation again!
+   - **Dynamic Context Interpolation:** Every event dynamically injects real names from the player's save—current club name, real teammate names (`Lucas Diallo`, `Coach Pathapee`, `Sponsor Daniel`, etc.), eternal rival name, current league tier, and recent match form.
+
+3. **Connected Multi-Stage Story Chains (`เนื้อเรื่องต่อเนื่องหลายตอนมีผลตามมาจริง`):**
+   - Implement at least **`18` multi-part chained story arcs (`Stage 1 -> Stage 2 -> Stage 3`)** where your choice in Stage `1` schedules a follow-up event `3–12` weeks later that explicitly remembers what you chose and continues the story seamlessly.
+
+---
+
+## 2. IMMERSIVE "NO-SPOILER" CHOICE DESIGN (`แสดงเฉพาะคำตอบเพียวๆ ลุ้นผลลัพธ์หลังเลือกเท่านั้น`)
+
+**CRITICAL UX RULE FOR EVENT CHOICES:**
+- **Do NOT display success percentages (`78%`), `DC` numbers (`DC 52`), risk labels (`เสี่ยงปานกลาง / ทางเลือกปลอดภัย`), stat check hints (`ความเร็วสูงสุด`), or reward previews on the choice buttons!**
+- Keep each choice button **100% pure narrative text** (only the authentic in-character response or action the player chooses to say/do, e.g., `"ใส่สุดแรงทุกจังหวะ แย่งตัวจริงด้วยฝีเท้าล้วน ๆ"` or `"เน้นจ่ายบอล 2 จังหวะเชื่อมเกมให้ทั้งทีมไหลลื่น"`).
+- **Behind the scenes**, the engine still evaluates the player's attributes, morale, chemistry, and PRNG roll to determine the outcome—and **ONLY AFTER the player clicks their answer** does the modal smoothly transition into the **Outcome Reveal Screen**, showing what happened in the story along with crisp animated badges of everything gained or lost (`+2 ความเร็ว`, `+8 ความสัมพันธ์กับ Lucas Diallo`, `+฿15,000`, etc.)!
+
+---
+
+## 3. AAA `16`-BIT ILLUSTRATED EVENT & POPUP UI OVERHAUL (`ยกเครื่องหน้าต่างเหตุการณ์และป๊อปอัปทุกอันให้สวยระดับโปร`)
+
+Overhaul **ALL event modals, decision popups, match-event cards, and milestone overlays** across the entire game so every popup feels like a handcrafted `16`-bit console RPG/sports drama scene:
+
+1. **Bespoke `16`-Bit Illustrated Event Scene Banner (`ภาพประกอบพิกเซลด้านบนของทุกหน้าต่างเหตุการณ์`):**
+   - Create a dedicated procedural `HTML5 Canvas` / crisp pixel SVG **`EventSceneIllustration` component (`360x110` upscaled crisp `image-rendering: pixelated`)** rendered at the top of every event modal!
+   - Dynamically illustrates the event's setting and characters using the player's real `PixelPortrait` and the involved teammate/coach/rival's real `PixelPortrait` facing each other in `8` rich `16`-bit backdrops (*Training Pitch Duel, Locker Room, Press Conference & Media, Stadium Tunnel & Night Match, Boardroom / Agent Office, Medical / Rehab Room, Hometown / City Night, International / World Cup Stage*).
+2. **Rich Tactile Card Framing & Clean Narrative Choice Buttons:**
+   - Replace plain blue boxes with **layered dark-obsidian & brushed-gold `16`-bit frames**, category ribbon badge (`ห้องแต่งตัว`, `สื่อและชื่อเสียง`, `คู่ปรับตลอดกาล`, `ต่อเนื่องจากตอนที่แล้ว` badge when part of a story chain!), and smooth entrance scale/fade animation (`180ms`).
+   - Style each choice button as a clean, tactile `3D`-beveled pixel button with subtle hover sheen sweep, press depression (`translateY(2px)`), and Web Audio tactile hover/click SFX—displaying **only the clean, readable choice text** with zero clutter badges underneath.
+3. **Dramatic Post-Choice Outcome Reveal & Unified Popups:**
+   - Upon selecting a choice, animate a crisp **Outcome Stamp (`สำเร็จยอดเยี่ยม! / ผ่านฉลุย / พลาดท่า`)**, display the narrative resolution text, and pop in crisp animated delta pills showing every stat, morale, chemistry, cash, or reputation change earned!
+   - Apply this exact same AAA `16`-bit framed visual standard to **all other popups** (`StartingClubOffersModal`, `LockerRoomChatModal`, `CareerScrapbookModal`, `HeroicCutInOverlay`, and weekly milestone alerts).
+
+---
+
+## 4. STRICT PRESERVATION & VERIFICATION
+
+- Maintain **zero Unicode emojis anywhere** (all icons, badges, portraits, and scene illustrations must be bespoke `16`-bit pixel SVG/Canvas art).
+- Maintain **100% Thai/English bilingual parity** with **strict spaces both before and after every number and English/Latin word inside Thai strings**.
+- Run `npm run typecheck`, `npm run build`, and `node --import tsx src/tests/runTests.ts` (or the configured test runner) and verify zero errors before updating `PROGRESS.md`.

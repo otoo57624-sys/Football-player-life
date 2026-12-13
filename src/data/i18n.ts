@@ -85,6 +85,7 @@ export const CHECK_STAT_LABELS: Record<LifeEventCheckStat, TranslationPair> = {
   fame: { en: 'Fame', th: 'ชื่อเสียง' },
   familyBond: { en: 'Family Bond', th: 'ความรักครอบครัว' },
   managerTrust: { en: 'Manager Trust', th: 'ความไว้ใจโค้ช' },
+  fanApproval: { en: 'Fan Approval', th: 'ศรัทธาแฟนบอล' },
 };
 
 export function getCheckStatLabel(stat: LifeEventCheckStat | undefined, lang: Language): string {
@@ -104,6 +105,11 @@ export const EVENT_CATEGORY_LABELS: Record<LifeEvent['category'], TranslationPai
   form: { en: 'Match Form', th: 'ฟอร์มการเล่น' },
   romance: { en: 'Personal Life', th: 'ชีวิตส่วนตัว' },
   charity: { en: 'Community', th: 'เพื่อสังคม' },
+  rivalry: { en: 'Rivalry & Derby', th: 'คู่ปรับและดาร์บี' },
+  rehab: { en: 'Injury & Rehab', th: 'ฟื้นฟูร่างกาย' },
+  international: { en: 'National Duty', th: 'ทีมชาติ' },
+  boardroom: { en: 'Boardroom', th: 'บอร์ดบริหาร' },
+  manager_era: { en: 'Manager Era', th: 'ยุคผู้จัดการทีม' },
 };
 
 export const PRE_MATCH_INSTRUCTION_LABELS: Record<

@@ -752,7 +752,8 @@ export type LifeEventCheckStat =
   | 'morale'
   | 'fame'
   | 'familyBond'
-  | 'managerTrust';
+  | 'managerTrust'
+  | 'fanApproval';
 
 export type LifeEventOutcomeTier = 'critical' | 'success' | 'backfire';
 
@@ -799,6 +800,33 @@ export type LifeEventChoice = {
   };
 };
 
+export type LifeEventDomain =
+  | 'locker_room'
+  | 'rivals_derbies'
+  | 'media_buzz'
+  | 'sponsors_finances'
+  | 'manager_boardroom'
+  | 'family_personal'
+  | 'injury_rehab'
+  | 'international_manager';
+
+export type LifeEventSceneBackdrop =
+  | 'training_pitch'
+  | 'locker_room'
+  | 'press_media'
+  | 'stadium_tunnel'
+  | 'boardroom_office'
+  | 'medical_rehab'
+  | 'hometown_night'
+  | 'international_stage';
+
+export type SeenEventRecord = {
+  count: number;
+  lastSeason: number;
+  lastWeek: number;
+  lastOutcome: LifeEventOutcomeTier;
+};
+
 export type LifeEvent = {
   id: string;
   category:
@@ -810,7 +838,19 @@ export type LifeEvent = {
     | 'tactics'
     | 'form'
     | 'romance'
-    | 'charity';
+    | 'charity'
+    | 'rivalry'
+    | 'rehab'
+    | 'international'
+    | 'boardroom'
+    | 'manager_era';
+  domain?: LifeEventDomain;
+  sceneBackdrop?: LifeEventSceneBackdrop;
+  oneTimeOnly?: boolean;
+  chainId?: string;
+  chainStage?: 1 | 2 | 3;
+  managerEraOnly?: boolean;
+  includeInManagerMode?: boolean;
   titleEn: string;
   titleTh: string;
   bodyEn: string;
@@ -820,6 +860,7 @@ export type LifeEvent = {
   maxAge?: number;
   minTier?: number;
   maxTier?: number;
+  minFame?: number;
   requiredFlag?: string;
   forbiddenFlag?: string;
   clubId?: string;
@@ -835,6 +876,10 @@ export type ResolvedLifeEventResult = {
   narrativeEn: string;
   narrativeTh: string;
   unlockedTrait?: PlaystyleTraitId;
+  teammateName?: string;
+  teammateBondDelta?: number;
+  attributeDeltas?: Partial<Record<keyof Attributes, number>>;
+  resolvedSceneBackdrop?: LifeEventSceneBackdrop;
   deltaSummary: {
     money: number;
     morale: number;
@@ -845,6 +890,7 @@ export type ResolvedLifeEventResult = {
     fanApproval: number;
     integrity: number;
     familyBond: number;
+    teammateBond?: number;
   };
   player: PlayerState;
   world?: WorldState;
@@ -1864,6 +1910,7 @@ export type PlayerState = {
   lockerRoom?: LockerRoomState;
   scrapbook?: ScrapbookEntry[];
   seenPersonalStoryIds?: string[];
+  seenEventHistory?: Record<string, SeenEventRecord>;
 };
 
 export type WorldState = {

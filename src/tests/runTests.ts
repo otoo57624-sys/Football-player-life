@@ -1561,7 +1561,8 @@ function testAaaSystemsIntegration(): void {
 
   // 5. UI integration checks for CareerHubPage & MatchPage AAA panels
   const careerHubSrc = fs.readFileSync('src/ui/pages/CareerHubPage.tsx', 'utf8');
-  assert.ok(careerHubSrc.includes('resolveInteractiveLifeEvent'));
+  const lifeEventModalSrc = fs.readFileSync('src/ui/LifeEventModal.tsx', 'utf8');
+  assert.ok(careerHubSrc.includes('LifeEventModal') && lifeEventModalSrc.includes('resolveInteractiveLifeEvent'));
   assert.ok(careerHubSrc.includes('negotiateTransferOffer'));
   assert.ok(careerHubSrc.includes('acceptLoyaltyCounterOffer'));
   assert.ok(careerHubSrc.includes('computeScoutWatchlist'));
@@ -3821,6 +3822,203 @@ function testPart1MemoryStoriesAndScrapbook(): void {
   assert.ok(endingSrc.includes('CareerScrapbookModal'));
 }
 
+function testExpanded150EventsAntiRepetitionAndNoSpoilerUI(): void {
+  const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
+  const collisionRegex = /([\u0E00-\u0E7F][A-Za-z0-9])|([A-Za-z0-9][\u0E00-\u0E7F])/;
+
+  // 1. 150+ events, zero duplicate IDs, and domain distribution minimums
+  assert.ok(
+    CURATED_LIFE_EVENTS.length >= 150,
+    `Expected >= 150 CURATED_LIFE_EVENTS, got ${CURATED_LIFE_EVENTS.length}`,
+  );
+  const idSet = new Set<string>();
+  const domainCounts: Record<string, number> = {
+    locker_room: 0,
+    rivals_derbies: 0,
+    media_buzz: 0,
+    sponsors_finances: 0,
+    manager_boardroom: 0,
+    family_personal: 0,
+    injury_rehab: 0,
+    international_manager: 0,
+  };
+  const validBackdrops = new Set([
+    'training_pitch',
+    'locker_room',
+    'press_media',
+    'stadium_tunnel',
+    'boardroom_office',
+    'medical_rehab',
+    'hometown_night',
+    'international_stage',
+  ]);
+
+  for (const evt of CURATED_LIFE_EVENTS) {
+    assert.equal(idSet.has(evt.id), false, `Duplicate life event ID: ${evt.id}`);
+    idSet.add(evt.id);
+    assert.ok(evt.domain && evt.domain in domainCounts, `Missing/invalid domain on ${evt.id}`);
+    domainCounts[evt.domain!] += 1;
+    assert.ok(
+      evt.sceneBackdrop && validBackdrops.has(evt.sceneBackdrop),
+      `Missing/invalid sceneBackdrop on ${evt.id}`,
+    );
+    assert.equal(emojiRegex.test(evt.titleTh) || emojiRegex.test(evt.bodyTh), false, `Emoji in ${evt.id}`);
+    assert.equal(
+      collisionRegex.test(enforceThaiBilateralSpacing(evt.titleTh)),
+      false,
+      `Thai spacing collision in ${evt.id} title`,
+    );
+    assert.equal(
+      collisionRegex.test(enforceThaiBilateralSpacing(evt.bodyTh)),
+      false,
+      `Thai spacing collision in ${evt.id} body`,
+    );
+    assert.ok(evt.choices.length >= (evt.chainId || !evt.id.startsWith('evt_chain_') ? 2 : 1), `Expected sufficient choices on ${evt.id}`);
+    for (const c of evt.choices) {
+      assert.equal(emojiRegex.test(c.labelTh) || emojiRegex.test(c.resultTh), false, `Emoji in choice ${evt.id}.${c.id}`);
+      assert.equal(
+        collisionRegex.test(enforceThaiBilateralSpacing(c.labelTh)),
+        false,
+        `Thai spacing collision in ${evt.id}.${c.id} labelTh`,
+      );
+    }
+  }
+
+  assert.ok(domainCounts.locker_room >= 25, `Domain A locker_room < 25: ${domainCounts.locker_room}`);
+  assert.ok(domainCounts.rivals_derbies >= 25, `Domain B rivals_derbies < 25: ${domainCounts.rivals_derbies}`);
+  assert.ok(domainCounts.media_buzz >= 20, `Domain C media_buzz < 20: ${domainCounts.media_buzz}`);
+  assert.ok(domainCounts.sponsors_finances >= 20, `Domain D sponsors_finances < 20: ${domainCounts.sponsors_finances}`);
+  assert.ok(domainCounts.manager_boardroom >= 20, `Domain E manager_boardroom < 20: ${domainCounts.manager_boardroom}`);
+  assert.ok(domainCounts.family_personal >= 20, `Domain F family_personal < 20: ${domainCounts.family_personal}`);
+  assert.ok(domainCounts.injury_rehab >= 15, `Domain G injury_rehab < 15: ${domainCounts.injury_rehab}`);
+  assert.ok(domainCounts.international_manager >= 15, `Domain H international_manager < 15: ${domainCounts.international_manager}`);
+
+  // 2. Verify all 18 connected 3-stage story chains
+  const chainStages = new Map<string, Set<number>>();
+  for (const evt of CURATED_LIFE_EVENTS) {
+    if (evt.chainId && evt.chainStage) {
+      if (!chainStages.has(evt.chainId)) chainStages.set(evt.chainId, new Set());
+      chainStages.get(evt.chainId)!.add(evt.chainStage);
+    }
+  }
+  assert.ok(chainStages.size >= 18, `Expected >= 18 distinct story chains, got ${chainStages.size}`);
+  for (const [cid, stages] of chainStages.entries()) {
+    assert.ok(
+      stages.has(1) && stages.has(2) && stages.has(3),
+      `Story chain ${cid} missing stage 1/2/3`,
+    );
+  }
+
+  // 3. Stage-2+ leak prevention, chain progression, anti-repetition & 120-week cooldown
+  const birth = { ...rollBirthDestiny('CHAIN-ANTIREPEAT-99'), nationId: 'eng', regionTier: 1 as const };
+  let world = generateWorldUniverse(birth.seed, 'male', birth);
+  let player = createInitialPlayerState({
+    name: 'Arthur Pendelton',
+    gender: 'male',
+    preferredPosition: 'CM',
+    appearance: rollRandomAppearance('ARTHUR-99', 'male'),
+    birth,
+    world,
+  });
+  const offers = generateStartingClubOffers(player, birth, world);
+  const signed = selectStartingClubOffer(player, world, offers[0]!);
+  player = signed.player;
+  world = signed.world;
+
+  // Pick 25 unqueued events in Player Career Mode -> never leak chainStage > 1 or managerEraOnly
+  for (let i = 0; i < 25; i++) {
+    const picked = pickWeeklyLifeEvent(player, world, `NO-LEAK::${i}`);
+    assert.equal(picked.event.chainStage ?? 1, 1, `Unqueued draw leaked stage > 1: ${picked.event.id}`);
+    assert.equal(Boolean(picked.event.managerEraOnly), false, `Player mode leaked managerEraOnly event: ${picked.event.id}`);
+  }
+
+  // Execute full 3-stage chain end-to-end: ch01_s1 -> ch01_s2 -> ch01_s3
+  const s1Evt = CURATED_LIFE_EVENTS.find((e) => e.id === 'ch01_s1_rookie_mentor')!;
+  const s1Res = resolveInteractiveLifeEvent(player, world, s1Evt, s1Evt.choices[0]!);
+  player = s1Res.player;
+  world = s1Res.world ?? world;
+  assert.ok(player.seenEventHistory?.['ch01_s1_rookie_mentor']?.count === 1);
+  assert.ok(player.pendingFollowUps?.some((f) => f.eventId === 'ch01_s2_rookie_mentor'));
+
+  const s2Trigger = player.pendingFollowUps!.find((f) => f.eventId === 'ch01_s2_rookie_mentor')!;
+  const s2World: WorldState = {
+    ...world,
+    season: s2Trigger.triggerSeason,
+    week: s2Trigger.triggerWeek,
+  };
+  const s2Picked = pickWeeklyLifeEvent(player, s2World, 'S2-TRIGGER');
+  assert.equal(s2Picked.event.id, 'ch01_s2_rookie_mentor');
+  assert.ok(s2Picked.consumedFollowUpIndex !== null);
+  const s2Narrative = resolveEventNarrative(s2Picked.event, player, s2World);
+  assert.equal(s2Narrative.bodyEn.includes('{chainMemory}'), false, 'Stage 2 bodyEn must interpolate {chainMemory}');
+  assert.equal(s2Narrative.bodyTh.includes('{chainMemory}'), false, 'Stage 2 bodyTh must interpolate {chainMemory}');
+
+  player = {
+    ...player,
+    pendingFollowUps: (player.pendingFollowUps ?? []).filter((_, idx) => idx !== s2Picked.consumedFollowUpIndex),
+  };
+  const s2Res = resolveInteractiveLifeEvent(player, s2World, s2Picked.event, s2Picked.event.choices[0]!);
+  assert.ok(s2Res.player.pendingFollowUps?.some((f) => f.eventId === 'ch01_s3_rookie_mentor'));
+
+  // Anti-repetition: repeatable event seen this week must not be re-drawn within 120 weeks
+  const repeatEvt = CURATED_LIFE_EVENTS.find((e) => !e.oneTimeOnly && (e.chainStage ?? 1) === 1 && !e.managerEraOnly)!;
+  const recentSeenPlayer: PlayerState = {
+    ...player,
+    seenEventHistory: {
+      [repeatEvt.id]: {
+        count: 1,
+        lastSeason: world.season,
+        lastWeek: world.week,
+        lastOutcome: 'success',
+      },
+    },
+  };
+  for (let i = 0; i < 30; i++) {
+    const draw = pickWeeklyLifeEvent(recentSeenPlayer, world, `COOLDOWN::${i}`);
+    assert.notEqual(draw.event.id, repeatEvt.id, 'Event inside 120-week cooldown must be excluded while unseen events remain');
+  }
+
+  // Seen history survives save/load normalization
+  const reloadedSlot = normalizeLoadedSlot({
+    slotId: 'seen_history_slot',
+    updatedAt: new Date().toISOString(),
+    player,
+    world,
+    managerMode: null,
+  });
+  assert.equal(reloadedSlot.player.seenEventHistory?.['ch01_s1_rookie_mentor']?.count, 1);
+
+  // Manager mode event filter delivers manager-compatible events
+  const mgrPick = pickWeeklyLifeEvent(player, world, 'MGR-EVT-1', { isManagerMode: true });
+  assert.ok(
+    mgrPick.event.managerEraOnly ||
+      mgrPick.event.includeInManagerMode ||
+      mgrPick.event.domain === 'manager_boardroom',
+    `Expected manager-compatible event in Manager Mode, got ${mgrPick.event.id}`,
+  );
+
+  // Named teammate bond + attributeDeltas population
+  const lrBondEvt = CURATED_LIFE_EVENTS.find((e) => e.id === 'lr_birthday_cake_prank')!;
+  const lrRes = resolveInteractiveLifeEvent(player, world, lrBondEvt, lrBondEvt.choices[0]!);
+  assert.ok(lrRes.teammateName && typeof lrRes.teammateBondDelta === 'number');
+  assert.ok(lrRes.resolvedSceneBackdrop === 'locker_room');
+
+  // 4. UI No-Spoiler & 8-Backdrop Verification
+  const modalSrc = fs.readFileSync('src/ui/LifeEventModal.tsx', 'utf8');
+  const sceneSrc = fs.readFileSync('src/ui/EventSceneIllustration.tsx', 'utf8');
+  const hubSrc = fs.readFileSync('src/ui/pages/CareerHubPage.tsx', 'utf8');
+  for (const backdrop of validBackdrops) {
+    assert.ok(sceneSrc.includes(`'${backdrop}'`), `EventSceneIllustration missing backdrop: ${backdrop}`);
+  }
+  assert.ok(sceneSrc.includes('viewBox="0 0 360 110"'), 'EventSceneIllustration must render at 360x110');
+  assert.ok(hubSrc.includes('<LifeEventModal') || hubSrc.includes('LifeEventModal'), 'CareerHubPage must use LifeEventModal');
+  assert.ok(hubSrc.includes('isManagerMode: true'), 'CareerHubPage must trigger Manager Mode events');
+  for (const spoiler of ['targetDc', 'High Risk', 'Medium Risk', 'Safe Approach', 'Roll ${', 'ผลทอย']) {
+    assert.equal(modalSrc.includes(spoiler), false, `LifeEventModal must not render spoiler: ${spoiler}`);
+    assert.equal(hubSrc.includes(spoiler), false, `CareerHubPage must not render old spoiler: ${spoiler}`);
+  }
+}
+
 testZeroUnicodeEmojis();
 testThaiBilateralSpacing();
 testEtheriaCatalogAndContent();
@@ -3840,7 +4038,8 @@ testNextLevelStadiumSetPiecesAndMomentum();
 testThreeWeekBlockOffersAndDreamTeam();
 testUnifiedEditionSystems();
 testPart1MemoryStoriesAndScrapbook();
-console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, Unified Edition 1-3 Week Fixture Block, AP-Free Rests, Difficulty Modes & Legend Badges, Auditable Financial Ledger, 28-Goal Bucket List & Retirement Statue, Lifelong AI Rivals, 4-Year World Cup Cycle, 30+ Season Living World Bounds, Post-Retirement Club Ownership, and Part 1 Living Locker Room, Personal Stories & Polaroid Scrapbook verified.');
+testExpanded150EventsAntiRepetitionAndNoSpoilerUI();
+console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, Unified Edition 1-3 Week Fixture Block, AP-Free Rests, Difficulty Modes & Legend Badges, Auditable Financial Ledger, 28-Goal Bucket List & Retirement Statue, Lifelong AI Rivals, 4-Year World Cup Cycle, 30+ Season Living World Bounds, Post-Retirement Club Ownership, Part 1 Living Locker Room & Scrapbook, and 150+ Illustrated Story-Chain Life Events verified.');
 
 
 

@@ -1706,6 +1706,7 @@ export function createInitialPlayerState(params: {
     careerMemories: [],
     scrapbook: [],
     seenPersonalStoryIds: [],
+    seenEventHistory: {},
   };
 
   if (!world.prodigyRivals || world.prodigyRivals.length === 0) {

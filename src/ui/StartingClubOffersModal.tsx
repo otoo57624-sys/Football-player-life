@@ -25,12 +25,12 @@ export function StartingClubOffersModal({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-5 bg-slate-950/88"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-5 bg-slate-950/90 backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
       aria-label={tr(language, 'Starting Club Offers', 'ข้อเสนอสโมสรเริ่มต้นอาชีพ')}
     >
-      <div className="pixel-panel-gold w-full max-w-4xl max-h-[90vh] overflow-y-auto p-4 sm:p-5 space-y-4">
+      <div className="pixel-panel-gold animate-modal-in w-full max-w-4xl max-h-[90vh] overflow-y-auto bg-[#0b101d] p-4 sm:p-5 space-y-4">
         {/* Header Banner */}
         <div className="flex flex-wrap items-start justify-between gap-3 border-b-2 border-amber-400/40 pb-3">
           <div className="space-y-1">
@@ -195,6 +195,7 @@ export function StartingClubOffersModal({
 
                   <button
                     type="button"
+                    onMouseEnter={() => pixelAudio.playSfx('hover')}
                     onClick={() => {
                       pixelAudio.playSfx('celebrate');
                       onSelectOffer(offer);

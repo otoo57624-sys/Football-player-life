@@ -10,14 +10,12 @@ import {
 } from '../../data/dreamTeamCatalog';
 import { ACHIEVEMENTS } from '../../data/eventsAndAchievements';
 import {
-  EVENT_CATEGORY_LABELS,
   I18N,
   PRE_MATCH_INSTRUCTION_LABELS,
   RIVALRY_STATUS_LABELS,
   SCOUT_STATUS_LABELS,
   enforceThaiBilateralSpacing,
   getAttributeLabel,
-  getCheckStatLabel,
   getSquadRoleLabel,
   getTacticalStyleLabel,
   tr,
@@ -58,8 +56,6 @@ import {
 import { DIFFICULTY_PROFILES, LEGEND_BADGE_CATALOG } from '../../engine/difficultyConfig';
 import {
   pickWeeklyLifeEvent,
-  resolveEventNarrative,
-  resolveInteractiveLifeEvent,
 } from '../../engine/lifeEventsEngine';
 import {
   applyOffPitchActivity,
@@ -132,6 +128,7 @@ import type {
 } from '../../engine/types';
 import { AnimatedNumber, PixelStatBar, usePixelFx } from '../PixelFx';
 import { CareerScrapbookModal } from '../CareerScrapbookModal';
+import { LifeEventModal } from '../LifeEventModal';
 import { LockerRoomChatModal } from '../LockerRoomChatModal';
 import { PixelIcon } from '../PixelIcon';
 import { PixelClubCrest, PixelNationCrest, PixelPortrait } from '../PixelPortrait';
@@ -697,6 +694,109 @@ export function CareerHubPage({
     );
   };
 
+  const triggerManagerLifeEvent = (
+    basePlayer: PlayerState,
+    baseWorld: WorldState,
+    baseManager: ManagerModeState,
+    seedSuffix: string,
+  ) => {
+    const managerPlayerContext: PlayerState = {
+      ...basePlayer,
+      contract: {
+        ...basePlayer.contract,
+        clubId: baseManager.clubId,
+      },
+    };
+    const picked = pickWeeklyLifeEvent(
+      managerPlayerContext,
+      baseWorld,
+      `MGR::${baseWorld.seed}::${baseWorld.season}::${baseWorld.week}::${seedSuffix}`,
+      { isManagerMode: true },
+    );
+    let updatedPlayer = basePlayer;
+    if (picked.consumedFollowUpIndex !== null && basePlayer.pendingFollowUps) {
+      updatedPlayer = {
+        ...basePlayer,
+        pendingFollowUps: basePlayer.pendingFollowUps.filter(
+          (_, idx) => idx !== picked.consumedFollowUpIndex,
+        ),
+      };
+    }
+    pixelAudio.playSfx('camera');
+    setResolvedEventResult(null);
+    setActiveEvent(picked.event);
+    setEventQueue([]);
+    return updatedPlayer;
+  };
+
+  const lifeEventModalNode = activeEvent ? (
+    <LifeEventModal
+      event={activeEvent}
+      resolvedResult={resolvedEventResult}
+      player={
+        managerMode?.active
+          ? {
+              ...player,
+              contract: { ...player.contract, clubId: managerMode.clubId },
+            }
+          : player
+      }
+      world={world}
+      language={language}
+      isManagerMode={Boolean(managerMode?.active)}
+      onResolve={(res) => {
+        setResolvedEventResult(res);
+        if (managerMode?.active) {
+          const trustDelta = Math.round(res.deltaSummary.managerTrust * 0.7);
+          const repDelta = Math.round(res.deltaSummary.fame * 0.45);
+          const squadMoraleDelta = Math.round(
+            (res.deltaSummary.morale + (res.deltaSummary.teammateBond ?? 0)) * 0.4,
+          );
+          const nextMgr: ManagerModeState = {
+            ...managerMode,
+            boardConfidence: Math.max(
+              5,
+              Math.min(100, (managerMode.boardConfidence ?? 55) + trustDelta),
+            ),
+            reputation: Math.max(
+              10,
+              Math.min(99, (managerMode.reputation ?? 48) + repDelta),
+            ),
+            squad: managerMode.squad
+              ? managerMode.squad.map((m) => ({
+                  ...m,
+                  morale: Math.max(15, Math.min(100, m.morale + squadMoraleDelta)),
+                }))
+              : managerMode.squad,
+          };
+          onUpdateState(res.player, res.world ?? world, nextMgr);
+        } else {
+          onUpdateState(res.player, res.world ?? world);
+        }
+      }}
+      onContinue={() => {
+        if (resolvedEventResult) {
+          setFeedbackBanner(
+            tr(
+              language,
+              resolvedEventResult.narrativeEn,
+              resolvedEventResult.narrativeTh,
+            ),
+          );
+        }
+        setResolvedEventResult(null);
+        if (eventQueue.length > 0) {
+          const [nextEvt, ...restQueue] = eventQueue;
+          setActiveEvent(nextEvt ?? null);
+          setEventQueue(restQueue);
+          pixelAudio.playSfx('camera');
+        } else {
+          setActiveEvent(null);
+        }
+      }}
+    />
+  ) : null;
+
   // If retired & managing a club or national team
   if (managerMode && managerMode.active) {
     const mgr = enrichManagerModeState(managerMode, player, world);
@@ -832,12 +932,46 @@ export function CareerHubPage({
                   pixelAudio.playSfx('click');
                   const res = simulateManagerMatchWeek(mgr, world);
                   setFeedbackBanner(tr(language, res.summaryEn, res.summaryTh));
-                  onUpdateState(player, res.world, res.manager);
+                  const hasDueFollowUp = (player.pendingFollowUps ?? []).some(
+                    (fu) =>
+                      res.world.season > fu.triggerSeason ||
+                      (res.world.season === fu.triggerSeason && res.world.week >= fu.triggerWeek),
+                  );
+                  const shouldTriggerEvent =
+                    hasDueFollowUp || (res.world.week + res.world.season * 7) % 3 === 0;
+                  const nextPlayer = shouldTriggerEvent
+                    ? triggerManagerLifeEvent(
+                        player,
+                        res.world,
+                        res.manager,
+                        `SIM::${res.manager.wins + res.manager.draws + res.manager.losses}`,
+                      )
+                    : player;
+                  onUpdateState(nextPlayer, res.world, res.manager);
                 }}
                 className="pixel-btn pixel-btn-gold px-3.5 py-2.5 text-xs font-bold flex items-center gap-2"
               >
                 <PixelIcon id="arrow_right" size={14} />
                 <span>{tr(language, 'Quick Sim Matchday', 'จำลองผลนัดนี้ทันที')}</span>
+              </button>
+              <button
+                type="button"
+                onMouseEnter={() => pixelAudio.playSfx('hover')}
+                onClick={() => {
+                  const nextPlayer = triggerManagerLifeEvent(
+                    player,
+                    world,
+                    mgr,
+                    `PRESS::${Object.keys(player.seenEventHistory ?? {}).length}`,
+                  );
+                  if (nextPlayer !== player) {
+                    onUpdateState(nextPlayer, world, mgr);
+                  }
+                }}
+                className="pixel-btn pixel-btn-sapphire px-3 py-2.5 text-xs font-bold flex items-center gap-1.5"
+              >
+                <PixelIcon id="mic" size={14} />
+                <span>{tr(language, 'Touchline Event', 'เหตุการณ์ข้างสนาม')}</span>
               </button>
             </div>
           </div>
@@ -1656,6 +1790,7 @@ export function CareerHubPage({
             )}
           </div>
         )}
+        {lifeEventModalNode}
       </div>
     );
   }
@@ -4612,226 +4747,7 @@ export function CareerHubPage({
       )}
 
       {/* Interactive Branching Off-Pitch Life Event Modal */}
-      {activeEvent && (() => {
-        const narrative = resolveEventNarrative(activeEvent, player, world);
-        const catPair = EVENT_CATEGORY_LABELS[activeEvent.category];
-        const unlockedTraitObj = resolvedEventResult?.unlockedTrait
-          ? PLAYSTYLE_TRAITS.find((t) => t.id === resolvedEventResult.unlockedTrait)
-          : undefined;
-        const deltaChips: { labelEn: string; labelTh: string; val: number; isMoney?: boolean }[] =
-          resolvedEventResult
-            ? [
-                { labelEn: 'Funds', labelTh: 'เงินทุน', val: resolvedEventResult.deltaSummary.money, isMoney: true },
-                { labelEn: 'Morale', labelTh: 'กำลังใจ', val: resolvedEventResult.deltaSummary.morale },
-                { labelEn: 'Energy', labelTh: 'พลังงาน', val: resolvedEventResult.deltaSummary.energy },
-                { labelEn: 'Discipline', labelTh: 'วินัย', val: resolvedEventResult.deltaSummary.discipline },
-                { labelEn: 'Fame', labelTh: 'ชื่อเสียง', val: resolvedEventResult.deltaSummary.fame },
-                { labelEn: 'Coach Trust', labelTh: 'ไว้ใจโค้ช', val: resolvedEventResult.deltaSummary.managerTrust },
-                { labelEn: 'Fans', labelTh: 'แฟนบอล', val: resolvedEventResult.deltaSummary.fanApproval },
-                { labelEn: 'Integrity', labelTh: 'ความซื่อสัตย์', val: resolvedEventResult.deltaSummary.integrity },
-                { labelEn: 'Family', labelTh: 'ครอบครัว', val: resolvedEventResult.deltaSummary.familyBond },
-              ].filter((d) => d.val !== 0)
-            : [];
-
-        return typeof document !== 'undefined' ? createPortal(
-          <div
-            className="fixed inset-0 z-[60] bg-black/85 backdrop-blur-[1px] flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto"
-            role="dialog"
-            aria-modal="true"
-          >
-            <div className="pixel-panel animate-modal-in w-full max-w-xl max-h-[88vh] overflow-y-auto p-3 sm:p-4 space-y-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-700 pb-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <PixelIcon id={activeEvent.icon} size={18} className="shrink-0" />
-                  <h2 className="text-sm sm:text-base font-bold text-amber-300 truncate">
-                    {tr(language, narrative.titleEn, narrative.titleTh)}
-                  </h2>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-[10px] font-bold bg-slate-800 text-sky-200 border border-sky-500/40 px-2 py-0.5">
-                    {tr(language, catPair.en, catPair.th)}
-                  </span>
-                  {activeEvent.stageTag === 'chain' && (
-                    <span className="text-[10px] font-bold bg-amber-400 text-slate-950 px-2 py-0.5">
-                      {tr(language, 'STORY ARC', 'เนื้อเรื่องต่อเนื่อง')}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {!resolvedEventResult ? (
-                <>
-                  <p className="text-xs sm:text-sm text-slate-200 leading-snug">
-                    {tr(language, narrative.bodyEn, narrative.bodyTh)}
-                  </p>
-                  <div className="space-y-2">
-                    {activeEvent.choices.map((choice) => {
-                      const checkLabel = getCheckStatLabel(choice.checkStat, language);
-                      const risk = choice.riskLevel ?? 'low';
-                      const targetDc = choice.difficulty ?? 42;
-                      return (
-                        <button
-                          key={choice.id}
-                          type="button"
-                          onClick={(e) => {
-                            const rect = e.currentTarget.getBoundingClientRect();
-                            const res = resolveInteractiveLifeEvent(player, world, activeEvent, choice);
-                            if (res.tier === 'critical') {
-                              pixelAudio.playSfx('celebrate');
-                              emitConfetti(rect.left + rect.width / 2, rect.top);
-                            } else if (res.tier === 'backfire') {
-                              pixelAudio.playSfx('groan');
-                              emitSparks(rect.left + rect.width / 2, rect.top, 'rose', 6);
-                            } else if (res.deltaSummary.money > 0) {
-                              pixelAudio.playSfx('coin');
-                              emitFloatingText(
-                                rect.left + rect.width / 2,
-                                rect.top,
-                                `+$${res.deltaSummary.money.toLocaleString()}`,
-                                'gold',
-                              );
-                            } else {
-                              pixelAudio.playSfx('stamp');
-                              emitSparks(rect.left + rect.width / 2, rect.top, 'emerald', 6);
-                            }
-                            setResolvedEventResult(res);
-                            onUpdateState(res.player, res.world ?? world);
-                          }}
-                          className="w-full pixel-btn pixel-btn-slate text-left p-2.5 space-y-1"
-                        >
-                          <p className="text-xs sm:text-sm font-bold text-white leading-snug">
-                            {tr(language, choice.labelEn, choice.labelTh)}
-                          </p>
-                          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold">
-                            {choice.stanceEn && choice.stanceTh && (
-                              <span className="bg-sky-950/90 text-sky-200 border border-sky-500/40 px-1.5 py-0.5">
-                                {tr(language, choice.stanceEn, choice.stanceTh)}
-                              </span>
-                            )}
-                            <span className="bg-slate-950/90 text-amber-200 border border-amber-500/35 px-1.5 py-0.5 tabular-nums">
-                              {checkLabel} · DC {targetDc}
-                            </span>
-                            <span
-                              className={`px-1.5 py-0.5 border ${
-                                risk === 'high'
-                                  ? 'bg-rose-950 text-rose-200 border-rose-500/50'
-                                  : risk === 'medium'
-                                    ? 'bg-amber-950 text-amber-200 border-amber-500/50'
-                                    : 'bg-emerald-950 text-emerald-200 border-emerald-500/50'
-                              }`}
-                            >
-                              {risk === 'high'
-                                ? tr(language, 'High Risk', 'ความเสี่ยงสูง')
-                                : risk === 'medium'
-                                  ? tr(language, 'Medium Risk', 'เสี่ยงปานกลาง')
-                                  : tr(language, 'Safe Approach', 'ทางเลือกปลอดภัย')}
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              ) : (
-                <div className="space-y-3">
-                  <div
-                    className={`p-3 border-2 flex flex-wrap items-center justify-between gap-2 ${
-                      resolvedEventResult.tier === 'critical'
-                        ? 'pixel-panel-gold'
-                        : resolvedEventResult.tier === 'backfire'
-                          ? 'bg-rose-950/80 border-rose-500'
-                          : 'pixel-panel-emerald'
-                    }`}
-                  >
-                    <span className="font-pixel text-xs text-white">
-                      {resolvedEventResult.tier === 'critical'
-                        ? tr(language, I18N.outcomeCritical.en, I18N.outcomeCritical.th)
-                        : resolvedEventResult.tier === 'backfire'
-                          ? tr(language, I18N.outcomeBackfire.en, I18N.outcomeBackfire.th)
-                          : tr(language, I18N.outcomeSuccess.en, I18N.outcomeSuccess.th)}
-                    </span>
-                    <span className="text-[11px] font-bold text-slate-100 tabular-nums">
-                      {tr(
-                        language,
-                        `Roll ${resolvedEventResult.rollScore} vs DC ${resolvedEventResult.difficulty}`,
-                        enforceThaiBilateralSpacing(
-                          `ผลทอย ${resolvedEventResult.rollScore} เทียบเป้า ${resolvedEventResult.difficulty}`,
-                        ),
-                      )}
-                    </span>
-                  </div>
-
-                  <p className="text-xs sm:text-sm text-slate-100 leading-relaxed pixel-panel-dark p-3">
-                    {tr(language, resolvedEventResult.narrativeEn, resolvedEventResult.narrativeTh)}
-                  </p>
-
-                  {deltaChips.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {deltaChips.map((d) => (
-                        <span
-                          key={d.labelEn}
-                          className={`text-[11px] font-bold px-2 py-1 border tabular-nums ${
-                            d.val > 0
-                              ? 'bg-emerald-950/90 text-emerald-200 border-emerald-500/45'
-                              : 'bg-rose-950/90 text-rose-200 border-rose-500/45'
-                          }`}
-                        >
-                          {tr(language, d.labelEn, d.labelTh)}{' '}
-                          {d.isMoney
-                            ? `${d.val > 0 ? '+' : '-'}$${Math.abs(d.val).toLocaleString()}`
-                            : `${d.val > 0 ? '+' : ''}${d.val}`}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  {unlockedTraitObj && (
-                    <div className="pixel-panel-gold p-2.5 flex items-center gap-2 text-xs font-bold text-amber-200">
-                      <PixelIcon id={unlockedTraitObj.icon} size={18} />
-                      <span>
-                        {tr(
-                          language,
-                          `New Signature Trait Unlocked: ${unlockedTraitObj.nameEn}!`,
-                          enforceThaiBilateralSpacing(
-                            `ปลดล็อกทักษะประจำตัวใหม่: ${unlockedTraitObj.nameTh}!`,
-                          ),
-                        )}
-                      </span>
-                    </div>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      pixelAudio.playSfx('click');
-                      setFeedbackBanner(
-                        tr(
-                          language,
-                          resolvedEventResult.narrativeEn,
-                          resolvedEventResult.narrativeTh,
-                        ),
-                      );
-                      setResolvedEventResult(null);
-                      if (eventQueue.length > 0) {
-                        const [nextEvt, ...restQueue] = eventQueue;
-                        setActiveEvent(nextEvt ?? null);
-                        setEventQueue(restQueue);
-                        pixelAudio.playSfx('camera');
-                      } else {
-                        setActiveEvent(null);
-                      }
-                    }}
-                    className="w-full pixel-btn pixel-btn-emerald py-2.5 text-xs sm:text-sm font-bold"
-                  >
-                    {tr(language, 'Continue Career', 'ดำเนินการต่อ')}
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>,
-          document.body,
-        ) : null;
-      })()}
+      {lifeEventModalNode}
 
       {/* Multi-Round Contract Counter-Negotiation Modal */}
       {negotiatingOffer && (() => {
@@ -4854,7 +4770,14 @@ export function CareerHubPage({
             role="dialog"
             aria-modal="true"
           >
-            <div className="pixel-panel animate-modal-in w-full max-w-xl max-h-[88vh] overflow-y-auto p-3 sm:p-4 space-y-2.5">
+            <div className="w-full max-w-xl max-h-[88vh] overflow-y-auto bg-[#0b101d] border-2 border-amber-400/75 shadow-[0_0_0_2px_#04070e,0_12px_36px_rgba(0,0,0,0.85)] animate-modal-in">
+              <div
+                className="h-2 w-full"
+                style={{
+                  background: `linear-gradient(90deg, ${targetClub.primaryColor} 0%, ${targetClub.accentColor} 50%, ${targetClub.primaryColor} 100%)`,
+                }}
+              />
+              <div className="p-3.5 sm:p-4 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-700 pb-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <PixelClubCrest club={targetClub} size={22} className="shrink-0" />
@@ -5068,6 +4991,7 @@ export function CareerHubPage({
                     {tr(language, 'Sign Contract', 'เซ็นสัญญา')}
                   </button>
                 )}
+              </div>
               </div>
             </div>
           </div>,

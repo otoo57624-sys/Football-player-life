@@ -3390,6 +3390,10 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
     careerMemories: Array.isArray(p?.careerMemories) ? p.careerMemories : [],
     scrapbook: Array.isArray(p?.scrapbook) ? p.scrapbook : [],
     seenPersonalStoryIds: Array.isArray(p?.seenPersonalStoryIds) ? p.seenPersonalStoryIds : [],
+    seenEventHistory:
+      p?.seenEventHistory && typeof p.seenEventHistory === 'object' && !Array.isArray(p.seenEventHistory)
+        ? p.seenEventHistory
+        : {},
     lockerRoom: p?.lockerRoom,
     contract: {
       ...p.contract,
