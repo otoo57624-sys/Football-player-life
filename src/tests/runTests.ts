@@ -51,6 +51,7 @@ import {
   MUSIC_CATALOG,
   MUSIC_MOOD_LABELS,
   findMusicTrack,
+  getAutoMoodPrimaryTrack,
   getTrackTitle,
   getTracksByMood,
 } from '../data/musicCatalog.ts';
@@ -1634,8 +1635,27 @@ function testMassiveStudioAudioAndBirthTalents(): void {
     }
   }
 
-  // 2. Original 16-Bit Multi-Channel Chiptune Music Catalog & Jukebox
-  assert.equal(MUSIC_CATALOG.length, 30, 'Music catalog must contain 30 original 16-bit tracks');
+  // 2. Hybrid HTML5 Real Audio Anthem + 30 Original 16-Bit Multi-Channel Chiptune Tracks
+  assert.equal(
+    MUSIC_CATALOG.length,
+    31,
+    'Music catalog must contain 1 real MP3 anthem + 30 original 16-bit chiptune tracks',
+  );
+  assert.ok(fs.existsSync('public/audio/one_in_8_billion.mp3'), 'public/audio/one_in_8_billion.mp3 must exist');
+  assert.ok(
+    fs.statSync('public/audio/one_in_8_billion.mp3').size > 1_000_000,
+    'Real MP3 anthem file must not be truncated or empty',
+  );
+  const realAnthem = MUSIC_CATALOG[0]!;
+  assert.equal(realAnthem.id, 'bgm_one_in_8b_anthem');
+  assert.equal(realAnthem.audioSrc, './audio/one_in_8_billion.mp3');
+  assert.equal(getAutoMoodPrimaryTrack('title_anthem').id, 'bgm_one_in_8b_anthem');
+  assert.equal(
+    Boolean(getAutoMoodPrimaryTrack('hub_upbeat').audioSrc),
+    false,
+    'Moods without real MP3 files must fall back to 16-bit synth tracks automatically',
+  );
+
   const trackIds = new Set<string>();
   for (const track of MUSIC_CATALOG) {
     assert.equal(trackIds.has(track.id), false, `Duplicate track id: ${track.id}`);
@@ -1660,7 +1680,15 @@ function testMassiveStudioAudioAndBirthTalents(): void {
   }
   assert.equal(findMusicTrack('non_existent_track_id')?.id, MUSIC_CATALOG[0]!.id);
 
-  // Headless audio engine jukebox API check
+  // Headless audio engine jukebox API check (Auto Mood primary real track, synth fallback, Manual & Play/Pause)
+  pixelAudio.setAudioMode('auto');
+  pixelAudio.setMood('title_anthem');
+  assert.equal(pixelAudio.getCurrentTrack().id, 'bgm_one_in_8b_anthem');
+  pixelAudio.setMood('hub_upbeat');
+  assert.equal(Boolean(pixelAudio.getCurrentTrack().audioSrc), false);
+  pixelAudio.setMood('title_anthem');
+  assert.equal(pixelAudio.getCurrentTrack().id, 'bgm_one_in_8b_anthem');
+
   pixelAudio.setAudioMode('manual');
   pixelAudio.setLoopMode('single');
   pixelAudio.selectTrack(MUSIC_CATALOG[5]!.id);
@@ -1671,9 +1699,25 @@ function testMassiveStudioAudioAndBirthTalents(): void {
   assert.equal(pixelAudio.getCurrentTrack().id, MUSIC_CATALOG[6]!.id);
   pixelAudio.prevTrack();
   assert.equal(pixelAudio.getCurrentTrack().id, MUSIC_CATALOG[5]!.id);
+  assert.equal(pixelAudio.togglePause(), true);
+  assert.equal(pixelAudio.togglePause(), false);
   pixelAudio.setAudioMode('auto');
   pixelAudio.setMood('derby_boss');
   assert.equal(pixelAudio.getPlaybackState().mood, 'derby_boss');
+
+  const audioEngineSrc = fs.readFileSync('src/engine/audio.ts', 'utf8');
+  assert.ok(
+    audioEngineSrc.includes('new Audio(') &&
+      audioEngineSrc.includes('fadeInActiveAudio') &&
+      audioEngineSrc.includes('fadeOutAndDisposeAudio') &&
+      audioEngineSrc.includes('fadeOutSynthAndStop') &&
+      audioEngineSrc.includes('bgmSynthGain') &&
+      audioEngineSrc.includes('bgmRealGain') &&
+      audioEngineSrc.includes('startWebAudioBufferTrack') &&
+      audioEngineSrc.includes('fetchAudioArrayBuffer') &&
+      audioEngineSrc.includes('isIosOrIpadOs'),
+    'Audio engine must implement HTML5 Audio + Web Audio buffer hybrid playback, iOS/iframe fetch support, smooth fade-in/fade-out transitions, and synth fallback',
+  );
 
   // 3. 36 Innate Birth Talents ("1 in 8 Billion") & Gameplay Integration
   assert.equal(BIRTH_TALENTS_CATALOG.length, 36);
@@ -1788,7 +1832,13 @@ function testMassiveStudioAudioAndBirthTalents(): void {
 
   const settingsSrc = fs.readFileSync('src/ui/SettingsModal.tsx', 'utf8');
   assert.ok(settingsSrc.includes('Auto Fit') && settingsSrc.includes('Manual'), 'SettingsModal must support Auto vs Manual scale');
-  assert.ok(settingsSrc.includes('MUSIC_CATALOG') && settingsSrc.includes('setAudioMode'), 'SettingsModal must include 16-bit Chiptune Jukebox controls');
+  assert.ok(
+    settingsSrc.includes('MUSIC_CATALOG') &&
+      settingsSrc.includes('setAudioMode') &&
+      settingsSrc.includes('togglePause') &&
+      settingsSrc.includes('REAL AUDIO MP3'),
+    'SettingsModal must include Stadium & 16-Bit Jukebox controls with real MP3 indicator and Play/Pause',
+  );
 
   const createSrc = fs.readFileSync('src/ui/pages/CreatePlayerPage.tsx', 'utf8');
   assert.ok(createSrc.includes('hairHighlight') && createSrc.includes('offPitchOutfit') && createSrc.includes('wristGear'));

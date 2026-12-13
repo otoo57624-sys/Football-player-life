@@ -20,8 +20,20 @@ type SettingsModalProps = {
   onReturnToTitle?: () => void;
 };
 
+function formatSeconds(sec: number): string {
+  if (!Number.isFinite(sec) || sec <= 0) return '0:00';
+  const total = Math.floor(sec);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 const MOOD_FILTERS: { id: 'all' | MusicMood; en: string; th: string }[] = [
-  { id: 'all', en: 'All (30)', th: 'ทั้งหมด (30)' },
+  {
+    id: 'all',
+    en: `All (${MUSIC_CATALOG.length})`,
+    th: `ทั้งหมด (${MUSIC_CATALOG.length})`,
+  },
   { id: 'title_anthem', ...MUSIC_MOOD_LABELS.title_anthem },
   { id: 'hub_upbeat', ...MUSIC_MOOD_LABELS.hub_upbeat },
   { id: 'training_drive', ...MUSIC_MOOD_LABELS.training_drive },
@@ -50,7 +62,16 @@ export function GlobalSettingsButton({
 
   useEffect(() => {
     if (!open) return;
-    return pixelAudio.subscribe(() => setAudioTick((v) => v + 1));
+    const unsub = pixelAudio.subscribe(() => setAudioTick((v) => v + 1));
+    const progressTimer = window.setInterval(() => {
+      if (pixelAudio.isRealAudioActive()) {
+        setAudioTick((v) => v + 1);
+      }
+    }, 500);
+    return () => {
+      unsub();
+      window.clearInterval(progressTimer);
+    };
   }, [open]);
 
   const setLang = (language: Language) => {
@@ -84,6 +105,7 @@ export function GlobalSettingsButton({
 
   const playbackState = pixelAudio.getPlaybackState();
   const currentTrack = pixelAudio.getCurrentTrack();
+  const trackProgress = pixelAudio.getTrackProgress();
   const audioMode = settings.audioMode ?? playbackState.audioMode;
   const loopMode = settings.jukeboxLoop ?? playbackState.loopMode;
 
@@ -335,14 +357,14 @@ export function GlobalSettingsButton({
               </div>
             </div>
 
-            {/* 16-Bit Chiptune Jukebox (30 Tracks, Auto Mood vs Manual Select) */}
+            {/* Stadium & 16-Bit Jukebox (Real MP3 Audio + 30 Original Chiptune Tracks) */}
             <div className="pixel-panel-dark p-3 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5">
                   <PixelIcon id="music" size={16} />
                   <span className="text-xs font-bold text-amber-300">
                     {enforceThaiBilateralSpacing(
-                      tr(lang, '16-Bit Chiptune Jukebox', 'เครื่องเล่นเพลง 16-Bit Chiptune'),
+                      tr(lang, 'Stadium & 16-Bit Jukebox', 'เครื่องเล่นเพลงสนาม & 16-Bit Jukebox'),
                     )}
                   </span>
                 </div>
@@ -359,7 +381,7 @@ export function GlobalSettingsButton({
                       audioMode === 'auto' ? 'pixel-btn-emerald' : 'pixel-btn-slate'
                     }`}
                   >
-                    {tr(lang, 'Auto Mood', 'เปลี่ยนตามบรรยากาศ')}
+                    {tr(lang, 'Auto Mood', 'Auto Mood (เปลี่ยนตามฉาก)')}
                   </button>
                   <button
                     type="button"
@@ -396,16 +418,46 @@ export function GlobalSettingsButton({
                 </div>
               </div>
 
-              {/* Now Playing Bar + Prev/Next */}
+              <p className="text-[10px] text-slate-300 leading-relaxed">
+                {enforceThaiBilateralSpacing(
+                  tr(
+                    lang,
+                    'Auto Mood plays the real main anthem on main screens and automatically falls back to 16-bit synth in scenes without MP3 files.',
+                    'โหมด Auto Mood จะเล่นเพลงหลักฉบับจริงในฉากหลัก และใช้เพลงสังเคราะห์ 16-Bit สำรองอัตโนมัติในฉากที่ยังไม่มีไฟล์เพลง',
+                  ),
+                )}
+              </p>
+
+              {/* Now Playing Bar + Play/Pause + Prev/Next */}
               <div className="bg-slate-950/90 border border-sky-400/35 px-2.5 py-2 flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="text-[10px] text-sky-300 font-bold">
-                    {tr(
-                      lang,
-                      MUSIC_MOOD_LABELS[currentTrack.mood].en,
-                      MUSIC_MOOD_LABELS[currentTrack.mood].th,
-                    )}{' '}
-                    · {currentTrack.bpm} BPM
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-sky-300 font-bold">
+                    <span
+                      className={`px-1.5 py-0.5 border text-[9px] font-bold uppercase ${
+                        playbackState.loadingRealAudio
+                          ? 'bg-amber-950/80 border-amber-400 text-amber-200 animate-pulse'
+                          : playbackState.usingRealAudio
+                            ? 'bg-emerald-950/80 border-emerald-400 text-emerald-300'
+                            : 'bg-indigo-950/80 border-sky-400/60 text-sky-200'
+                      }`}
+                    >
+                      {playbackState.loadingRealAudio
+                        ? tr(lang, 'LOADING MP3...', 'กำลังโหลด MP3...')
+                        : playbackState.usingRealAudio
+                          ? tr(lang, 'REAL AUDIO MP3', 'ไฟล์เพลงจริง MP3')
+                          : tr(lang, '16-BIT SYNTH', 'สังเคราะห์ 16-Bit')}
+                    </span>
+                    <span>
+                      {tr(
+                        lang,
+                        MUSIC_MOOD_LABELS[currentTrack.mood].en,
+                        MUSIC_MOOD_LABELS[currentTrack.mood].th,
+                      )}{' '}
+                      ·{' '}
+                      {playbackState.usingRealAudio && trackProgress.duration > 0
+                        ? `${formatSeconds(trackProgress.currentTime)} / ${formatSeconds(trackProgress.duration)}`
+                        : `${currentTrack.bpm} BPM`}
+                    </span>
                   </div>
                   <div className="text-xs font-bold text-amber-200 truncate">
                     {getTrackTitle(currentTrack, lang)}
@@ -415,7 +467,6 @@ export function GlobalSettingsButton({
                   <button
                     type="button"
                     onClick={() => {
-                      pixelAudio.unlock();
                       pixelAudio.playSfx('click');
                       const id = pixelAudio.prevTrack();
                       onUpdate({ ...settings, selectedTrackId: id });
@@ -428,7 +479,20 @@ export function GlobalSettingsButton({
                   <button
                     type="button"
                     onClick={() => {
-                      pixelAudio.unlock();
+                      pixelAudio.playSfx('click');
+                      pixelAudio.togglePause();
+                    }}
+                    className={`pixel-btn px-2.5 py-1 text-[10px] font-bold ${
+                      playbackState.paused ? 'pixel-btn-emerald' : 'pixel-btn-gold'
+                    }`}
+                  >
+                    {playbackState.paused
+                      ? tr(lang, 'Play', 'เล่น')
+                      : tr(lang, 'Pause', 'พัก')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
                       pixelAudio.playSfx('click');
                       const id = pixelAudio.nextTrack();
                       onUpdate({ ...settings, selectedTrackId: id });
@@ -460,15 +524,15 @@ export function GlobalSettingsButton({
                 ))}
               </div>
 
-              <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
+              <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
                 {filteredTracks.map((trk, idx) => {
                   const isActive = trk.id === currentTrack.id;
+                  const hasRealAudio = Boolean(trk.audioSrc);
                   return (
                     <button
                       key={trk.id}
                       type="button"
                       onClick={() => {
-                        pixelAudio.unlock();
                         pixelAudio.playSfx('click');
                         pixelAudio.setAudioMode('manual');
                         pixelAudio.selectTrack(trk.id);
@@ -481,14 +545,25 @@ export function GlobalSettingsButton({
                       className={`w-full text-left px-2.5 py-1.5 border text-xs flex items-center justify-between gap-2 transition-colors ${
                         isActive
                           ? 'bg-amber-950/60 border-amber-400 text-amber-200 font-bold'
-                          : 'bg-slate-950/65 border-slate-800 text-slate-300 hover:border-sky-400/50'
+                          : hasRealAudio
+                            ? 'bg-emerald-950/35 border-emerald-500/45 text-emerald-100 hover:border-amber-400/70'
+                            : 'bg-slate-950/65 border-slate-800 text-slate-300 hover:border-sky-400/50'
                       }`}
                     >
-                      <span className="truncate">
-                        {idx + 1}. {getTrackTitle(trk, lang)}
+                      <span className="truncate flex items-center gap-1.5">
+                        {hasRealAudio && (
+                          <span className="px-1 py-0.5 text-[9px] font-bold bg-emerald-600/35 border border-emerald-400 text-emerald-200 shrink-0">
+                            MP3
+                          </span>
+                        )}
+                        <span className="truncate">
+                          {idx + 1}. {getTrackTitle(trk, lang)}
+                        </span>
                       </span>
                       <span className="text-[10px] text-slate-400 shrink-0 tabular-nums">
-                        {trk.bpm} BPM
+                        {hasRealAudio
+                          ? tr(lang, 'Real Song', 'ไฟล์เพลงจริง')
+                          : `${trk.bpm} BPM`}
                       </span>
                     </button>
                   );

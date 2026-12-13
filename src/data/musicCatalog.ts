@@ -9,6 +9,8 @@ export type MusicTrackSpec = {
   titleEn: string;
   titleTh: string;
   bpm: number;
+  audioSrc?: string;
+  isMainTheme?: boolean;
   leadWave: ChiptuneWave;
   harmonyWave: ChiptuneWave;
   bassWave: ChiptuneWave;
@@ -30,14 +32,32 @@ export const MUSIC_MOOD_LABELS: Record<MusicMood, { en: string; th: string }> = 
   triumph_legacy: { en: 'Hall of Fame', th: 'เกียรติยศตำนาน' },
 };
 
-// 30 distinct original 16-bit multi-channel chiptune tracks
+// 31 tracks: 1 real vocal anthem MP3 + 30 original 16-bit multi-channel chiptune tracks
 export const MUSIC_CATALOG: MusicTrackSpec[] = [
-  // --- TITLE ANTHEM (4 tracks) ---
+  // --- REAL AUDIO MAIN ANTHEM (Auto Mood Primary Theme) ---
+  {
+    id: 'bgm_one_in_8b_anthem',
+    mood: 'title_anthem',
+    titleEn: 'One in 8 Billion (Original Anthem)',
+    titleTh: '1 ใน 8 พันล้าน (เพลงหลักฉบับจริง)',
+    bpm: 124,
+    audioSrc: './audio/one_in_8_billion.mp3',
+    isMainTheme: true,
+    leadWave: 'square',
+    harmonyWave: 'triangle',
+    bassWave: 'triangle',
+    lead: [64, 67, 71, 76, 74, 71, 69, 67, 64, 67, 71, 74, 72, 71, 69, 67],
+    harmony: [52, 55, 59, 64, 62, 59, 57, 55, 52, 55, 59, 62, 60, 59, 57, 55],
+    bass: [40, 0, 40, 47, 43, 0, 45, 43, 40, 0, 47, 50, 48, 47, 45, 43],
+    drums: 'K.H.S.H.K.H.S.HK',
+  },
+
+  // --- TITLE ANTHEM (4 chiptune tracks) ---
   {
     id: 'bgm_one_in_8b',
     mood: 'title_anthem',
-    titleEn: 'One in Eight Billion',
-    titleTh: 'หนึ่งเดียวในแปดพันล้าน',
+    titleEn: 'One in Eight Billion (16-Bit)',
+    titleTh: 'หนึ่งเดียวในแปดพันล้าน (16-Bit)',
     bpm: 132,
     leadWave: 'square',
     harmonyWave: 'triangle',
@@ -469,6 +489,11 @@ export const MUSIC_CATALOG: MusicTrackSpec[] = [
 
 export function getTracksByMood(mood: MusicMood): MusicTrackSpec[] {
   return MUSIC_CATALOG.filter((t) => t.mood === mood);
+}
+
+export function getAutoMoodPrimaryTrack(mood: MusicMood): MusicTrackSpec {
+  const pool = getTracksByMood(mood);
+  return pool.find((t) => Boolean(t.audioSrc)) ?? pool[0] ?? MUSIC_CATALOG[0]!;
 }
 
 export function findMusicTrack(id: string | undefined): MusicTrackSpec {

@@ -65,7 +65,7 @@ const DEFAULT_SETTINGS: SettingsState = {
   reducedMotion: false,
   audioMode: 'auto',
   jukeboxLoop: 'playlist',
-  selectedTrackId: 'bgm_one_in_8b',
+  selectedTrackId: 'bgm_one_in_8b_anthem',
 };
 
 function computeAutoFitScale(width: number, height: number): number {
@@ -186,7 +186,28 @@ export function App() {
   }, [settings]);
 
   useEffect(() => {
-    if (screen === 'TITLE') {
+    if (typeof window === 'undefined') return;
+    pixelAudio.prefetchMainTheme();
+    const handleFirstGesture = () => {
+      pixelAudio.unlock();
+      if (pixelAudio.isUnlocked() && !pixelAudio.hasPendingUnlockPlay()) {
+        window.removeEventListener('click', handleFirstGesture, true);
+        window.removeEventListener('touchend', handleFirstGesture, true);
+        window.removeEventListener('keydown', handleFirstGesture, true);
+      }
+    };
+    window.addEventListener('click', handleFirstGesture, { passive: true, capture: true });
+    window.addEventListener('touchend', handleFirstGesture, { passive: true, capture: true });
+    window.addEventListener('keydown', handleFirstGesture, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener('click', handleFirstGesture, true);
+      window.removeEventListener('touchend', handleFirstGesture, true);
+      window.removeEventListener('keydown', handleFirstGesture, true);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (screen === 'TITLE' || screen === 'CREATE') {
       pixelAudio.setMood('title_anthem');
     } else if (screen === 'HALL_OF_FAME' || screen === 'ENDING') {
       pixelAudio.setMood('triumph_legacy');
