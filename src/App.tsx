@@ -226,6 +226,7 @@ export function App() {
     appearance: AppearanceConfig;
     birth: BirthDestiny;
     difficultyMode?: DifficultyMode;
+    innateSignatureMoveId?: string;
   }) => {
     const newWorld = generateWorldUniverse(params.birth.seed, params.gender, params.birth);
     const newPlayer = createInitialPlayerState({ ...params, world: newWorld });

@@ -1,0 +1,108 @@
+# MASTER PROMPT: `50` SIGNATURE MOVES (`ท่าไม้ตายประจำตัว`) ACROSS ALL POSITIONS — GATCHA-STYLE CREATION ROLL & IN-MATCH CLUTCH CHOICE INTEGRATION
+
+**QUALITY & ARCHITECTURAL MANDATE FOR THE AI ENGINEER:**
+Inspect `src/data/birthTalentsCatalog.ts`, `src/ui/pages/CreatePlayerPage.tsx`, `src/engine/matchEngine.ts`, `src/engine/matchTacticsEngine.ts`, `src/ui/pages/MatchPage.tsx`, `src/ui/HeroicCutInOverlay.tsx`, `src/ui/PixelIcon.tsx`, `src/engine/audio.ts`, and `src/data/i18n.ts` first.
+You are expanding a mature `TypeScript` + `React` `16`-bit football career simulation (`Football-player-life`). **Preserve all existing career mechanics, `104` national teams, `150+` life events, `Dream Team`, `Living Locker Room`, `Polaroid` scrapbook, manager mode, `100%` Thai/English bilingual parity, zero Unicode emojis, and passing `npm run typecheck`, `npm run build`, and `src/tests/runTests.ts` tests.**
+
+---
+
+## 1. DESIGN `50` ORIGINAL `16`-BIT SIGNATURE MOVES ACROSS ALL `5` ROLES (`src/data/signatureMovesCatalog.ts`)
+
+Create a dedicated, strongly typed catalog of **`50` distinct, original `16`-bit Signature Moves (`ท่าไม้ตายประจำตัว`)** spanning every role on the pitch (`10` Shooting/Finishing, `10` Dribbling/Skill, `10` Passing/Playmaking, `10` Defending/Tackling, and `10` Goalkeeping/Distribution), each with:
+- `id`, `nameTh`, `nameEn`, `category` (`SHOOTING` | `DRIBBLING` | `PASSING` | `DEFENDING` | `GOALTENDING`), `rarity` (`COMMON` | `RARE` | `EPIC` | `MYTHIC`), `compatiblePositions` (`FWD` / `MID` / `DEF` / `GK` / `ALL`), `staminaCost`, `cooldownMinutes`, `descriptionTh`, `descriptionEn`, `cutInEffectType` (`FLAME_VOLLEY` | `LIGHTNING_DASH` | `GOLDEN_THREAD` | `IRON_WALL` | `METEOR_SAVE`), and `sfxProfile`.
+
+### Complete `50` Signature Moves Roster (`10` Per Category):
+
+1. **SHOOTING & FINISHING (`10` ท่า — สำหรับกองหน้าและตัวรุก):**
+   1. `Crimson Knuckle Drive (ลูกยิงส่ายเพลิงกัลป์)` — Unpredictable dipping long-range knuckleball.
+   2. `Bangkok Bicycle Eclipse (จักรยานอากาศจันทร์ดับ)` — Acrobatic overhead scissor kick inside the box.
+   3. `Trivela Ghost Curve (ไซด์ก้อยวิญญาณหลอน)` — Outside-boot curling shot bending away from the keeper.
+   4. `Thunderbolt First-Time Volley (วอลเลย์สายฟ้าฟาด)` — Unstoppable one-touch volley off a high cross.
+   5. `Panenka Ice Chip (ชิปปาเนนก้าเยือกแข็ง)` — Cheeky central lofted chip over a diving goalkeeper.
+   6. `Zero-Angle Scorpion Sting (หางแมงป่องมุมอับ)` — Back-heel/scorpion flick from an impossible acute angle.
+   7. `Twin-Step Power Cannon (ปืนใหญ่สองจังหวะ)` — Heavy thunderous strike after a sharp half-turn.
+   8. `Low-Driven Serpent Strike (ลูกยิงเลียดอสรพิษ)` — Razor-low daisy-cutter through crowded defenders' legs.
+   9. `Header of the Sky King (โขกพญายมเวหา)` — Towering leap header powering the ball downward into the corner.
+   10. `Last-Breath Diving Finisher (พุ่งชาร์จลมหายใจสุดท้าย)` — Full-stretch sliding finish on a loose rebound.
+
+2. **DRIBBLING & BREAKTHROUGH (`10` ท่า — สำหรับปีก กองกลางตัวรุก และกองหน้า):**
+   11. `Phantom Elastico Flip (อีลาสติโก้พริบตา)` — Lightning inside-outside snake dribble leaving defenders frozen.
+   12. `Siam Elephant Charge (ช้างสารทะลวงฟัน)` — Explosive physical shoulder-drop burst straight through two markers.
+   13. `360 Roulette Mirage (หมุนตัว 360 องศาภาพลวงตา)` — Silky Marseille turn spinning past pressing midfielders.
+   14. `Nutmeg Shadow Slip (ลอดดากเงาพราย)` — Quick sole-roll nutmeg through an onrushing defender's legs.
+   15. `Rainbow Arc Flick (กระดกข้ามหัวรุ้งกินน้ำ)` — Audacious heel-flick lob over a defender in tight space.
+   16. `Zero-Gravity First Touch (จับบอลแรกไร้แรงโน้มถ่วง)` — Cushioning a 40-yard aerial pass dead at full sprint.
+   17. `Sideline Turbo Afterburner (สปีดนรกริมเส้น)` — Knock-and-run touchline acceleration past the fullback.
+   18. `Stop-and-Go Pendulum Feint (โยกหลอกลูกตุ้มมรณะ)` — Sudden dead-stop freeze followed by an explosive cut inside.
+   19. `Backheel Wall-Pass Spark (ตอกส้นชิ่งประกายไฟ)` — Blind backheel flick to trigger a rapid 1-2 breakthrough.
+   20. `Solo Slalom Maestro (โซโล่เดี่ยวผ่าดงแข้ง)` — Weaving past three consecutive challenges from midfield into the box.
+
+3. **PASSING & PLAYMAKING (`10` ท่า — สำหรับกองกลาง ริมเส้น และตัวทำเกม):**
+   21. `Golden Thread Through-Ball (คิลเลอร์พาสเส้นด้ายทองคำ)` — Laser-guided ground pass splitting the entire backline.
+   22. `No-Look Phantom Assist (จ่ายไม่มองทะลุมิติ)` — Disguised no-look pass fooling both defenders and goalkeeper.
+   23. `60-Meter Satellite Ping (วางบอลยาวดาวเทียม 60 เมตร)` — Pinpoint diagonal aerial switch onto the winger's stride.
+   24. `Whipped Whip-Cross Hurricane (เปิดโค้งพายุหมุน)` — Early curling cross bending violently into the six-yard corridor.
+   25. `Outside-Boot Trivela Laser (ดีดไซด์ก้อยผ่าแนวรับ)` — Bending outside-foot pass around a compact low block.
+   26. `Tiki-Taka Metronome One-Touch (ชิ่งจังหวะเดียวดั่งนาฬิกา)` — Instantaneous one-touch triangle pass breaking high press.
+   27. `Lobbed Chip Over the Wall (ตักบอลข้ามกำแพงมนุษย์)` — Delicate chipped loft over a static offside trap.
+   28. `Cutback Architect's Blueprint (ตบเข้ากลางพิมพ์เขียวเซียน)` — Composed byline pullback finding the late-arriving midfielder.
+   29. `Dead-Ball Knuckle Free-Kick (ฟรีคิกใบไม้ร่วงปลิดวิญญาณ)` — Signature set-piece strike dipping wickedly over the wall.
+   30. `Captain's Tempo Rally (บัญชาเกมปลุกใจทั้งสนาม)` — Mid-match rhythmic distribution that boosts entire team morale and passing flow.
+
+4. **DEFENDING & TACKLING (`10` ท่า — สำหรับกองหลังและกองกลางตัวรับ):**
+   31. `Clean Scissor Slide Tackle (สไลด์กรรไกรตัดบอลใสสะอาด)` — Millimeter-accurate sliding tackle winning the ball cleanly without a foul.
+   32. `Iron Wall Body Block (กำแพงเหล็กสละชีพ)` — Brave full-body block throwing yourself in front of a point-blank shot.
+   33. `Predator Interception Read (อ่านทางดักตัดบอลพยัคฆ์)` — Anticipating the opponent's pass lane to launch an instant counterattack.
+   34. `Goal-Line Acrobat Clearance (สกัดจากเส้นประตูสุดมหัศจรรย์)` — Desperate overhead/sliding clearance right on the goal line!
+   35. `Titan Shoulder Duel (เบียดปะทะไหล่ยักษ์ไททัน)` — Legal, dominant physical shield dispossessing a stronger striker.
+   36. `Offside Trap Command (เช็กล้ำหน้าสั่งตาย)` — Perfectly timed defensive line step catching the attacker offside.
+   37. `Aerial Fortress Header (โหม่งเคลียร์ป้อมปราการเวหา)` — Dominating a crowded corner kick to clear danger past halfway.
+   38. `Last-Man Recovery Sprint (สปีดนรกไล่กวดตัวสุดท้าย)` — Catching a breakaway striker from behind to poke the ball away cleanly.
+   39. `Tactical Press Trap (บีบเพรสซิ่งกับดักมรณะ)` — Pinning the ball carrier to the touchline and forcing a turnover.
+   40. `Shield & Calm Turnout (บังบอลพลิกหนีเยือกเย็น)` — Absorbing heavy pressure in your own box and calmly turning out of trouble.
+
+5. **GOALKEEPING & DISTRIBUTION (`10` ท่า — สำหรับผู้รักษาประตู และจังหวะผู้รักษาประตูทีม):**
+   41. `Spider-Web Top-Corner Flight (เหินเวหาปัดสามเหลี่ยมแมงมุม)` — Full-stretch fingertip save turning a top-corner rocket onto the bar.
+   42. `Point-Blank Reflex Wall (ปฏิกิริยาเทพเซฟเผาขน)` — Instinctive reaction stop from three yards out.
+   43. `1v1 Starfish Spread (กางแขนปลาดาวปิดมุมดวลเดี่ยว)` — Fearless rush closing down a one-on-one striker.
+   44. `Double-Save Phoenix Rise (ซูเปอร์เซฟสองจังหวะนกฟีนิกซ์)` — Parrying the initial shot and immediately springing up to deny the rebound!
+   45. `Penalty Mind-Game Glare (จ้องตาสะกดจิตจุดโทษ)` — Psychological mind-game dive predicting the penalty taker's corner.
+   46. `Sweeper-Keeper Outrush (ผู้รักษาประตูตัวกวาดพุ่งตัดบอล)` — Racing outside the penalty area to head/clear a dangerous through-ball.
+   47. `Cross-Claiming Sky Catch (กระโดดคว้าบอลกลางอากาศไร้ที่ติ)` — Plucking a dangerous corner kick cleanly amid heavy traffic.
+   48. `Side-Volley Counter Launch (เตะสวนกลับเร็วเปิดเกมรุก)` — Instant razor-flat side-volley kick launching a 1v1 counterattack.
+   49. `60-Yard Javelin Throw (ขว้างบอลไกลพุ่งหลาว 60 หลา)` — Rocket overarm throw hitting a sprinting winger past midfield.
+   50. `Iron Glove Penalty Box Aura (ออร่าถุงมือเหล็กข่มขวัญกองหน้า)` — Commanding presence that rattles opposing strikers' composure in the box.
+
+---
+
+## 2. CHARACTER CREATION ROLL: TALENT + SIGNATURE MOVE (`สุ่มได้ตั้งแต่หน้าสร้างตัวละครร่วมกับพรสวรรค์`)
+
+Upgrade `src/ui/pages/CreatePlayerPage.tsx` and `src/engine/careerEngine.ts` so **every player starts their career with BOTH a Birth Talent (`พรสวรรค์ติดตัว`) AND an innate Signature Move (`ท่าไม้ตายประจำตัว`)**:
+
+1. **Integrated Creation Gacha Roll (`ปุ่มสุ่มชะตาชีวิต & ท่าไม้ตาย`):**
+   - When rolling/re-rolling character destiny on `CreatePlayerPage.tsx`, roll **both** a Birth Talent and a Signature Move weighted toward the player's chosen position (`FWD`, `MID`, `DEF`, or `GK`)—with rare chances (`12%` Rare, `4%` Epic, `1%` Mythic) for legendary signature moves!
+   - Also allow players to **lock/re-roll** or inspect a sleek **`16`-Bit Signature Move Card** right next to the Birth Talent card on `CreatePlayerPage.tsx`, showing its category icon, rarity border (`Bronze / Silver / Gold / Prismatic`), stamina cost, and tactical effect.
+2. **Unlocking Additional Signature Moves Later in Career:**
+   - Players can equip up to **`3` Signature Moves** in their Career Hub (`ท่าไม้ตายที่ติดตั้ง 1/3`), unlocking new ones later via high-level training milestones, legendary mentors, or `Dream Team` camp events!
+
+---
+
+## 3. IN-MATCH CLUTCH CHOICE INTEGRATION (`โผล่ขึ้นมาให้เลือกกดใช้คู่กับตัวเลือกปกติระหว่างแข่ง`)
+
+Integrate Signature Moves seamlessly into **`src/engine/matchEngine.ts` and `src/ui/pages/MatchPage.tsx`**:
+
+1. **Contextual Clutch Moment Appearance:**
+   - During live interactive match key moments (`จังหวะสำคัญในเกม` — attacking breakthrough, free-kick/penalty, midfield build-up, defensive 1v1 crisis, or goalkeeper save moment), if the player has an equipped Signature Move matching the situation and enough stamina/cooldown ready:
+     - Display the Signature Move as a **special glowing gold/prismatic tactical option right alongside the normal `2–3` match choices** (e.g., normal choices `"ยิงเล่นทางเสาไกล"`, `"จ่ายให้เพื่อนที่ว่าง"` + special glowing option **`[ท่าไม้ตาย] ลูกยิงส่ายเพลิงกัลป์ • ใช้พลังกาย 12`**)!
+   - **Pure Narrative Suspense:** Just like life events, do **not** spoil exact win percentages on the button—let the player decide whether to spend stamina on their Signature Move or play it safe with standard options!
+2. **Heroic `16`-Bit Cut-In & Dynamic Commentary (`HeroicCutInOverlay.tsx` & `audio.ts`):**
+   - Triggering a Signature Move fires a **bespoke `0.9s` `16`-bit Heroic Cut-In flash** (`ภาพพอร์ตเทรตนักเตะพร้อมเอฟเฟกต์ไฟ/สายฟ้า/ด้ายทองคำ/กำแพงเหล็ก`) + synthesized chiptune power-chord/whoosh SFX (`audio.ts`) + dramatic Thai/English match commentary describing the exact move in action!
+   - Even if a move is miraculously saved or blocked, generate thrilling commentary (`"ลูกยิงส่ายเพลิงกัลป์พุ่งแหวกอากาศชนคานสนั่นสนาม!"`) rather than a generic miss message.
+
+---
+
+## 4. STRICT PRESERVATION & VERIFICATION
+
+- Maintain **zero Unicode emojis anywhere** (all move category badges, rarity stars, cut-in effects, and icons must be bespoke `16`-bit pixel SVG/Canvas art).
+- Maintain **100% Thai/English bilingual parity** with **strict spaces both before and after every number and English/Latin word inside Thai strings**.
+- Run `npm run typecheck`, `npm run build`, and `node --import tsx src/tests/runTests.ts` and verify zero errors before updating `PROGRESS.md`.

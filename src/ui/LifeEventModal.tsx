@@ -6,6 +6,11 @@ import {
   getAttributeLabel,
   tr,
 } from '../data/i18n';
+import {
+  SIGNATURE_CATEGORY_LABELS,
+  SIGNATURE_RARITY_STYLES,
+  getSignatureMoveById,
+} from '../data/signatureMovesCatalog';
 import { PLAYSTYLE_TRAITS } from '../data/worldCatalog';
 import { pixelAudio } from '../engine/audio';
 import {
@@ -54,6 +59,9 @@ export function LifeEventModal({
   const catPair = EVENT_CATEGORY_LABELS[event.category];
   const unlockedTraitObj = resolvedResult?.unlockedTrait
     ? PLAYSTYLE_TRAITS.find((t) => t.id === resolvedResult.unlockedTrait)
+    : undefined;
+  const unlockedSigMove = resolvedResult?.unlockedSignatureMoveId
+    ? getSignatureMoveById(resolvedResult.unlockedSignatureMoveId)
     : undefined;
 
   const handleChoiceClick = (
@@ -340,6 +348,33 @@ export function LifeEventModal({
                   </span>
                 </div>
               )}
+
+              {/* Unlocked Signature Move Highlight */}
+              {unlockedSigMove && (() => {
+                const catMeta = SIGNATURE_CATEGORY_LABELS[unlockedSigMove.category];
+                const rarMeta = SIGNATURE_RARITY_STYLES[unlockedSigMove.rarity];
+                return (
+                  <div className={`${rarMeta.panelClass} ${rarMeta.glowClass} p-3 flex items-center gap-2.5`}>
+                    <PixelIcon id={catMeta.icon} size={22} className="shrink-0" />
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={`text-[9px] font-bold px-1.5 py-0.5 border ${rarMeta.badgeClass}`}>
+                          {tr(language, rarMeta.labelEn, rarMeta.labelTh)}
+                        </span>
+                        <span className="text-[10px] font-bold text-amber-300">
+                          {tr(language, 'NEW SIGNATURE MOVE!', 'ปลดล็อกท่าไม้ตายใหม่!')}
+                        </span>
+                      </div>
+                      <p className="text-xs sm:text-sm font-bold text-white truncate">
+                        {tr(language, unlockedSigMove.nameEn, unlockedSigMove.nameTh)}
+                      </p>
+                      <p className="text-[11px] text-slate-200 leading-snug">
+                        {tr(language, unlockedSigMove.descriptionEn, unlockedSigMove.descriptionTh)}
+                      </p>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Continue Button */}
               <button

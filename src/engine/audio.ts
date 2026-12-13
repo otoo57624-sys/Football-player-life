@@ -31,7 +31,12 @@ export type SfxKind =
   | 'celebrate'
   | 'cutin_goal'
   | 'cutin_assist'
-  | 'cutin_save';
+  | 'cutin_save'
+  | 'sig_flame'
+  | 'sig_lightning'
+  | 'sig_thread'
+  | 'sig_wall'
+  | 'sig_meteor';
 
 function midiToFreq(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
@@ -552,6 +557,50 @@ class PixelAudioEngine {
         tone('square', 659.25, 659.25, 0.11, 0.14, 0.9);
         tone('square', 987.77, 987.77, 0.38, 0.24, 1.0);
         noiseBurst(0.75, 980, 0.88);
+        break;
+      case 'sig_flame':
+        // Whoosh + roaring fire crackle + blazing D-major chiptune power-chord
+        noiseBurst(0.22, 950, 0.88);
+        tone('sawtooth', 146.83, 146.83, 0.45, 0.12, 0.72);
+        tone('square', 293.66, 293.66, 0.42, 0.12, 0.82);
+        tone('square', 440, 440, 0.4, 0.14, 0.85);
+        tone('square', 587.33, 1174.66, 0.34, 0.2, 0.95);
+        noiseBurst(0.58, 1650, 0.92);
+        break;
+      case 'sig_lightning':
+        // Rapid cyan arc zaps + high-voltage A-fifth power-chord
+        tone('square', 1760, 440, 0.06, 0, 0.9);
+        tone('square', 1975.5, 659.25, 0.06, 0.06, 0.92);
+        noiseBurst(0.18, 3200, 0.82);
+        tone('sawtooth', 220, 220, 0.38, 0.12, 0.65);
+        tone('square', 440, 440, 0.36, 0.12, 0.88);
+        tone('square', 659.25, 1318.5, 0.3, 0.15, 0.95);
+        break;
+      case 'sig_thread':
+        // Radiant compass shimmer + golden C-major 9th arpeggio power-chord
+        noiseBurst(0.16, 1800, 0.48);
+        tone('triangle', 523.25, 1046.5, 0.12, 0, 0.85);
+        tone('square', 783.99, 783.99, 0.38, 0.08, 0.8);
+        tone('square', 1046.5, 1046.5, 0.38, 0.11, 0.88);
+        tone('triangle', 1318.5, 1318.5, 0.4, 0.15, 0.92);
+        break;
+      case 'sig_wall':
+        // Heavy iron shield seismic slam + metallic clang + G-fifth brass chord
+        tone('triangle', 130, 45, 0.26, 0, 1.2);
+        noiseBurst(0.28, 520, 0.98);
+        tone('square', 196, 196, 0.42, 0.08, 0.85);
+        tone('square', 293.66, 293.66, 0.42, 0.08, 0.85);
+        tone('square', 392, 587.33, 0.34, 0.14, 0.9);
+        tone('triangle', 987.77, 783.99, 0.22, 0.04, 0.6);
+        break;
+      case 'sig_meteor':
+        // Sonic meteor turbine sweep + shockwave boom + triumphant F-power-chord
+        noiseBurst(0.22, 1900, 0.78);
+        tone('triangle', 260, 1040, 0.16, 0, 0.95);
+        tone('sawtooth', 174.61, 174.61, 0.44, 0.14, 0.7);
+        tone('square', 349.23, 349.23, 0.42, 0.14, 0.88);
+        tone('square', 523.25, 1046.5, 0.36, 0.18, 0.95);
+        noiseBurst(0.45, 1350, 0.86);
         break;
       }
     } catch {

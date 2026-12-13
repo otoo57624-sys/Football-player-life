@@ -289,6 +289,65 @@ export type BirthTalent = {
   effects: BirthTalentEffect;
 };
 
+export type SignatureMoveCategory =
+  | 'SHOOTING'
+  | 'DRIBBLING'
+  | 'PASSING'
+  | 'DEFENDING'
+  | 'GOALTENDING';
+
+export type SignatureMoveRarity = 'COMMON' | 'RARE' | 'EPIC' | 'MYTHIC';
+
+export type SignatureMovePositionScope = 'FWD' | 'MID' | 'DEF' | 'GK' | 'ALL';
+
+export type SignatureMoveCutInEffect =
+  | 'FLAME_VOLLEY'
+  | 'LIGHTNING_DASH'
+  | 'GOLDEN_THREAD'
+  | 'IRON_WALL'
+  | 'METEOR_SAVE';
+
+export type SignatureMoveSfxProfile =
+  | 'sig_flame'
+  | 'sig_lightning'
+  | 'sig_thread'
+  | 'sig_wall'
+  | 'sig_meteor';
+
+export type SignatureMove = {
+  id: string;
+  nameTh: string;
+  nameEn: string;
+  category: SignatureMoveCategory;
+  rarity: SignatureMoveRarity;
+  compatiblePositions: SignatureMovePositionScope[];
+  staminaCost: number;
+  cooldownMinutes: number;
+  descriptionTh: string;
+  descriptionEn: string;
+  cutInEffectType: SignatureMoveCutInEffect;
+  sfxProfile: SignatureMoveSfxProfile;
+  baseAction: HighlightActionType;
+  compatibleScenarios: HighlightScenarioType[];
+  powerBonus: number; // hidden clutch bonus applied in match resolution
+};
+
+export type HighlightSignatureOption = {
+  moveId: string;
+  nameEn: string;
+  nameTh: string;
+  category: SignatureMoveCategory;
+  rarity: SignatureMoveRarity;
+  staminaCost: number;
+  cooldownMinutes: number;
+  descriptionEn: string;
+  descriptionTh: string;
+  cutInEffectType: SignatureMoveCutInEffect;
+  sfxProfile: SignatureMoveSfxProfile;
+  baseAction: HighlightActionType;
+  powerBonus: number;
+};
+
 export type BirthDestiny = {
   seed: string;
   nationId: string;
@@ -307,6 +366,7 @@ export type BirthDestiny = {
   academyAccessBoost: number;
   narrativeTag: 'street_survivor' | 'rural_dreamer' | 'working_grit' | 'academy_heir';
   talents?: string[];
+  innateSignatureMoveId?: string;
 };
 
 export type SquadRole = 'prospect' | 'rotation' | 'starter' | 'key_star' | 'captain';
@@ -876,6 +936,7 @@ export type ResolvedLifeEventResult = {
   narrativeEn: string;
   narrativeTh: string;
   unlockedTrait?: PlaystyleTraitId;
+  unlockedSignatureMoveId?: string;
   teammateName?: string;
   teammateBondDelta?: number;
   attributeDeltas?: Partial<Record<keyof Attributes, number>>;
@@ -1083,6 +1144,7 @@ export type HighlightMoment = {
   defenderPressure: number;
   tacticalCue?: MatchTacticalCue;
   options: HighlightOption[];
+  signatureOptions?: HighlightSignatureOption[];
 };
 
 export type PitchPlayerActionState =
@@ -1135,6 +1197,7 @@ export type BallPhysicsState = {
   kind: BallEventKind;
   seq: number;
   durationSec: number;
+  elementalFx?: SignatureMoveCutInEffect;
 };
 
 export type PitchPlayerEntity = {
@@ -1171,9 +1234,10 @@ export type MatchOutcomeAnimation = {
   bannerEn: string;
   bannerTh: string;
   actionKind?: 'power' | 'finesse' | 'chip' | 'pass' | 'tackle' | 'save' | 'foul';
+  elementalFx?: SignatureMoveCutInEffect;
 };
 
-export type HeroicCutInKind = 'player_goal' | 'player_assist' | 'player_save';
+export type HeroicCutInKind = 'player_goal' | 'player_assist' | 'player_save' | 'signature_move';
 
 export type HeroicCutInEvent = {
   id: string;
@@ -1186,6 +1250,12 @@ export type HeroicCutInEvent = {
   actionLabelEn: string;
   actionLabelTh: string;
   isUserHero: true;
+  durationMs?: number;
+  cutInEffectType?: SignatureMoveCutInEffect;
+  sfxProfile?: SignatureMoveSfxProfile;
+  signatureMoveId?: string;
+  signatureOutcome?: 'goal' | 'saved' | 'miss' | 'tackle_won' | 'foul_card' | 'pass_success';
+  rarity?: SignatureMoveRarity;
 };
 
 export type MatchAiTacticalState = {
@@ -1281,6 +1351,8 @@ export type MatchSession = {
   hadLateMiss?: boolean;
   goalAssisterName?: string;
   goalScorerTeammateName?: string;
+  signatureMoveCooldowns?: Record<string, number>;
+  signatureMovesUsed?: number;
 };
 
 export type MatchBanterBubble = {
@@ -1819,6 +1891,8 @@ export type PlayerState = {
   attributes: Attributes;
   equippedTraits: PlaystyleTraitId[];
   unlockedTraits: PlaystyleTraitId[];
+  unlockedSignatureMoves?: string[];
+  equippedSignatureMoves?: string[];
   ovr: number;
   energy: number; // 0..100
   morale: number; // 0..100
@@ -2063,4 +2137,6 @@ export type PixelIconId =
   | 'statue'
   | 'paw'
   | 'chat'
-  | 'camera';
+  | 'camera'
+  | 'flame'
+  | 'gloves';

@@ -12,7 +12,12 @@ import type {
 } from '../engine/types';
 import { usePixelFx } from './PixelFx';
 import { PixelIcon } from './PixelIcon';
-import { APPEARANCE_LIMITS, PixelClubCrest, resolveKitPatternIndex } from './PixelPortrait';
+import {
+  APPEARANCE_LIMITS,
+  PixelClubCrest,
+  PixelPortrait,
+  resolveKitPatternIndex,
+} from './PixelPortrait';
 
 type HeroicCutInOverlayProps = {
   event: HeroicCutInEvent;
@@ -475,15 +480,18 @@ export function HeroicCutInOverlay({
     if (sfxPlayedRef.current !== event.id) {
       sfxPlayedRef.current = event.id;
       const sfx =
-        event.kind === 'player_goal'
-          ? 'cutin_goal'
-          : event.kind === 'player_assist'
-            ? 'cutin_assist'
-            : 'cutin_save';
+        event.kind === 'signature_move'
+          ? event.sfxProfile ?? 'sig_flame'
+          : event.kind === 'player_goal'
+            ? 'cutin_goal'
+            : event.kind === 'player_assist'
+              ? 'cutin_assist'
+              : 'cutin_save';
       pixelAudio.playSfx(sfx);
     }
 
-    const durationMs = reducedMotion ? 1250 : 2550;
+    const baseDuration = event.durationMs ?? (event.kind === 'signature_move' ? 1100 : 2550);
+    const durationMs = reducedMotion ? Math.min(baseDuration, 900) : baseDuration;
     const timer = window.setTimeout(() => {
       if (completedRef.current) return;
       completedRef.current = true;
@@ -508,36 +516,103 @@ export function HeroicCutInOverlay({
 
   const isGoal = event.kind === 'player_goal';
   const isAssist = event.kind === 'player_assist';
+  const isSignature = event.kind === 'signature_move';
+  const sigFx = event.cutInEffectType ?? 'FLAME_VOLLEY';
 
-  const framePalette = isGoal
-    ? {
-        border: 'border-amber-400',
-        badgeBg: 'pixel-panel-gold',
-        accentText: 'text-amber-200',
-        glow: 'shadow-[0_0_50px_rgba(251,191,36,0.45)]',
-        rayColor: '#fde047',
-        stripeBg: '#451a03',
-        progressClass: 'bg-amber-400',
-      }
-    : isAssist
+  const framePalette = isSignature
+    ? sigFx === 'LIGHTNING_DASH'
       ? {
-          border: 'border-sky-400',
-          badgeBg: 'pixel-panel',
-          accentText: 'text-sky-200',
-          glow: 'shadow-[0_0_50px_rgba(56,189,248,0.45)]',
-          rayColor: '#38bdf8',
-          stripeBg: '#0c274d',
-          progressClass: 'bg-sky-400',
+          border: 'border-cyan-300',
+          badgeBg: 'pixel-btn-prismatic',
+          accentText: 'text-slate-950',
+          glow: 'shadow-[0_0_56px_rgba(34,211,238,0.62)]',
+          rimGlow: '0 0 0 3px #22d3ee, 0 0 26px rgba(34, 211, 238, 0.92)',
+          slashA: 'rgba(8, 51, 68, 0.88)',
+          slashB: 'rgba(14, 116, 144, 0.82)',
+          rayColor: '#22d3ee',
+          stripeBg: '#083344',
+          progressClass: 'bg-cyan-300',
         }
-      : {
-          border: 'border-emerald-400',
-          badgeBg: 'pixel-panel-emerald',
-          accentText: 'text-emerald-200',
-          glow: 'shadow-[0_0_50px_rgba(16,185,129,0.45)]',
-          rayColor: '#34d399',
-          stripeBg: '#064e3b',
-          progressClass: 'bg-emerald-400',
-        };
+      : sigFx === 'GOLDEN_THREAD'
+        ? {
+            border: 'border-amber-300',
+            badgeBg: 'pixel-panel-gold',
+            accentText: 'text-amber-100',
+            glow: 'shadow-[0_0_56px_rgba(251,191,36,0.62)]',
+            rimGlow: '0 0 0 3px #facc15, 0 0 26px rgba(251, 191, 36, 0.92)',
+            slashA: 'rgba(69, 26, 3, 0.88)',
+            slashB: 'rgba(146, 64, 14, 0.8)',
+            rayColor: '#facc15',
+            stripeBg: '#451a03',
+            progressClass: 'bg-amber-300',
+          }
+        : sigFx === 'IRON_WALL'
+          ? {
+              border: 'border-emerald-300',
+              badgeBg: 'pixel-panel-emerald',
+              accentText: 'text-emerald-100',
+              glow: 'shadow-[0_0_56px_rgba(52,211,153,0.58)]',
+              rimGlow: '0 0 0 3px #34d399, 0 0 26px rgba(52, 211, 153, 0.9)',
+              slashA: 'rgba(2, 44, 34, 0.88)',
+              slashB: 'rgba(6, 95, 70, 0.82)',
+              rayColor: '#34d399',
+              stripeBg: '#022c22',
+              progressClass: 'bg-emerald-300',
+            }
+          : sigFx === 'METEOR_SAVE'
+            ? {
+                border: 'border-violet-300',
+                badgeBg: 'pixel-panel',
+                accentText: 'text-violet-100',
+                glow: 'shadow-[0_0_58px_rgba(167,139,250,0.62)]',
+                rimGlow: '0 0 0 3px #c4b5fd, 0 0 26px rgba(167, 139, 250, 0.92)',
+                slashA: 'rgba(46, 16, 101, 0.88)',
+                slashB: 'rgba(76, 29, 149, 0.8)',
+                rayColor: '#a78bfa',
+                stripeBg: '#2e1065',
+                progressClass: 'bg-violet-300',
+              }
+            : {
+                border: 'border-rose-400',
+                badgeBg: 'pixel-panel-gold',
+                accentText: 'text-amber-100',
+                glow: 'shadow-[0_0_58px_rgba(251,113,133,0.62)]',
+                rimGlow: '0 0 0 3px #fb7185, 0 0 26px rgba(249, 115, 22, 0.92)',
+                slashA: 'rgba(76, 5, 25, 0.88)',
+                slashB: 'rgba(153, 27, 27, 0.8)',
+                rayColor: '#fb7185',
+                stripeBg: '#4c0519',
+                progressClass: 'bg-rose-400',
+              }
+    : isGoal
+      ? {
+          border: 'border-amber-400',
+          badgeBg: 'pixel-panel-gold',
+          accentText: 'text-amber-200',
+          glow: 'shadow-[0_0_50px_rgba(251,191,36,0.45)]',
+          rayColor: '#fde047',
+          stripeBg: '#451a03',
+          progressClass: 'bg-amber-400',
+        }
+      : isAssist
+        ? {
+            border: 'border-sky-400',
+            badgeBg: 'pixel-panel',
+            accentText: 'text-sky-200',
+            glow: 'shadow-[0_0_50px_rgba(56,189,248,0.45)]',
+            rayColor: '#38bdf8',
+            stripeBg: '#0c274d',
+            progressClass: 'bg-sky-400',
+          }
+        : {
+            border: 'border-emerald-400',
+            badgeBg: 'pixel-panel-emerald',
+            accentText: 'text-emerald-200',
+            glow: 'shadow-[0_0_50px_rgba(16,185,129,0.45)]',
+            rayColor: '#34d399',
+            stripeBg: '#064e3b',
+            progressClass: 'bg-emerald-400',
+          };
 
   // Derive 2 cheering teammate appearances (distinct hair/skin, wearing active team kit)
   const modPos = (v: number, m: number) => ((Math.trunc(v) % m) + m) % m;
@@ -594,10 +669,27 @@ export function HeroicCutInOverlay({
           <div className="flex items-center gap-2">
             <PixelClubCrest club={club} size={26} />
             <PixelIcon
-              id={isGoal ? 'trophy' : isAssist ? 'lightning' : 'shield'}
+              id={
+                isSignature
+                  ? sigFx === 'LIGHTNING_DASH'
+                    ? 'lightning'
+                    : sigFx === 'GOLDEN_THREAD'
+                      ? 'target'
+                      : sigFx === 'IRON_WALL'
+                        ? 'shield'
+                        : sigFx === 'METEOR_SAVE'
+                          ? 'gloves'
+                          : 'flame'
+                  : isGoal
+                    ? 'trophy'
+                    : isAssist
+                      ? 'lightning'
+                      : 'shield'
+              }
               size={18}
             />
             <span className="font-pixel text-[11px] sm:text-xs text-amber-200 tracking-wider">
+              {isSignature ? `${tr(language, 'SIGNATURE', 'ท่าไม้ตาย')} · ` : ''}
               {club.shortCode} · {event.minute}&apos;
             </span>
           </div>
@@ -607,11 +699,63 @@ export function HeroicCutInOverlay({
         </div>
 
         {/* 192x108 Bespoke 16-Bit Pixel-Art Action Cut-In Canvas */}
-        <div className="relative bg-slate-950">
+        <div className="relative bg-slate-950 overflow-hidden">
+          {isSignature && (
+            <>
+              {/* Razor-Sharp Diagonal Manga Slash Panels Slamming Inward */}
+              <div
+                className="pointer-events-none absolute inset-y-0 left-0 w-[60%] z-10 animate-slash-left opacity-80"
+                style={{
+                  background: `linear-gradient(125deg, ${framePalette.slashA ?? '#0f172a'} 0%, transparent 92%)`,
+                  clipPath: 'polygon(0 0, 100% 0, 74% 100%, 0 100%)',
+                }}
+              />
+              <div
+                className="pointer-events-none absolute inset-y-0 right-0 w-[60%] z-10 animate-slash-right opacity-80"
+                style={{
+                  background: `linear-gradient(305deg, ${framePalette.slashB ?? '#1e293b'} 0%, transparent 92%)`,
+                  clipPath: 'polygon(26% 0, 100% 0, 100% 100%, 0 100%)',
+                }}
+              />
+              {/* Continuous Pixel Speed-Lines Overlay */}
+              {!reducedMotion && (
+                <div
+                  className="pointer-events-none absolute inset-y-0 -left-16 -right-16 z-10 opacity-35 animate-speed-lines"
+                  style={{
+                    backgroundImage: `repeating-linear-gradient(90deg, ${framePalette.rayColor} 0px, ${framePalette.rayColor} 12px, transparent 12px, transparent 32px)`,
+                    maskImage: 'linear-gradient(180deg, rgba(0,0,0,0.85) 0%, rgba(0,0,0,0.2) 50%, rgba(0,0,0,0.85) 100%)',
+                  }}
+                />
+              )}
+              {/* Enlarged Player Portrait with Category Rim-Glow */}
+              <div className="pointer-events-none absolute left-3 sm:left-5 top-3 sm:top-4 z-20 animate-slash-left">
+                <div
+                  className="bg-slate-950 p-0.5"
+                  style={{
+                    boxShadow: framePalette.rimGlow ?? `0 0 0 3px ${framePalette.rayColor}`,
+                  }}
+                >
+                  <PixelPortrait
+                    appearance={player.appearance}
+                    kitPrimary={club.primaryColor}
+                    kitSecondary={club.secondaryColor}
+                    kitAccent={club.accentColor}
+                    kitPattern={club.kitPattern}
+                    captain={player.contract.squadRole === 'captain'}
+                    mood="fierce"
+                    size={96}
+                    goldFrame={false}
+                    className="w-16 h-16 sm:w-24 sm:h-24"
+                  />
+                </div>
+              </div>
+            </>
+          )}
+
           <svg
             viewBox="0 0 192 108"
             shapeRendering="crispEdges"
-            className="w-full h-auto block pixelated"
+            className="w-full h-auto block pixelated relative z-10"
             aria-hidden="true"
           >
             {/* Layered Twilight Night Sky with Pixel Dither Horizon */}
@@ -726,7 +870,170 @@ export function HeroicCutInOverlay({
             <rect x={28} y={99} width={2} height={1} fill="#1eb864" />
 
             {/* Scene Backdrop Props */}
-            {isGoal && (
+            {isSignature && (
+              <>
+                {/* Signature Move Dynamic Background Aura + Diagonal Manga Slash Lines */}
+                <rect x={0} y={0} width={192} height={108} fill={framePalette.stripeBg} opacity={0.36} />
+                <polygon points="0,0 72,0 44,108 0,108" fill={framePalette.rayColor} opacity={0.14} />
+                <polygon points="148,0 192,0 192,108 122,108" fill={framePalette.rayColor} opacity={0.14} />
+                <line x1={72} y1={0} x2={44} y2={108} stroke={framePalette.rayColor} strokeWidth={1.5} opacity={0.75} />
+                <line x1={148} y1={0} x2={122} y2={108} stroke="#ffffff" strokeWidth={1} opacity={0.65} />
+
+                {sigFx === 'FLAME_VOLLEY' && (
+                  <g>
+                    {/* Roaring 16-bit Pixel Fire Aura + Swirling Embers + Crackling Ball */}
+                    <rect x={68} y={14} width={44} height={60} fill="#dc2626" opacity={0.28} />
+                    <rect x={73} y={19} width={34} height={50} fill="#f97316" opacity={0.34} />
+                    <rect x={78} y={24} width={24} height={40} fill="#fde047" opacity={0.24} />
+                    <rect x={16} y={40} width={54} height={4} fill="#dc2626" opacity={0.88} />
+                    <rect x={24} y={44} width={68} height={5} fill="#f97316" />
+                    <rect x={44} y={45} width={64} height={3} fill="#fde047" />
+                    <rect x={118} y={32} width={28} height={20} fill="#dc2626" opacity={0.75} />
+                    <rect x={122} y={36} width={22} height={14} fill="#f97316" opacity={0.92} />
+                    <rect x={126} y={39} width={16} height={8} fill="#fde047" />
+                    <rect x={130} y={41} width={10} height={4} fill="#ffffff" />
+                    <PixelTelstarBall x={128} y={40} prefix="sig_flame_ball" />
+                    {[20, 38, 58, 72, 108, 134, 152, 168, 178].map((fx, fi) => (
+                      <rect
+                        key={`flm_${fi}`}
+                        x={fx}
+                        y={22 + ((fi * 11) % 44)}
+                        width={fi % 3 === 0 ? 4 : 3}
+                        height={fi % 2 === 0 ? 6 : 4}
+                        fill={fi % 3 === 0 ? '#fb7185' : fi % 2 === 0 ? '#f97316' : '#fde047'}
+                      />
+                    ))}
+                  </g>
+                )}
+                {sigFx === 'LIGHTNING_DASH' && (
+                  <g>
+                    {/* 3 Rapid Afterimage Ghost Silhouettes + Jagged Cyan-Yellow Lightning Bolts */}
+                    <g opacity={0.18}>
+                      <PixelHeroFigure
+                        x={34}
+                        y={28}
+                        appearance={player.appearance}
+                        kitPrimary="#06b6d4"
+                        kitSecondary="#0891b2"
+                        kitAccent="#ffffff"
+                        kitPattern={club.kitPattern}
+                        captain={false}
+                        pose="assist_point"
+                        scale={1.36}
+                        prefix="sig_ghost_1"
+                      />
+                    </g>
+                    <g opacity={0.28}>
+                      <PixelHeroFigure
+                        x={48}
+                        y={26}
+                        appearance={player.appearance}
+                        kitPrimary="#22d3ee"
+                        kitSecondary="#0284c7"
+                        kitAccent="#fde047"
+                        kitPattern={club.kitPattern}
+                        captain={false}
+                        pose="assist_point"
+                        scale={1.4}
+                        prefix="sig_ghost_2"
+                      />
+                    </g>
+                    <g opacity={0.42}>
+                      <PixelHeroFigure
+                        x={62}
+                        y={25}
+                        appearance={player.appearance}
+                        kitPrimary="#67e8f9"
+                        kitSecondary="#22d3ee"
+                        kitAccent="#ffffff"
+                        kitPattern={club.kitPattern}
+                        captain={false}
+                        pose="assist_point"
+                        scale={1.44}
+                        prefix="sig_ghost_3"
+                      />
+                    </g>
+                    <polygon points="14,14 48,32 36,37 78,56 42,46 52,41" fill="#22d3ee" />
+                    <polygon points="178,12 142,31 153,36 118,54 147,42 138,37" fill="#fde047" />
+                    <polygon points="96,8 108,24 101,26 116,44 103,31 109,28" fill="#ffffff" />
+                    <rect x={14} y={54} width={164} height={2} fill="#67e8f9" opacity={0.85} />
+                    <PixelTelstarBall x={132} y={54} prefix="sig_bolt_ball" />
+                  </g>
+                )}
+                {sigFx === 'GOLDEN_THREAD' && (
+                  <g>
+                    {/* Radiant Rotating Golden Compass Rings + Trajectory Arcs + Star-Dust */}
+                    <g className={reducedMotion ? undefined : 'animate-sig-compass-spin'}>
+                      <circle cx={148} cy={54} r={16} fill="none" stroke="#facc15" strokeWidth={1.5} strokeDasharray="4 3" />
+                      <circle cx={148} cy={54} r={10} fill="none" stroke="#fef08a" strokeWidth={1} strokeDasharray="2 2" />
+                      <rect x={147} y={35} width={2} height={5} fill="#ffffff" />
+                      <rect x={147} y={68} width={2} height={5} fill="#ffffff" />
+                      <rect x={129} y={53} width={5} height={2} fill="#ffffff" />
+                      <rect x={162} y={53} width={5} height={2} fill="#ffffff" />
+                    </g>
+                    <path d="M 30 66 Q 94 26 148 54" fill="none" stroke="#f59e0b" strokeWidth={3} />
+                    <path d="M 36 63 Q 96 29 148 54" fill="none" stroke="#fde047" strokeWidth={1.5} />
+                    <path d="M 48 60 Q 98 33 148 54" fill="none" stroke="#ffffff" strokeWidth={1} />
+                    <PixelTelstarBall x={144} y={51} prefix="sig_thread_ball" />
+                  </g>
+                )}
+                {sigFx === 'IRON_WALL' && (
+                  <g className={reducedMotion ? undefined : 'animate-sig-shield-slam'}>
+                    {/* Heavy Metallic Hexagonal/Brick Pixel Shield + Shockwave Dust + Steel Sparks */}
+                    {[0, 1, 2, 3, 4].map((bi) => (
+                      <g key={`wall_${bi}`}>
+                        <rect x={126 + (bi % 2) * 8} y={22 + bi * 11} width={16} height={9} fill="#065f46" stroke="#34d399" strokeWidth={1} />
+                        <rect x={128 + (bi % 2) * 8} y={24 + bi * 11} width={12} height={2} fill="#a7f3d0" />
+                        <rect x={128 + (bi % 2) * 8} y={28 + bi * 11} width={12} height={1} fill="#10b981" />
+                      </g>
+                    ))}
+                    <rect x={106} y={76} width={56} height={3} fill="#e2e8f0" opacity={0.65} />
+                    <rect x={112} y={73} width={44} height={2} fill="#34d399" opacity={0.8} />
+                    <rect x={108} y={44} width={18} height={3} fill="#34d399" />
+                    <rect x={114} y={38} width={3} height={3} fill="#fde047" />
+                    <rect x={118} y={50} width={3} height={3} fill="#ffffff" />
+                    <PixelTelstarBall x={100} y={42} prefix="sig_wall_ball" />
+                  </g>
+                )}
+                {sigFx === 'METEOR_SAVE' && (
+                  <g>
+                    {/* Twin Glowing Aura Wings + Giant Pixel Gauntlet Shockwave Repelling Meteor */}
+                    <polygon points="78,44 38,24 44,36 30,44 48,50 78,56" fill="#c4b5fd" opacity={0.72} />
+                    <polygon points="78,46 46,32 50,42 38,48 78,54" fill="#e2e8f0" opacity={0.85} />
+                    <polygon points="104,44 144,24 138,36 152,44 134,50 104,56" fill="#c4b5fd" opacity={0.72} />
+                    <polygon points="104,46 136,32 132,42 144,48 104,54" fill="#e2e8f0" opacity={0.85} />
+                    {/* Meteor Streak & Gauntlet Shockwave Ring */}
+                    <polygon points="174,14 130,45 136,51 182,22" fill="#f97316" opacity={0.82} />
+                    <polygon points="164,11 124,42 129,47 170,18" fill="#fde047" opacity={0.9} />
+                    <rect x={116} y={36} width={22} height={22} fill="none" stroke="#c4b5fd" strokeWidth={2} />
+                    <rect x={120} y={40} width={14} height={14} fill="none" stroke="#ffffff" strokeWidth={1} />
+                    <PixelTelstarBall x={123} y={43} prefix="sig_meteor_ball" />
+                  </g>
+                )}
+
+                <PixelHeroFigure
+                  x={78}
+                  y={24}
+                  appearance={player.appearance}
+                  kitPrimary={club.primaryColor}
+                  kitSecondary={club.secondaryColor}
+                  kitAccent={club.accentColor}
+                  kitPattern={club.kitPattern}
+                  captain={player.contract.squadRole === 'captain'}
+                  pose={
+                    sigFx === 'METEOR_SAVE'
+                      ? 'save_clutch'
+                      : sigFx === 'GOLDEN_THREAD'
+                        ? 'assist_point'
+                        : 'goal_leap'
+                  }
+                  scale={1.48}
+                  prefix="hero_sig"
+                />
+              </>
+            )}
+
+            {!isSignature && isGoal && (
               <>
                 {/* 3D Background Goal Frame & Telstar Ball Resting in Net */}
                 <rect x={7} y={39} width={37} height={29} fill="rgba(9,14,28,0.58)" />
@@ -787,7 +1094,7 @@ export function HeroicCutInOverlay({
               </>
             )}
 
-            {isAssist && (
+            {!isSignature && isAssist && (
               <>
                 {/* Glowing Stepped Pass Trail Arc & Telstar Ball */}
                 <rect x={68} y={69} width={52} height={2} fill="#0284c7" opacity={0.75} />
@@ -841,7 +1148,7 @@ export function HeroicCutInOverlay({
               </>
             )}
 
-            {!isGoal && !isAssist && (
+            {!isSignature && !isGoal && !isAssist && (
               <>
                 {/* Grand Goal Frame & 3D Posts Behind Hero Goalkeeper */}
                 <rect x={22} y={24} width={148} height={44} fill="rgba(9, 14, 28, 0.58)" />
@@ -936,8 +1243,12 @@ export function HeroicCutInOverlay({
           </svg>
 
           {/* Bold Animated Heroic Banner Overlay */}
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-slate-950 via-slate-950/92 to-transparent px-4 pt-6 pb-3 text-center space-y-1">
-            <div className={`inline-block ${framePalette.badgeBg} px-4 py-1.5 animate-banner-slam`}>
+          <div className="absolute inset-x-0 bottom-0 z-20 bg-gradient-to-t from-slate-950 via-slate-950/92 to-transparent px-4 pt-6 pb-3 text-center space-y-1">
+            <div
+              className={`inline-block ${framePalette.badgeBg} px-4 py-1.5 ${
+                isSignature ? 'animate-banner-micro-shake' : 'animate-banner-slam'
+              }`}
+            >
               <span className={`font-pixel text-base sm:text-2xl tracking-wider ${framePalette.accentText}`}>
                 {tr(language, event.bannerEn, event.bannerTh)}
               </span>
@@ -960,7 +1271,11 @@ export function HeroicCutInOverlay({
         <div className="h-1.5 w-full bg-slate-950 overflow-hidden">
           <div
             className={`h-full ${framePalette.progressClass} ${
-              reducedMotion ? 'w-full' : 'animate-cutin-timer'
+              reducedMotion
+                ? 'w-full'
+                : (event.durationMs ?? 2550) <= 1200
+                  ? 'animate-cutin-timer-sig'
+                  : 'animate-cutin-timer'
             }`}
           />
         </div>

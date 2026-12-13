@@ -123,19 +123,19 @@ export function PixelFxProvider({
   const emitSparks = useCallback(
     (x: number, y: number, tone: FxTone = 'gold', count = 6) => {
       if (reducedMotion || typeof window === 'undefined') return;
-      const clampedCount = Math.min(10, count);
+      const clampedCount = Math.min(16, count);
       const palette = TONE_PALETTES[tone];
       const created: SparkParticle[] = [];
       for (let i = 0; i < clampedCount; i++) {
         const angle = (Math.PI * 2 * i) / clampedCount + ((i % 3) - 1) * 0.14;
-        const dist = 12 + ((i * 9) % 16);
+        const dist = 14 + ((i * 9) % 22);
         created.push({
           id: seqRef.current++,
           x,
           y,
           dx: Math.round(Math.cos(angle) * dist),
           dy: Math.round(Math.sin(angle) * dist - 4),
-          size: 3,
+          size: i % 2 === 0 ? 4 : 3,
           color: palette[i % palette.length]!,
         });
       }

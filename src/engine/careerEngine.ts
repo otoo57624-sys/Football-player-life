@@ -9,6 +9,11 @@ import {
   evaluateLegacyBucketList,
 } from '../data/legacyBucketList';
 import { resolveCompetitionTrophyId } from '../data/trophyCompendium';
+import {
+  SIGNATURE_MOVES_BY_ID,
+  rollStartingSignatureMove,
+  rollUnlockableSignatureMove,
+} from '../data/signatureMovesCatalog';
 import { AGENTS, LIFESTYLE_ASSETS, NATIONS, PLAYSTYLE_TRAITS } from '../data/worldCatalog';
 import { evaluateLegendBadges, getDifficultyProfile } from './difficultyConfig';
 import {
@@ -62,6 +67,7 @@ import type {
   MatchSession,
   PlayerState,
   SaveSlot,
+  SignatureMoveCategory,
   SquadRole,
   StartingClubOffer,
   TrainingFocus,
@@ -272,6 +278,58 @@ export function checkAndUnlockTraits(player: PlayerState): PlayerState {
     ...player,
     unlockedTraits: nextUnlocked,
     equippedTraits: nextEquipped,
+  };
+}
+
+export const MAX_SIGNATURE_MOVES_PER_CHARACTER = 1;
+
+export function toggleEquipSignatureMove(
+  player: PlayerState,
+  moveId: string,
+): PlayerState {
+  const unlocked = (player.unlockedSignatureMoves ?? []).slice(0, MAX_SIGNATURE_MOVES_PER_CHARACTER);
+  if (!unlocked.includes(moveId) || !SIGNATURE_MOVES_BY_ID[moveId]) {
+    return player;
+  }
+  const equipped = [...(player.equippedSignatureMoves ?? [])]
+    .filter((id) => unlocked.includes(id) && Boolean(SIGNATURE_MOVES_BY_ID[id]))
+    .slice(0, MAX_SIGNATURE_MOVES_PER_CHARACTER);
+  if (equipped.includes(moveId)) {
+    return {
+      ...player,
+      equippedSignatureMoves: equipped.filter((id) => id !== moveId),
+    };
+  }
+  if (equipped.length >= MAX_SIGNATURE_MOVES_PER_CHARACTER) {
+    return player;
+  }
+  return {
+    ...player,
+    equippedSignatureMoves: [...equipped, moveId].slice(0, MAX_SIGNATURE_MOVES_PER_CHARACTER),
+  };
+}
+
+export function grantSignatureMoveUnlock(
+  player: PlayerState,
+  seed: string,
+  preferredCategory?: SignatureMoveCategory,
+): { player: PlayerState; unlockedMoveId?: string } {
+  // Strictly locked: each rolled character has only 1 signature move for their career.
+  if (
+    player.birth?.innateSignatureMoveId ||
+    (player.unlockedSignatureMoves?.length ?? 0) >= MAX_SIGNATURE_MOVES_PER_CHARACTER
+  ) {
+    return { player };
+  }
+  const move = rollUnlockableSignatureMove(seed, player, preferredCategory);
+  if (!move) return { player };
+  return {
+    player: {
+      ...player,
+      unlockedSignatureMoves: [move.id],
+      equippedSignatureMoves: [move.id],
+    },
+    unlockedMoveId: move.id,
   };
 }
 
@@ -532,6 +590,7 @@ export function applyTraining(
   xpGainedStats: string[];
   blockedReason?: TrainingBlockedReason;
   overtrainingInjury?: InjuryState | null;
+  unlockedSignatureMoveId?: string;
 } {
   const actionsLeft = player.weeklyActionsRemaining ?? player.allocatedBlockActions ?? MAX_WEEKLY_ACTIONS;
 
@@ -718,11 +777,13 @@ export function applyTraining(
   };
 
   updated = checkAndUnlockTraits(updated);
+
   return {
     player: updated,
     gainedStats: xpResult.leveledUp,
     xpGainedStats: xpResult.xpTrained,
     overtrainingInjury,
+    unlockedSignatureMoveId: undefined,
   };
 }
 
@@ -730,7 +791,12 @@ export function applyMatchResult(
   player: PlayerState,
   world: WorldState,
   session: MatchSession,
-): { player: PlayerState; world: WorldState; newlyInjured: InjuryState | null } {
+): {
+  player: PlayerState;
+  world: WorldState;
+  newlyInjured: InjuryState | null;
+  unlockedSignatureMoveId?: string;
+} {
   const rng = createRng(`POST::${world.seed}::${session.fixture.id}`);
   const club = world.clubs[player.contract.clubId] ?? resolveFixtureClub(player.contract.clubId, world);
   const isWin = session.isHomeUser
@@ -1501,12 +1567,13 @@ export function applyMatchResult(
   });
 
   nextPlayer = checkAndUnlockAchievements(nextPlayer, nextWorld, session);
+
   const bktRes = evaluateLegacyBucketList(nextPlayer, nextWorld);
   nextPlayer = {
     ...bktRes.player,
     legendBadges: evaluateLegendBadges(bktRes.player),
   };
-  return { player: nextPlayer, world: nextWorld, newlyInjured };
+  return { player: nextPlayer, world: nextWorld, newlyInjured, unlockedSignatureMoveId: undefined };
 }
 
 export function generateTransferOffers(player: PlayerState, world: WorldState): TransferOffer[] {
@@ -3225,6 +3292,15 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
     ? Math.min(99, safeBaseCeiling + legacyTalentMods.potentialBonus)
     : safeBaseCeiling;
 
+  const resolvedInnateMove =
+    (p?.birth?.innateSignatureMoveId && SIGNATURE_MOVES_BY_ID[p.birth.innateSignatureMoveId]) ||
+    rollStartingSignatureMove(resolvedBirthSeed, p?.preferredPosition ?? 'FWD');
+  // Strictly lock each character to only their 1 innate rolled signature move (fixes existing saves too).
+  const normalizedUnlockedSigs = [resolvedInnateMove.id];
+  const hadExplicitlyUnequipped =
+    Array.isArray(p?.equippedSignatureMoves) && p.equippedSignatureMoves.length === 0;
+  const normalizedEquippedSigs = hadExplicitlyUnequipped ? [] : [resolvedInnateMove.id];
+
   const normalizedPlayer: PlayerState = {
     ...p,
     difficultyMode:
@@ -3236,6 +3312,7 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
       seed: resolvedBirthSeed,
       hiddenPotentialCeiling: adjustedCeiling,
       talents: resolvedTalents,
+      innateSignatureMoveId: resolvedInnateMove.id,
     },
     name: typeof p?.name === 'string' && p.name.trim() ? p.name : 'Alex Starter',
     age: clampFinite(p?.age, 17, 15, 55),
@@ -3360,6 +3437,8 @@ export function normalizeLoadedSlot(slot: SaveSlot): SaveSlot {
     scandalsCount: Math.max(0, Math.round(clampFinite(p?.scandalsCount, 0, 0, 100))),
     unlockedTraits: Array.isArray(p?.unlockedTraits) ? p.unlockedTraits : [],
     equippedTraits: Array.isArray(p?.equippedTraits) ? p.equippedTraits : [],
+    unlockedSignatureMoves: normalizedUnlockedSigs,
+    equippedSignatureMoves: normalizedEquippedSigs,
     ownedAssetIds: Array.isArray(p?.ownedAssetIds) ? p.ownedAssetIds : [],
     trophiesWon: Array.isArray(p?.trophiesWon) ? p.trophiesWon : [],
     awardsWon: Array.isArray(p?.awardsWon) ? p.awardsWon : [],

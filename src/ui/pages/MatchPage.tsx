@@ -9,6 +9,10 @@ import {
   getTacticalStyleLabel,
   tr,
 } from '../../data/i18n';
+import {
+  SIGNATURE_CATEGORY_LABELS,
+  SIGNATURE_RARITY_STYLES,
+} from '../../data/signatureMovesCatalog';
 import { pixelAudio } from '../../engine/audio';
 import {
   getClubDisplayName,
@@ -80,7 +84,7 @@ export function MatchPage({
   onUpdateCareerState,
   onFinishMatch,
 }: MatchPageProps) {
-  const { triggerImpact, emitConfetti, emitFloatingText } = usePixelFx();
+  const { reducedMotion, triggerImpact, emitConfetti, emitFloatingText, emitSparks } = usePixelFx();
   const [paused, setPaused] = useState(false);
   const [showLockerChat, setShowLockerChat] = useState(false);
   const [cameraMode, setCameraMode] = useState<'broadcast' | 'full'>('broadcast');
@@ -229,16 +233,27 @@ export function MatchPage({
     return () => window.clearInterval(id);
   }, [isSimulationActive, matchSpeed]);
 
-  const handleChoice = (action: HighlightActionType, e: React.MouseEvent<HTMLButtonElement>) => {
+  const handleChoice = (
+    action: HighlightActionType,
+    e: React.MouseEvent<HTMLButtonElement>,
+    signatureMoveId?: string,
+  ) => {
     clearPlayOutTimers();
     pixelAudio.playSfx('kick');
     const rect = e.currentTarget.getBoundingClientRect();
+    emitSparks(
+      rect.left + rect.width / 2,
+      rect.top + rect.height / 2,
+      signatureMoveId ? 'gold' : 'sky',
+      signatureMoveId ? 16 : 12,
+    );
     const cursorToUse = lockedCursor ?? timingRef.current;
     const { nextSession, outcome, heroicCutIn } = resolveHighlightChoice(
       session,
       action,
       seed,
       cursorToUse,
+      signatureMoveId,
     );
 
     if (nextSession.lastTimingGrade === 'sweet_spot') {
@@ -304,7 +319,15 @@ export function MatchPage({
 
     // Allow full ball flight, keeper dive, net ripple, and teammate convergence before cut-in or kickoff reset
     const playOutDurationMs =
-      outcome === 'goal' ? 1480 : heroicCutIn ? 1320 : 980;
+      heroicCutIn?.kind === 'signature_move'
+        ? outcome === 'goal'
+          ? 920
+          : 620
+        : outcome === 'goal'
+          ? 1480
+          : heroicCutIn
+            ? 1320
+            : 980;
     execTimerRef.current = window.setTimeout(() => {
       if (playOutIntervalRef.current !== null) {
         window.clearInterval(playOutIntervalRef.current);
@@ -1627,6 +1650,87 @@ export function MatchPage({
               />
             </div>
           </div>
+
+          {session.activeHighlight.signatureOptions &&
+            session.activeHighlight.signatureOptions.length > 0 && (
+              <div className="space-y-1.5 pb-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] font-bold text-amber-300 flex items-center gap-1.5">
+                    <PixelIcon id="flame" size={14} />
+                    <span>
+                      {tr(
+                        language,
+                        'Signature Move Ready! (No Odds Spoiler)',
+                        'ท่าไม้ตายพร้อมปลดปล่อย! (ลุ้นจังหวะจริง)',
+                      )}
+                    </span>
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 gap-1.5">
+                  {session.activeHighlight.signatureOptions.slice(0, 1).map((sig) => {
+                    const catMeta = SIGNATURE_CATEGORY_LABELS[sig.category];
+                    const rarMeta = SIGNATURE_RARITY_STYLES[sig.rarity];
+                    const sparkTone =
+                      sig.cutInEffectType === 'LIGHTNING_DASH'
+                        ? 'bg-cyan-300'
+                        : sig.cutInEffectType === 'IRON_WALL'
+                          ? 'bg-emerald-300'
+                          : sig.cutInEffectType === 'METEOR_SAVE'
+                            ? 'bg-violet-300'
+                            : 'bg-amber-300';
+                    return (
+                      <button
+                        key={sig.moveId}
+                        type="button"
+                        onClick={(e) => handleChoice(sig.baseAction, e, sig.moveId)}
+                        className={`pixel-btn pixel-btn-prismatic signature-aura-btn relative overflow-visible text-left p-2.5 space-y-1 border-2 ${rarMeta.borderClass}`}
+                      >
+                        {!reducedMotion && (
+                          <>
+                            <span
+                              aria-hidden="true"
+                              className={`pointer-events-none absolute -top-1 left-2 w-1.5 h-1.5 ${sparkTone} signature-ember-badge`}
+                            />
+                            <span
+                              aria-hidden="true"
+                              className={`pointer-events-none absolute -bottom-1 right-3 w-1.5 h-1.5 bg-white signature-ember-badge`}
+                              style={{ animationDelay: '0.45s' }}
+                            />
+                            <span
+                              aria-hidden="true"
+                              className={`pointer-events-none absolute top-1.5 right-1.5 w-1 h-1 ${sparkTone} signature-ember-badge`}
+                              style={{ animationDelay: '0.25s' }}
+                            />
+                          </>
+                        )}
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-1.5 text-xs font-bold text-slate-950 min-w-0">
+                            <PixelIcon id={catMeta.icon} size={16} className="shrink-0" />
+                            <span className="bg-slate-950 text-amber-300 px-1.5 py-0.5 font-pixel text-[9px] shrink-0">
+                              {tr(language, I18N.signatureMoveBadge.en, I18N.signatureMoveBadge.th)}
+                            </span>
+                            <span className="truncate">{tr(language, sig.nameEn, sig.nameTh)}</span>
+                          </span>
+                          <span className="signature-ember-badge inline-flex items-center gap-1 text-[10px] font-bold bg-slate-950/95 border border-amber-400/70 text-cyan-200 px-2 py-0.5 shrink-0 tabular-nums">
+                            <PixelIcon id={catMeta.icon} size={11} />
+                            <span>
+                              {tr(
+                                language,
+                                `Stamina -${sig.staminaCost}`,
+                                enforceThaiBilateralSpacing(`พลังกาย -${sig.staminaCost}`),
+                              )}
+                            </span>
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-900 font-semibold leading-snug line-clamp-2">
+                          {tr(language, sig.descriptionEn, sig.descriptionTh)}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
             {session.activeHighlight.options.map((opt, idx) => {

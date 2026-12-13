@@ -22,6 +22,13 @@ import {
 } from '../../data/i18n';
 import { LEGACY_BUCKET_LIST, computeRetirementStatueTier } from '../../data/legacyBucketList';
 import {
+  SIGNATURE_CATEGORY_LABELS,
+  SIGNATURE_MOVES_CATALOG,
+  SIGNATURE_RARITY_STYLES,
+  getSignatureMoveById,
+  resolvePlayerSignatureMoves,
+} from '../../data/signatureMovesCatalog';
+import {
   AGENTS,
   LIFESTYLE_ASSETS,
   NATIONS,
@@ -51,6 +58,7 @@ import {
   repairMatchBoots,
   resolveFixtureClub,
   simulateManagerMatchWeek,
+  toggleEquipSignatureMove,
   usePainkillersForInjury,
 } from '../../engine/careerEngine';
 import { DIFFICULTY_PROFILES, LEGEND_BADGE_CATALOG } from '../../engine/difficultyConfig';
@@ -119,6 +127,7 @@ import type {
   PressingIntensity,
   RehabMode,
   ResolvedLifeEventResult,
+  SignatureMoveCategory,
   SquadRole,
   TacticalStyle,
   TeamTalkType,
@@ -216,6 +225,8 @@ export function CareerHubPage({
   const [showLedgerHistory, setShowLedgerHistory] = useState(false);
   const [showLockerChat, setShowLockerChat] = useState(false);
   const [showScrapbook, setShowScrapbook] = useState(false);
+  const [sigCategoryFilter, setSigCategoryFilter] = useState<'ALL' | SignatureMoveCategory>('ALL');
+  const [showFullSigCatalog, setShowFullSigCatalog] = useState(false);
   const [continentFilter, setContinentFilter] = useState<'all' | ContinentId>('all');
   const [selectedLeagueId, setSelectedLeagueId] = useState<string>(
     world.clubs[player.contract.clubId]?.leagueId ?? world.leagues[0]?.id ?? '',
@@ -575,10 +586,15 @@ export function CareerHubPage({
     }
 
     const unlockedTrait = res.player.unlockedTraits.length > player.unlockedTraits.length;
+    const unlockedSigMove = res.unlockedSignatureMoveId
+      ? getSignatureMoveById(res.unlockedSignatureMoveId)
+      : undefined;
     const leveledLocalized = res.gainedStats.map((s) => getAttributeLabel(s, language));
     const xpLocalized = res.xpGainedStats.map((s) => getAttributeLabel(s, language));
-    pixelAudio.playSfx(unlockedTrait || leveledLocalized.length > 0 ? 'celebrate' : 'stamp');
-    if (unlockedTrait) {
+    pixelAudio.playSfx(
+      unlockedTrait || unlockedSigMove || leveledLocalized.length > 0 ? 'celebrate' : 'stamp',
+    );
+    if (unlockedTrait || unlockedSigMove) {
       emitConfetti(rect.left + rect.width / 2, rect.top);
     } else {
       emitSparks(rect.left + rect.width / 2, rect.top + rect.height / 2, 'emerald', 6);
@@ -586,23 +602,33 @@ export function CareerHubPage({
     emitFloatingText(
       rect.left + rect.width / 2,
       rect.top,
-      leveledLocalized.length > 0
-        ? `+1 ${leveledLocalized.slice(0, 2).join(', ')}`
-        : `+XP ${xpLocalized.slice(0, 2).join(', ')}`,
-      'emerald',
+      unlockedSigMove
+        ? tr(language, 'NEW SIGNATURE MOVE!', 'ปลดล็อกท่าไม้ตายใหม่!')
+        : leveledLocalized.length > 0
+          ? `+1 ${leveledLocalized.slice(0, 2).join(', ')}`
+          : `+XP ${xpLocalized.slice(0, 2).join(', ')}`,
+      unlockedSigMove ? 'gold' : 'emerald',
     );
     setFeedbackBanner(
-      leveledLocalized.length > 0
+      unlockedSigMove
         ? tr(
             language,
-            `Breakthrough drill! +1 Level Up: ${leveledLocalized.join(', ')}. XP trained: ${xpLocalized.join(', ')}.`,
-            `ซ้อมก้าวกระโดด! อัปเลเวล +1 : ${leveledLocalized.join(', ')} (ได้รับ XP : ${xpLocalized.join(', ')})`,
+            `Breakthrough Mastery! Unlocked new Signature Move: ${unlockedSigMove.nameEn}!`,
+            enforceThaiBilateralSpacing(
+              `ซ้อมทะลุขีดจำกัด! ปลดล็อกท่าไม้ตายใหม่: ${unlockedSigMove.nameTh}!`,
+            ),
           )
-        : tr(
-            language,
-            `Drill complete! Accumulated training XP in: ${xpLocalized.join(', ')}.`,
-            `ซ้อมเสร็จสมบูรณ์! สะสมค่าประสบการณ์ XP ในด้าน: ${xpLocalized.join(', ')}`,
-          ),
+        : leveledLocalized.length > 0
+          ? tr(
+              language,
+              `Breakthrough drill! +1 Level Up: ${leveledLocalized.join(', ')}. XP trained: ${xpLocalized.join(', ')}.`,
+              `ซ้อมก้าวกระโดด! อัปเลเวล +1 : ${leveledLocalized.join(', ')} (ได้รับ XP : ${xpLocalized.join(', ')})`,
+            )
+          : tr(
+              language,
+              `Drill complete! Accumulated training XP in: ${xpLocalized.join(', ')}.`,
+              `ซ้อมเสร็จสมบูรณ์! สะสมค่าประสบการณ์ XP ในด้าน: ${xpLocalized.join(', ')}`,
+            ),
     );
     onUpdateState(res.player, world);
   };
@@ -618,6 +644,13 @@ export function CareerHubPage({
     } else if (equipped.length < 3) {
       onUpdateState({ ...player, equippedTraits: [...equipped, traitId] }, world);
     }
+  };
+
+  const handleToggleSignatureMove = (moveId: string) => {
+    pixelAudio.playSfx('click');
+    const updated = toggleEquipSignatureMove(player, moveId);
+    if (updated === player) return;
+    onUpdateState(updated, world);
   };
 
   const handleRequestTransfers = () => {
@@ -2443,6 +2476,87 @@ export function CareerHubPage({
               </section>
             )}
 
+            {/* Active Signature Moves Loadout Summary */}
+            {(() => {
+              const { unlocked, equipped } = resolvePlayerSignatureMoves(player);
+              return (
+                <section className="pixel-panel p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700 pb-2">
+                    <h2 className="text-sm font-bold text-amber-300 flex items-center gap-2">
+                      <PixelIcon id="flame" size={16} />
+                      <span>{tr(language, I18N.signatureMovesTitle.en, I18N.signatureMovesTitle.th)}</span>
+                    </h2>
+                    <div className="flex items-center gap-2">
+                      <span className="font-pixel text-[10px] text-cyan-200 bg-slate-950/80 px-2 py-0.5 border border-cyan-500/40 tabular-nums">
+                        {tr(
+                          language,
+                          `${equipped.length}/3 Equipped · ${unlocked.length}/50 Unlocked`,
+                          enforceThaiBilateralSpacing(
+                            `ติดตั้ง ${equipped.length}/3 · ปลดล็อก ${unlocked.length}/50`,
+                          ),
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          pixelAudio.playSfx('click');
+                          setTab('training');
+                        }}
+                        className="pixel-btn pixel-btn-gold px-2.5 py-1 text-[10px] font-bold"
+                      >
+                        {tr(language, 'Manage Moves', 'จัดการท่าไม้ตาย')}
+                      </button>
+                    </div>
+                  </div>
+                  {equipped.length === 0 ? (
+                    <p className="text-xs text-slate-300">
+                      {tr(
+                        language,
+                        'No Signature Moves equipped yet. Equip up to 3 in the Training tab!',
+                        enforceThaiBilateralSpacing(
+                          'ยังไม่ได้ติดตั้งท่าไม้ตาย สามารถติดตั้งได้สูงสุด 3 ท่าในแท็บฝึกซ้อม',
+                        ),
+                      )}
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {equipped.map((move) => {
+                        const catMeta = SIGNATURE_CATEGORY_LABELS[move.category];
+                        const rarMeta = SIGNATURE_RARITY_STYLES[move.rarity];
+                        return (
+                          <div
+                            key={move.id}
+                            className={`${rarMeta.panelClass} ${rarMeta.glowClass} p-2.5 space-y-1.5`}
+                          >
+                            <div className="flex items-center justify-between gap-1">
+                              <span className="flex items-center gap-1.5 text-xs font-bold text-white min-w-0">
+                                <PixelIcon id={catMeta.icon} size={15} className="shrink-0" />
+                                <span className="truncate">{tr(language, move.nameEn, move.nameTh)}</span>
+                              </span>
+                              <span className={`text-[9px] font-bold px-1 py-0.5 border shrink-0 ${rarMeta.badgeClass}`}>
+                                {move.rarity}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-200 leading-snug line-clamp-2">
+                              {tr(language, move.descriptionEn, move.descriptionTh)}
+                            </p>
+                            <div className="flex items-center justify-between text-[10px] text-amber-200 font-bold tabular-nums">
+                              <span>
+                                {tr(language, 'Stamina', 'พลังกาย')} {move.staminaCost}
+                              </span>
+                              <span>
+                                CD {move.cooldownMinutes} {tr(language, 'min', 'นาที')}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </section>
+              );
+            })()}
+
             {/* Reputation & Relationship Gauges */}
             <section className="pixel-panel p-4 space-y-3">
               <h2 className="text-sm font-bold text-amber-300">
@@ -3166,6 +3280,153 @@ export function CareerHubPage({
                     </div>
                   );
                 })}
+              </div>
+            </div>
+            <div className="pt-2 border-t-2 border-slate-700 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                  <PixelIcon id="flame" size={14} />
+                  <span>
+                    {tr(
+                      language,
+                      `Signature Moves Arsenal (${(player.equippedSignatureMoves ?? []).length}/1 Equipped · Locked 1 per Character)`,
+                      enforceThaiBilateralSpacing(
+                        `ท่าไม้ตาย Signature Move (${(player.equippedSignatureMoves ?? []).length}/1 ติดตั้ง · ล็อก 1 ท่าต่อตัวละคร)`,
+                      ),
+                    )}
+                  </span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => {
+                    pixelAudio.playSfx('click');
+                    setShowFullSigCatalog((prev) => !prev);
+                  }}
+                  className="pixel-btn pixel-btn-slate px-2 py-0.5 text-[10px] font-bold"
+                >
+                  {showFullSigCatalog
+                    ? tr(language, 'Show My Signature Move', 'แสดงเฉพาะท่าประจำตัว')
+                    : tr(language, 'Browse All 50', 'ดูทั้งหมด 50 ท่า')}
+                </button>
+              </div>
+
+              <div className="flex flex-wrap gap-1">
+                {(['ALL', 'SHOOTING', 'DRIBBLING', 'PASSING', 'DEFENDING', 'GOALTENDING'] as const).map((catKey) => {
+                  const active = sigCategoryFilter === catKey;
+                  const label =
+                    catKey === 'ALL'
+                      ? tr(language, 'All Roles', 'ทุกสาย')
+                      : tr(language, SIGNATURE_CATEGORY_LABELS[catKey].en, SIGNATURE_CATEGORY_LABELS[catKey].th);
+                  return (
+                    <button
+                      key={catKey}
+                      type="button"
+                      onClick={() => {
+                        pixelAudio.playSfx('click');
+                        setSigCategoryFilter(catKey);
+                      }}
+                      className={`px-2 py-0.5 text-[10px] font-bold border ${
+                        active
+                          ? 'bg-amber-400 text-slate-950 border-amber-200'
+                          : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-slate-500'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                {(() => {
+                  const unlockedSet = new Set(player.unlockedSignatureMoves ?? []);
+                  const equippedSet = new Set(player.equippedSignatureMoves ?? []);
+                  const visibleMoves = SIGNATURE_MOVES_CATALOG.filter((m) => {
+                    if (!showFullSigCatalog && !unlockedSet.has(m.id)) return false;
+                    if (sigCategoryFilter !== 'ALL' && m.category !== sigCategoryFilter) return false;
+                    return true;
+                  }).sort((a, b) => {
+                    const aEq = equippedSet.has(a.id) ? 2 : unlockedSet.has(a.id) ? 1 : 0;
+                    const bEq = equippedSet.has(b.id) ? 2 : unlockedSet.has(b.id) ? 1 : 0;
+                    return bEq - aEq;
+                  });
+
+                  if (visibleMoves.length === 0) {
+                    return (
+                      <p className="text-[11px] text-slate-400 py-2">
+                        {tr(
+                          language,
+                          'Your character is locked to 1 innate Signature Move from creation and does not belong to this filter.',
+                          enforceThaiBilateralSpacing(
+                            'ตัวละครนี้ล็อกท่าไม้ตายติดตัวเพียง 1 ท่าตั้งแต่สร้างตัวละคร จึงไม่มีท่าในหมวดนี้',
+                          ),
+                        )}
+                      </p>
+                    );
+                  }
+
+                  return visibleMoves.map((move) => {
+                    const isUnlocked = unlockedSet.has(move.id);
+                    const isEquipped = equippedSet.has(move.id);
+                    const catMeta = SIGNATURE_CATEGORY_LABELS[move.category];
+                    const rarMeta = SIGNATURE_RARITY_STYLES[move.rarity];
+                    const deckFull = equippedSet.size >= 1 && !isEquipped;
+                    return (
+                      <div
+                        key={move.id}
+                        className={`p-2.5 flex items-start justify-between gap-2 ${
+                          isUnlocked ? `${rarMeta.panelClass}` : 'pixel-panel-dark opacity-55'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2 min-w-0">
+                          <PixelIcon id={isUnlocked ? catMeta.icon : 'lock'} size={18} className="shrink-0 mt-0.5" />
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className={`text-[9px] font-bold px-1.5 py-0.5 border ${rarMeta.badgeClass}`}>
+                                {move.rarity}
+                              </span>
+                              <span className={`text-[9px] font-bold px-1.5 py-0.5 border ${catMeta.badgeClass}`}>
+                                {tr(language, catMeta.en, catMeta.th)}
+                              </span>
+                            </div>
+                            <p className="text-xs font-bold text-white truncate">
+                              {tr(language, move.nameEn, move.nameTh)}
+                            </p>
+                            <p className="text-[11px] text-slate-300 leading-snug">
+                              {tr(language, move.descriptionEn, move.descriptionTh)}
+                            </p>
+                            <p className="text-[10px] text-amber-200 font-bold tabular-nums">
+                              {tr(language, 'Stamina', 'พลังกาย')} {move.staminaCost} · CD {move.cooldownMinutes}{' '}
+                              {tr(language, 'min', 'นาที')}
+                            </p>
+                          </div>
+                        </div>
+                        {isUnlocked ? (
+                          <button
+                            type="button"
+                            disabled={deckFull}
+                            onClick={() => handleToggleSignatureMove(move.id)}
+                            className={`pixel-btn px-2.5 py-1 text-[11px] font-bold shrink-0 ${
+                              isEquipped
+                                ? 'pixel-btn-emerald'
+                                : deckFull
+                                  ? 'pixel-btn-slate opacity-50 cursor-not-allowed'
+                                  : 'pixel-btn-gold'
+                            }`}
+                          >
+                            {isEquipped
+                              ? tr(language, 'Equipped', 'ใช้งานอยู่')
+                              : tr(language, 'Equip', 'ติดตั้ง')}
+                          </button>
+                        ) : (
+                          <span className="text-[10px] font-bold text-slate-400 shrink-0 px-1.5 py-1">
+                            {tr(language, 'Locked', 'ล็อก')}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  });
+                })()}
               </div>
             </div>
           </section>

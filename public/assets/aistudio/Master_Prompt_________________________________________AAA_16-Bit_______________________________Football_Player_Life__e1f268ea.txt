@@ -1,0 +1,60 @@
+# MASTER PROMPT: AAA `16`-BIT MATCH ANIMATIONS & VISCERAL SIGNATURE MOVE VFX (`เอฟเฟกต์และแอนิเมชันสุดเท่ทั้งบนสนามและคัตอิน`)
+
+**QUALITY & VISUAL IMPACT MANDATE FOR THE AI ENGINEER:**
+Inspect `src/ui/PitchCanvas.tsx`, `src/ui/HeroicCutInOverlay.tsx`, `src/ui/PixelFx.tsx`, `src/ui/pages/MatchPage.tsx`, `src/data/signatureMovesCatalog.ts`, `src/engine/audio.ts`, and `src/index.css` first.
+You are upgrading a mature `TypeScript` + `React` `16`-bit football career simulation (`Football-player-life`) so that **every Signature Move, goal, tackle, save, and clutch moment explodes with visceral, frame-by-frame `16`-bit arcade-anime animation and particle effects** (`Captain Tsubasa` / `Inazuma Eleven` / `Kunio-kun` `16`-bit spirit!).
+**Preserve all existing career mechanics, `104` national teams, `50` signature moves, `150+` life events, `100%` Thai/English bilingual parity, zero Unicode emojis, and passing `npm run typecheck`, `npm run build`, and `src/tests/runTests.ts` tests.**
+
+---
+
+## 1. CINEMATIC `16`-BIT SIGNATURE MOVE CUT-IN OVERLAY (`HeroicCutInOverlay.tsx`)
+
+Upgrade `HeroicCutInOverlay.tsx` from a static flash into a **multi-layered, high-energy `1.1s` `16`-bit animated cut-in sequence** whenever a Signature Move is triggered:
+
+1. **Dynamic Diagonal Manga/Arcade Slash Frame:**
+   - Two razor-sharp `16`-bit geometric panels slam inward from opposite screen edges with speed-lines (`@keyframes speedLinesScroll`), illuminating the player's enlarged **`PixelPortrait`** with glowing rim lighting (`rim-glow` in Crimson/Amber for Shooting, Electric Cyan for Dribbling, Royal Gold for Passing, Emerald/Steel for Defending, and Violet/Silver for Goalkeeping).
+2. **Custom Animated Pixel Art Overlay Per Move Category (`5` Distinct Visual FX Themes):**
+   - **SHOOTING (`FLAME_VOLLEY`):** Roaring `16`-bit pixel fire aura, swirling flame embers, and a blazing soccer ball emblem crackling with crimson-gold energy.
+   - **DRIBBLING (`LIGHTNING_DASH`):** Jagged `16`-bit cyan/yellow lightning bolts streaking across the screen with rapid afterimage ghost silhouettes of the player!
+   - **PASSING (`GOLDEN_THREAD`):** Radiant golden compass rings, glowing geometric trajectory arcs, and shimmering star-dust particles.
+   - **DEFENDING (`IRON_WALL`):** Heavy metallic hexagonal/brick pixel shield slamming down with shockwave dust rings and steel sparks.
+   - **GOALTENDING (`METEOR_SAVE`):** Twin glowing aura wings / giant pixel gauntlet shockwave repelling a blazing meteor ball!
+3. **Dramatic Typography Slam & Chiptune Power-Chord (`audio.ts`):**
+   - The Signature Move's Thai & English title slams onto the banner with a `3px` micro-shake and synchronized Web Audio synthesized power-chord + whoosh + elemental crackle (`fire roar`, `electric zap`, `metallic clang`, or `sonic boom`).
+
+---
+
+## 2. LIVE `2D` PITCH CANVAS ANIMATIONS & ELEMENTAL BALL TRAILS (`PitchCanvas.tsx` & `PixelFx.tsx`)
+
+Bring the `2D` top-down/angled match pitch (`PitchCanvas.tsx`) to life with **real-time particle physics, hit-stop freeze frames, camera shake, and expressive player sprites**:
+
+1. **Elemental Ball Trails & Shot Physics (`ลูกบอลติดไฟ สายฟ้า และลูกโค้งวิถีโคจร`):**
+   - **Normal Passes & Shots:** Smooth curved ball arc with dynamic ground shadow scaling (`ballHeight` visual depth!) so lofted crosses and chips actually look like they rise high into the air and drop down!
+   - **Signature Move Ball VFX:**
+     - Fire shots leave a roaring **pixel flame & smoke ribbon trail** that scorches brief pixel sparks upon hitting the net or crossbar!
+     - Lightning dribbles/shots leave **jagged electric arc trails** and `3` fading pixel afterimages behind the sprinting player!
+     - Golden passes leave a **shimmering gold-and-starlight comet trail** curving around defenders!
+2. **Impact Hit-Stop, Screen Shake & Net Ripple (`แรงปะทะ สโลว์โมชัน และตาข่ายสะบัด`):**
+   - **Hit-Stop (`60ms`–`90ms` dramatic freeze frame):** Momentarily freezes the ball and players at the exact frame of a thunderous volley, point-blank fingertip save, or crunching tackle before unleashing a radial shockwave ring!
+   - **Dynamic Camera Shake & Zoom Pulse:** Subtle `3px`–`6px` directional camera shake on rocket shots, post hits, and sliding tackles, plus a smooth subtle camera zoom-in (`1.0x -> 1.08x`) during penalty kicks and `1v1` breakaways!
+   - **Goal Net Ripple & Stadium Confetti:** Scoring a goal physically ripples the goal net mesh and launches team-colored `16`-bit pixel confetti and stadium flashbulbs in the stands!
+3. **Expressive Player Micro-Animations on the Pitch:**
+   - **Sliding Tackles:** Dust cloud particles kicking up along the turf behind the sliding defender.
+   - **Goal Celebrations (`ท่าดีใจหลังยิงประตู`):** After scoring, the scorer performs an animated `16`-bit celebration on the pitch (knee-slide with turf sparks, fist-pump jump, or teammate group huddle) with floating pixel musical notes/hearts!
+   - **Diving Goalkeeper:** Stretched horizontal pixel dive frame with glove shockwave particles on big saves.
+
+---
+
+## 3. ANIMATED CLUTCH BUTTONS & RHYTHMIC MATCH HUD (`MatchPage.tsx`)
+
+Make the interactive choice moment in `MatchPage.tsx` feel electric without spoiling win probabilities:
+- **Animated Aura Border on Signature Move Choices:** While normal choices have clean beveled frames, any unlocked/ready Signature Move choice features an **animated shimmering gold/prismatic border**, flickering elemental pixel particles around the button, and a pulsing stamina-ember badge (`พลังกาย -12`).
+- **Tactile Press Explosion:** Clicking any match choice triggers a crisp radial pixel-spark burst from the button and transitions immediately into the live pitch animation!
+
+---
+
+## 4. STRICT PRESERVATION & VERIFICATION
+
+- Maintain **zero Unicode emojis anywhere** (all flames, lightning bolts, shields, confetti, and icons must be bespoke `16`-bit pixel SVG/Canvas art).
+- Maintain **100% Thai/English bilingual parity** with **strict spaces both before and after every number and English/Latin word inside Thai strings**.
+- Run `npm run typecheck`, `npm run build`, and `node --import tsx src/tests/runTests.ts` and verify zero errors before updating `PROGRESS.md`.

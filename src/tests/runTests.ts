@@ -56,6 +56,14 @@ import {
 } from '../data/musicCatalog.ts';
 import { LEGACY_BUCKET_LIST, computeRetirementStatueTier, evaluateLegacyBucketList } from '../data/legacyBucketList.ts';
 import {
+  SIGNATURE_CATEGORY_LABELS,
+  SIGNATURE_MOVES_BY_ID,
+  SIGNATURE_MOVES_CATALOG,
+  SIGNATURE_RARITY_STYLES,
+  buildHighlightSignatureOptions,
+  rollStartingSignatureMove,
+} from '../data/signatureMovesCatalog.ts';
+import {
   TROPHY_BY_ID,
   TROPHY_COMPENDIUM,
   resolveCompetitionMetadata,
@@ -92,6 +100,7 @@ import {
   getEffectivePotentialCeiling,
   getPhysioClinicCost,
   getWeeklyTaxRate,
+  grantSignatureMoveUnlock,
   hasPlayableMatchInWeek,
   normalizeLoadedSlot,
   previewNextFixtureAdvance,
@@ -102,6 +111,7 @@ import {
   retirePlayerAndCreateEnding,
   selectStartingClubOffer,
   simulateManagerMatchWeek,
+  toggleEquipSignatureMove,
   updateHallOfFameManagerRecord,
 } from '../engine/careerEngine.ts';
 import { DIFFICULTY_PROFILES, evaluateLegendBadges } from '../engine/difficultyConfig.ts';
@@ -4019,6 +4029,262 @@ function testExpanded150EventsAntiRepetitionAndNoSpoilerUI(): void {
   }
 }
 
+function testSignatureMovesSystem(): void {
+  const emojiRegex = /[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
+  const collisionRegex = /([\u0E00-\u0E7F][A-Za-z0-9])|([A-Za-z0-9][\u0E00-\u0E7F])/;
+
+  // 1. Verify exact 50 Signature Moves (10 per role) + zero emojis + Thai bilateral spacing
+  assert.equal(SIGNATURE_MOVES_CATALOG.length, 50, 'Catalog must contain exactly 50 signature moves');
+  const perCategory = {
+    SHOOTING: 0,
+    DRIBBLING: 0,
+    PASSING: 0,
+    DEFENDING: 0,
+    GOALTENDING: 0,
+  };
+  const seenIds = new Set<string>();
+  for (const move of SIGNATURE_MOVES_CATALOG) {
+    assert.equal(seenIds.has(move.id), false, `Duplicate signature move id: ${move.id}`);
+    seenIds.add(move.id);
+    assert.ok(SIGNATURE_MOVES_BY_ID[move.id] === move);
+    perCategory[move.category] += 1;
+    assert.ok(move.staminaCost >= 6 && move.staminaCost <= 22);
+    assert.ok(move.cooldownMinutes >= 12 && move.cooldownMinutes <= 45);
+    assert.ok(move.compatibleScenarios.length >= 1);
+    assert.equal(emojiRegex.test(move.nameEn), false);
+    assert.equal(emojiRegex.test(move.nameTh), false);
+    assert.equal(emojiRegex.test(move.descriptionEn), false);
+    assert.equal(emojiRegex.test(move.descriptionTh), false);
+    assert.equal(collisionRegex.test(move.nameTh), false, `Thai spacing collision in ${move.id} nameTh: ${move.nameTh}`);
+    assert.equal(collisionRegex.test(move.descriptionTh), false, `Thai spacing collision in ${move.id} descriptionTh: ${move.descriptionTh}`);
+  }
+  assert.deepEqual(perCategory, {
+    SHOOTING: 10,
+    DRIBBLING: 10,
+    PASSING: 10,
+    DEFENDING: 10,
+    GOALTENDING: 10,
+  });
+  for (const catMeta of Object.values(SIGNATURE_CATEGORY_LABELS)) {
+    assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(catMeta.th)), false);
+  }
+  for (const rarMeta of Object.values(SIGNATURE_RARITY_STYLES)) {
+    assert.equal(collisionRegex.test(enforceThaiBilateralSpacing(rarMeta.labelTh)), false);
+  }
+
+  // 2. Deterministic Gacha Roll & Position Weighting (GK always rolls Goalkeeping)
+  const rollA = rollStartingSignatureMove('SIG-GACHA-SEED-1', 'FWD');
+  const rollB = rollStartingSignatureMove('SIG-GACHA-SEED-1', 'FWD');
+  assert.equal(rollA.id, rollB.id, 'Starting Signature Move roll must be deterministic');
+  for (let i = 0; i < 15; i++) {
+    const gkMove = rollStartingSignatureMove(`GK-ROLL-${i}`, 'GK');
+    assert.equal(gkMove.category, 'GOALTENDING', 'GK position must roll GOALTENDING signature moves');
+  }
+
+  // 3. Initial Player Creation, Equip Max 3 Enforcement & Legacy Save Backfill
+  const birth = rollBirthDestiny('SIG-CAREER-SEED-42', 'FWD');
+  assert.ok(birth.innateSignatureMoveId && SIGNATURE_MOVES_BY_ID[birth.innateSignatureMoveId]);
+  const world = generateWorldUniverse(birth.seed, 'male', birth);
+  let player = createInitialPlayerState({
+    name: 'Signature Ace',
+    gender: 'male',
+    preferredPosition: 'FWD',
+    appearance: rollRandomAppearance('SIG-LOOK-42', 'male'),
+    birth,
+    world,
+  });
+  assert.deepEqual(player.unlockedSignatureMoves, [birth.innateSignatureMoveId]);
+  assert.deepEqual(player.equippedSignatureMoves, [birth.innateSignatureMoveId]);
+
+  // Strict 1-signature-move lock: extra grants must NOT unlock a 2nd move
+  for (let i = 0; i < 3; i++) {
+    const attempt = grantSignatureMoveUnlock(player, `UNLOCK-TEST-${i}`, 'SHOOTING');
+    assert.equal(attempt.unlockedMoveId, undefined, 'Rolled character cannot unlock a 2nd signature move');
+    player = attempt.player;
+  }
+  assert.equal(player.unlockedSignatureMoves?.length, 1);
+  assert.equal(player.equippedSignatureMoves?.length, 1, 'Max 1 signature move per character enforced');
+  const unequippedOnly = toggleEquipSignatureMove(player, player.equippedSignatureMoves![0]!);
+  assert.equal(unequippedOnly.equippedSignatureMoves?.length, 0);
+  const reEquippedOnly = toggleEquipSignatureMove(unequippedOnly, player.unlockedSignatureMoves![0]!);
+  assert.deepEqual(reEquippedOnly.equippedSignatureMoves, [birth.innateSignatureMoveId]);
+
+  // Legacy & multi-move save normalization must lock down to 1 innate signature move
+  const legacyNoSigSlot: SaveSlot = {
+    slotId: 'legacy_no_sig',
+    updatedAt: new Date().toISOString(),
+    player: {
+      ...player,
+      birth: { ...player.birth, innateSignatureMoveId: undefined },
+      unlockedSignatureMoves: undefined,
+      equippedSignatureMoves: undefined,
+    },
+    world,
+    managerMode: null,
+  };
+  const restored = normalizeLoadedSlot(legacyNoSigSlot);
+  assert.ok(restored.player.birth.innateSignatureMoveId);
+  assert.equal(restored.player.unlockedSignatureMoves?.length, 1);
+  assert.equal(restored.player.equippedSignatureMoves?.length, 1);
+
+  const multiSigSaveSlot: SaveSlot = {
+    slotId: 'legacy_multi_sig',
+    updatedAt: new Date().toISOString(),
+    player: {
+      ...player,
+      unlockedSignatureMoves: [birth.innateSignatureMoveId!, 'sig_shoot_01', 'sig_shoot_02'],
+      equippedSignatureMoves: [birth.innateSignatureMoveId!, 'sig_shoot_01'],
+    },
+    world,
+    managerMode: null,
+  };
+  const trimmedMulti = normalizeLoadedSlot(multiSigSaveSlot);
+  assert.deepEqual(trimmedMulti.player.unlockedSignatureMoves, [birth.innateSignatureMoveId]);
+  assert.deepEqual(trimmedMulti.player.equippedSignatureMoves, [birth.innateSignatureMoveId]);
+
+  // 4. Match Highlight Clutch Execution (strictly 1 signature move max, with 1.1s Cut-In & Cooldown/Stamina)
+  const shootMove = SIGNATURE_MOVES_BY_ID['sig_shoot_01']!;
+  const equippedPlayer: PlayerState = {
+    ...player,
+    energy: 92,
+    birth: { ...player.birth, innateSignatureMoveId: shootMove.id },
+    unlockedSignatureMoves: [shootMove.id],
+    equippedSignatureMoves: [shootMove.id, 'sig_shoot_02'],
+  };
+  const readyOptions = buildHighlightSignatureOptions({
+    player: equippedPlayer,
+    scenario: 'one_on_one',
+    minute: 35,
+    playerStamina: 80,
+    cooldowns: {},
+  });
+  assert.equal(readyOptions.length, 1, 'Match highlights must never show more than 1 signature move');
+  assert.equal(readyOptions[0]!.moveId, shootMove.id);
+
+  // Cooldown & low stamina gating
+  assert.equal(
+    buildHighlightSignatureOptions({
+      player: equippedPlayer,
+      scenario: 'one_on_one',
+      minute: 40,
+      playerStamina: 80,
+      cooldowns: { [shootMove.id]: 55 },
+    }).length,
+    0,
+    'Cooldown must hide signature move until cooldown expires',
+  );
+  assert.equal(
+    buildHighlightSignatureOptions({
+      player: equippedPlayer,
+      scenario: 'one_on_one',
+      minute: 35,
+      playerStamina: shootMove.staminaCost - 1,
+      cooldowns: {},
+    }).length,
+    0,
+    'Insufficient stamina must hide signature move',
+  );
+
+  const fixture = world.fixtures.find(
+    (f) => f.homeClubId === player.contract.clubId || f.awayClubId === player.contract.clubId,
+  )!;
+  const matchSess = createMatchSession({
+    fixture,
+    homeClub: resolveFixtureClub(fixture.homeClubId, world),
+    awayClub: resolveFixtureClub(fixture.awayClubId, world),
+    player: equippedPlayer,
+    seed: world.seed,
+  });
+  const hlSession: MatchSession = {
+    ...matchSess,
+    minute: 42,
+    phase: 'highlight',
+    playerStamina: 80,
+    activeHighlight: {
+      id: 'hl_sig_test_42',
+      minute: 42,
+      scenario: 'one_on_one',
+      titleEn: 'Breakaway 1v1',
+      titleTh: 'หลุดเดี่ยว 1 ต่อ 1',
+      promptEn: 'Keeper narrows the angle!',
+      promptTh: 'ผู้รักษาประตูวิ่งออกมาปิดมุม!',
+      defenderPressure: 28,
+      options: [
+        {
+          action: 'power_shot',
+          labelEn: 'Power Shot',
+          labelTh: 'ยิงเต็มข้อ',
+          descEn: 'Strike hard.',
+          descTh: 'ซัดเต็มแรง',
+          successOdds: 62,
+          riskLevel: 'medium',
+        },
+      ],
+      signatureOptions: readyOptions,
+    },
+  };
+  const resolvedSig = resolveHighlightChoice(hlSession, 'power_shot', world.seed, 0.5, shootMove.id);
+  assert.ok(resolvedSig.heroicCutIn !== null && resolvedSig.heroicCutIn.kind === 'signature_move');
+  assert.equal(resolvedSig.heroicCutIn.durationMs, 1100);
+  assert.equal(resolvedSig.heroicCutIn.cutInEffectType, shootMove.cutInEffectType);
+  assert.equal(resolvedSig.nextSession.ballPhysics?.elementalFx, shootMove.cutInEffectType);
+  assert.equal(resolvedSig.nextSession.lastAnimation?.elementalFx, shootMove.cutInEffectType);
+  assert.equal(resolvedSig.nextSession.signatureMovesUsed, 1);
+  assert.equal(
+    resolvedSig.nextSession.playerStamina,
+    80 - shootMove.staminaCost,
+    'Using a signature move must deduct its staminaCost',
+  );
+  assert.equal(
+    resolvedSig.nextSession.signatureMoveCooldowns?.[shootMove.id],
+    42 + shootMove.cooldownMinutes,
+    'Using a signature move must apply cooldownMinutes',
+  );
+
+  // 5. UI No-Odds-Spoiler check on Signature Move Match buttons
+  const matchSrc = fs.readFileSync('src/ui/pages/MatchPage.tsx', 'utf8');
+  const sigSectionStart = matchSrc.indexOf('session.activeHighlight.signatureOptions');
+  const sigSectionEnd = matchSrc.indexOf('session.activeHighlight.options.map', sigSectionStart);
+  const sigSlice = matchSrc.slice(sigSectionStart, sigSectionEnd);
+  assert.ok(sigSlice.includes('signatureMoveBadge'));
+  assert.ok(sigSlice.includes('signature-aura-btn') && sigSlice.includes('signature-ember-badge'));
+  assert.ok(matchSrc.includes('emitSparks'));
+  assert.equal(sigSlice.includes('successOdds'), false, 'Signature Move buttons must NOT display win % odds');
+
+  const createSrc = fs.readFileSync('src/ui/pages/CreatePlayerPage.tsx', 'utf8');
+  assert.ok(createSrc.includes('rollStartingSignatureMove') && createSrc.includes('innateSignatureTitle'));
+  assert.equal(createSrc.includes('handleRerollSignatureMove'), false, 'Signature Move must roll together with Reroll Destiny, not via a separate gacha button');
+
+  const hubSrc = fs.readFileSync('src/ui/pages/CareerHubPage.tsx', 'utf8');
+  assert.ok(hubSrc.includes('toggleEquipSignatureMove') && hubSrc.includes('Signature Moves Arsenal'));
+
+  const cutInSrc = fs.readFileSync('src/ui/HeroicCutInOverlay.tsx', 'utf8');
+  assert.ok(cutInSrc.includes('FLAME_VOLLEY') && cutInSrc.includes('LIGHTNING_DASH') && cutInSrc.includes('METEOR_SAVE'));
+  assert.ok(
+    cutInSrc.includes('PixelPortrait') &&
+      cutInSrc.includes('animate-slash-left') &&
+      cutInSrc.includes('animate-speed-lines') &&
+      cutInSrc.includes('animate-banner-micro-shake'),
+  );
+
+  const pitchSrc = fs.readFileSync('src/ui/PitchCanvas.tsx', 'utf8');
+  assert.ok(
+    pitchSrc.includes('hitStopTimerRef') &&
+      pitchSrc.includes('shockwavesRef') &&
+      pitchSrc.includes('afterimagesRef') &&
+      pitchSrc.includes('confettiSeqRef') &&
+      pitchSrc.includes('LIGHTNING_DASH') &&
+      pitchSrc.includes('FLAME_VOLLEY'),
+  );
+
+  const cssSrc = fs.readFileSync('src/index.css', 'utf8');
+  assert.ok(
+    cssSrc.includes('speedLinesScroll') &&
+      cssSrc.includes('bannerMicroShake') &&
+      cssSrc.includes('1.1s'),
+  );
+}
+
 testZeroUnicodeEmojis();
 testThaiBilateralSpacing();
 testEtheriaCatalogAndContent();
@@ -4039,7 +4305,8 @@ testThreeWeekBlockOffersAndDreamTeam();
 testUnifiedEditionSystems();
 testPart1MemoryStoriesAndScrapbook();
 testExpanded150EventsAntiRepetitionAndNoSpoilerUI();
-console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, Unified Edition 1-3 Week Fixture Block, AP-Free Rests, Difficulty Modes & Legend Badges, Auditable Financial Ledger, 28-Goal Bucket List & Retirement Statue, Lifelong AI Rivals, 4-Year World Cup Cycle, 30+ Season Living World Bounds, Post-Retirement Club Ownership, Part 1 Living Locker Room & Scrapbook, and 150+ Illustrated Story-Chain Life Events verified.');
+testSignatureMovesSystem();
+console.log('ALL TESTS PASSED: Zero emojis, Thai bilateral spacing, Unified Edition, Part 1 Living Locker Room & Scrapbook, 150+ Illustrated Story-Chain Life Events, and 50 Signature Moves System verified.');
 
 
 

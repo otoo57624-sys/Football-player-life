@@ -21,6 +21,12 @@ import {
   getTalentText,
   resolveBirthTalents,
 } from '../../data/birthTalentsCatalog';
+import {
+  SIGNATURE_CATEGORY_LABELS,
+  SIGNATURE_RARITY_STYLES,
+  getSignatureMoveById,
+  rollStartingSignatureMove,
+} from '../../data/signatureMovesCatalog';
 import { I18N, enforceThaiBilateralSpacing, tr } from '../../data/i18n';
 import {
   EYE_COLORS,
@@ -61,6 +67,7 @@ type CreatePlayerPageProps = {
     appearance: AppearanceConfig;
     birth: BirthDestiny;
     difficultyMode: DifficultyMode;
+    innateSignatureMoveId?: string;
   }) => void;
 };
 
@@ -167,7 +174,16 @@ export function CreatePlayerPage({
   });
 
   // Strictly determined by World Seed — ZERO manual selection for birth nation/tier/wealth/frame/potential/talents
-  const birth = useMemo(() => rollBirthDestiny(seed), [seed]);
+  const birth = useMemo(
+    () => rollBirthDestiny(seed, preferredPosition),
+    [seed, preferredPosition],
+  );
+  const rolledSignatureMove = useMemo(
+    () =>
+      getSignatureMoveById(birth.innateSignatureMoveId) ??
+      rollStartingSignatureMove(seed, preferredPosition),
+    [birth.innateSignatureMoveId, seed, preferredPosition],
+  );
   const rolledTalents = useMemo(() => resolveBirthTalents(birth.talents), [birth.talents]);
   const topRarity = useMemo(() => getHighestRarity(rolledTalents), [rolledTalents]);
   const auraStyle = TALENT_RARITY_STYLES[topRarity];
@@ -176,18 +192,29 @@ export function CreatePlayerPage({
   const { emitSparks, emitFloatingText, emitConfetti } = usePixelFx();
 
   const handleRerollDestiny = (e: React.MouseEvent<HTMLButtonElement>) => {
-    pixelAudio.playSfx('reroll');
+    const nextCount = rerollCount + 1;
+    const nextSeed = generateRandomSeed(nextCount);
+    const nextBirth = rollBirthDestiny(nextSeed, preferredPosition);
+    const nextMove = getSignatureMoveById(nextBirth.innateSignatureMoveId);
+
+    pixelAudio.playSfx(
+      nextMove?.rarity === 'MYTHIC' ? 'celebrate' : nextMove?.rarity === 'EPIC' ? 'coin' : 'reroll',
+    );
     const rect = e.currentTarget.getBoundingClientRect();
-    emitSparks(rect.left + rect.width / 2, rect.top + rect.height / 2, 'gold', 7);
+    emitSparks(
+      rect.left + rect.width / 2,
+      rect.top + rect.height / 2,
+      'gold',
+      nextMove?.rarity === 'MYTHIC' ? 12 : 7,
+    );
     emitFloatingText(
       rect.left + rect.width / 2,
       rect.top,
       tr(language, 'Destiny Rerolled!', 'สุ่มชะตาใหม่แล้ว!'),
       'gold',
     );
-    const nextCount = rerollCount + 1;
     setRerollCount(nextCount);
-    setSeed(generateRandomSeed(nextCount));
+    setSeed(nextSeed);
   };
 
   const handleRandomizeLook = (e: React.MouseEvent<HTMLButtonElement>) => {
@@ -804,6 +831,66 @@ export function CreatePlayerPage({
             </div>
           </div>
 
+          {/* Seed-Locked Innate Signature Move Card (Rolled Together with Destiny) */}
+          {(() => {
+            const catMeta = SIGNATURE_CATEGORY_LABELS[rolledSignatureMove.category];
+            const rarMeta = SIGNATURE_RARITY_STYLES[rolledSignatureMove.rarity];
+            return (
+              <div className="space-y-2 pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <PixelIcon id={catMeta.icon} size={16} />
+                    <h3 className="text-xs sm:text-sm font-bold text-amber-300">
+                      {tr(language, I18N.innateSignatureTitle.en, I18N.innateSignatureTitle.th)}
+                    </h3>
+                  </div>
+                  <span className="text-[11px] font-bold text-slate-400">
+                    {enforceThaiBilateralSpacing(
+                      tr(language, 'Locked 1 per Character', 'ล็อก 1 ท่าประจำตัว'),
+                    )}
+                  </span>
+                </div>
+
+                <div className={`p-3 space-y-2 ${rarMeta.panelClass} ${rarMeta.glowClass}`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="pixel-well p-1.5 shrink-0">
+                        <PixelIcon id={catMeta.icon} size={18} />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-bold text-white leading-snug truncate">
+                          {tr(language, rolledSignatureMove.nameEn, rolledSignatureMove.nameTh)}
+                        </p>
+                        <p className="text-[10px] font-bold text-sky-200">
+                          {tr(language, catMeta.en, catMeta.th)} ·{' '}
+                          {rolledSignatureMove.compatiblePositions.join('/')}
+                        </p>
+                      </div>
+                    </div>
+                    <span className={`px-1.5 py-0.5 text-[10px] font-bold border shrink-0 ${rarMeta.badgeClass}`}>
+                      {tr(language, rarMeta.labelEn, rarMeta.labelTh)}
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-slate-200 leading-snug">
+                    {tr(language, rolledSignatureMove.descriptionEn, rolledSignatureMove.descriptionTh)}
+                  </p>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] font-bold pt-0.5 border-t border-white/10">
+                    <span className="text-amber-200 tabular-nums">
+                      {tr(language, I18N.staminaCostLabel.en, I18N.staminaCostLabel.th)}:{' '}
+                      {rolledSignatureMove.staminaCost}
+                    </span>
+                    <span className="text-cyan-200 tabular-nums">
+                      {tr(language, I18N.cooldownLabel.en, I18N.cooldownLabel.th)}:{' '}
+                      {rolledSignatureMove.cooldownMinutes}&apos;
+                    </span>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Career Difficulty Mode Selector */}
           <div className="pixel-panel-dark p-3 space-y-2 border border-amber-400/40">
             <div className="flex items-center justify-between gap-2">
@@ -878,8 +965,12 @@ export function CreatePlayerPage({
                 gender,
                 preferredPosition,
                 appearance,
-                birth,
+                birth: {
+                  ...birth,
+                  innateSignatureMoveId: rolledSignatureMove.id,
+                },
                 difficultyMode,
+                innateSignatureMoveId: rolledSignatureMove.id,
               });
             }}
             className="w-full pixel-btn pixel-btn-emerald py-3.5 px-4 text-base font-bold flex items-center justify-center gap-2 min-h-[50px]"

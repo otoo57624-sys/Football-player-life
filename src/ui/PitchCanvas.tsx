@@ -7,6 +7,7 @@ import type {
   MatchSession,
   PitchPlayerActionState,
   PlayerState,
+  SignatureMoveCutInEffect,
 } from '../engine/types';
 import { usePixelFx } from './PixelFx';
 
@@ -39,6 +40,23 @@ type TurfParticle = {
   size: number;
 };
 
+type ShockwaveRing = {
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+  maxRadius: number;
+  color: string;
+};
+
+type AfterimageGhost = {
+  x: number;
+  y: number;
+  life: number;
+  maxLife: number;
+  color: string;
+};
+
 type PhysBallRuntime = {
   x: number;
   y: number;
@@ -53,6 +71,7 @@ type PhysBallRuntime = {
   targetX: number;
   targetY: number;
   activeKind: BallEventKind;
+  elementalFx?: SignatureMoveCutInEffect;
   hasBounced: boolean;
   rollAngle: number;
   netFlexLeft: number;
@@ -112,6 +131,10 @@ export function PitchCanvas({
   const posMapRef = useRef<Map<string, LerpedPos>>(new Map());
   const refPosRef = useRef<{ x: number; y: number }>({ x: 50, y: 40 });
   const particlesRef = useRef<TurfParticle[]>([]);
+  const shockwavesRef = useRef<ShockwaveRing[]>([]);
+  const afterimagesRef = useRef<AfterimageGhost[]>([]);
+  const hitStopTimerRef = useRef<number>(0);
+  const confettiSeqRef = useRef<number>(-1);
   const camRef = useRef<CameraRuntime>({ cx: 320, cy: 192, zoom: 1.55 });
   const physBallRef = useRef<PhysBallRuntime>({
     x: session.ballPhysics?.x ?? session.ballX,
@@ -127,6 +150,7 @@ export function PitchCanvas({
     targetX: session.ballTargetX,
     targetY: session.ballTargetY,
     activeKind: session.ballPhysics?.kind ?? 'kickoff',
+    elementalFx: session.ballPhysics?.elementalFx,
     hasBounced: false,
     rollAngle: 0,
     netFlexLeft: 0,
@@ -201,8 +225,29 @@ export function PitchCanvas({
           : 1 / 60;
       lastMsRef.current = nowMs;
 
+      const spawnShockwave = (pitchX: number, pitchY: number, color: string, maxRadius = 26, maxLife = 0.36) => {
+        if (rm) return;
+        shockwavesRef.current.push({
+          x: pitchX,
+          y: pitchY,
+          life: maxLife,
+          maxLife,
+          maxRadius,
+          color,
+        });
+        if (shockwavesRef.current.length > 10) {
+          shockwavesRef.current.shift();
+        }
+      };
+
+      // Hit-Stop (60ms-90ms dramatic freeze frame on thunderous impacts)
+      const isHitStopFrozen = !rm && !isPaused && hitStopTimerRef.current > 0;
+      if (isHitStopFrozen) {
+        hitStopTimerRef.current = Math.max(0, hitStopTimerRef.current - rawDt);
+      }
+
       // Tactical Slow-Motion anticipation during live highlight decision
-      const timeScale = rm ? 1 : isPaused ? 0 : sess.phase === 'highlight' ? 0.08 : 1;
+      const timeScale = rm || isHitStopFrozen || isPaused ? (isPaused || isHitStopFrozen ? 0 : 1) : sess.phase === 'highlight' ? 0.08 : 1;
       const dt = rawDt * timeScale;
       const t = rm ? 0 : nowMs * 0.001;
       const tier = sess.homeClub.tier;
@@ -214,6 +259,7 @@ export function PitchCanvas({
       // 0. Real-Time Continuous 3D Ball Physics Integration (Zero Teleportation)
       const pb = physBallRef.current;
       const netPhys = sess.ballPhysics;
+      const activeAnimForFx = isPlayOut ? sess.lastAnimation : null;
 
       if (netPhys && netPhys.seq !== pb.seq) {
         const safeFromX = Number.isFinite(netPhys.fromX) ? netPhys.fromX : pb.x;
@@ -226,6 +272,7 @@ export function PitchCanvas({
 
         pb.seq = netPhys.seq;
         pb.activeKind = netPhys.kind;
+        pb.elementalFx = netPhys.elementalFx ?? activeAnimForFx?.elementalFx;
         pb.fromX = safeFromX;
         pb.fromY = safeFromY;
         pb.targetX = safeTargetX;
@@ -273,11 +320,36 @@ export function PitchCanvas({
             pb.kickY = pb.y;
             spawnParticles(pb.x, pb.y, 6, ['#4ade80', '#16a34a', '#e2e8f0'], 16);
           }
-          if (netPhys.kind === 'post_rebound') {
-            pb.shakePower = 3.5;
+
+          if (pb.elementalFx) {
+            // Trigger 75ms Hit-Stop freeze frame + elemental shockwave ring + shake on Signature Move launch
+            hitStopTimerRef.current = 0.075;
+            const ringColor =
+              pb.elementalFx === 'LIGHTNING_DASH'
+                ? '#22d3ee'
+                : pb.elementalFx === 'GOLDEN_THREAD'
+                  ? '#facc15'
+                  : pb.elementalFx === 'IRON_WALL'
+                    ? '#34d399'
+                    : pb.elementalFx === 'METEOR_SAVE'
+                      ? '#c4b5fd'
+                      : '#fb7185';
+            spawnShockwave(pb.x, pb.y, ringColor, 34, 0.42);
+            pb.shakePower = pb.elementalFx === 'FLAME_VOLLEY' || pb.elementalFx === 'IRON_WALL' ? 5.6 : 4.2;
+          } else if (netPhys.kind === 'post_rebound') {
+            pb.shakePower = 4.6;
           } else if (netPhys.kind === 'goal_net') {
-            pb.shakePower = 4.2;
+            hitStopTimerRef.current = 0.07;
+            pb.shakePower = 5.4;
+            spawnShockwave(safeTargetX, safeTargetY, '#fde047', 30, 0.38);
+          } else if (netPhys.kind === 'shot_power') {
+            hitStopTimerRef.current = 0.065;
+            pb.shakePower = 3.8;
+            spawnShockwave(pb.x, pb.y, '#fb923c', 24, 0.32);
           } else if (netPhys.kind === 'interception') {
+            hitStopTimerRef.current = 0.065;
+            pb.shakePower = 3.2;
+            spawnShockwave(safeTargetX, safeTargetY, '#34d399', 24, 0.32);
             spawnParticles(safeTargetX, safeTargetY, 10, ['#4ade80', '#86efac', '#e2e8f0'], 24);
           }
         }
@@ -301,7 +373,7 @@ export function PitchCanvas({
         sess.lastAnimation?.type === 'goal' ||
         (pb.activeKind === 'goal_net' && (!sess.lastAnimation || sess.lastAnimation.timer <= 0));
 
-      if (!rm && !isPaused) {
+      if (!rm && !isPaused && !isHitStopFrozen) {
         if (Math.abs(pb.spin) > 0.02) {
           const ax = -pb.vy * pb.spin * 0.55;
           const ay = pb.vx * pb.spin * 0.55;
@@ -342,10 +414,12 @@ export function PitchCanvas({
           pb.vy = impactY < 50 ? -16 : 16;
           pb.vz = 7.5;
           pb.spin = 0;
-          pb.shakePower = 3.8;
+          hitStopTimerRef.current = 0.075;
+          pb.shakePower = 5.2;
           pb.targetX = impactX > 50 ? 83 : 17;
           pb.targetY = impactY < 50 ? 32 : 68;
-          spawnParticles(impactX, impactY, 14, ['#fde047', '#ffffff', '#fb923c'], 34);
+          spawnShockwave(impactX, impactY, '#fde047', 28, 0.35);
+          spawnParticles(impactX, impactY, 16, ['#fde047', '#ffffff', '#fb923c', '#f97316'], 36);
         } else if (
           pb.activeKind === 'save_deflect' &&
           !pb.hasBounced &&
@@ -358,10 +432,12 @@ export function PitchCanvas({
           pb.vy = pb.targetY < 50 ? -22 : 22;
           pb.vz = 6.2;
           pb.spin = 0;
-          pb.shakePower = 2.4;
+          hitStopTimerRef.current = 0.08;
+          pb.shakePower = 4.0;
           pb.targetX = deflectRight ? 22 : 78;
           pb.targetY = pb.targetY < 50 ? 27 : 73;
-          spawnParticles(pb.x, pb.y, 10, ['#38bdf8', '#ffffff', '#fde047'], 26);
+          spawnShockwave(pb.x, pb.y, pb.elementalFx === 'METEOR_SAVE' ? '#c4b5fd' : '#38bdf8', 30, 0.38);
+          spawnParticles(pb.x, pb.y, 14, ['#38bdf8', '#c4b5fd', '#ffffff', '#fde047'], 30);
         } else if (!isGoalOutcome && distToTarget < 1.8) {
           pb.vx *= Math.pow(0.05, dt);
           pb.vy *= Math.pow(0.05, dt);
@@ -376,11 +452,39 @@ export function PitchCanvas({
           pb.vx *= Math.pow(0.02, dt);
           pb.vy *= Math.pow(0.02, dt);
           pb.x = Math.min(97.2, pb.x);
+          if (confettiSeqRef.current !== pb.seq) {
+            confettiSeqRef.current = pb.seq;
+            const scorerPalette = [
+              sess.homeClub.primaryColor,
+              sess.homeClub.accentColor,
+              sess.awayClub.accentColor,
+              '#fde047',
+              '#ffffff',
+            ];
+            spawnParticles(pb.x, pb.y, 28, scorerPalette, 52);
+            if (pb.elementalFx === 'FLAME_VOLLEY') {
+              spawnParticles(pb.x, pb.y, 16, ['#f97316', '#dc2626', '#fde047', '#64748b'], 44);
+            }
+          }
         } else if (isGoalOutcome && pb.x <= 6.2 && pb.y >= 39.5 && pb.y <= 60.5) {
           pb.netFlexLeft = Math.max(pb.netFlexLeft, Math.min(8, Math.hypot(pb.vx, pb.vy) * 0.11 + 3));
           pb.vx *= Math.pow(0.02, dt);
           pb.vy *= Math.pow(0.02, dt);
           pb.x = Math.max(2.8, pb.x);
+          if (confettiSeqRef.current !== pb.seq) {
+            confettiSeqRef.current = pb.seq;
+            const scorerPalette = [
+              sess.awayClub.primaryColor,
+              sess.awayClub.accentColor,
+              sess.homeClub.accentColor,
+              '#fde047',
+              '#ffffff',
+            ];
+            spawnParticles(pb.x, pb.y, 28, scorerPalette, 52);
+            if (pb.elementalFx === 'FLAME_VOLLEY') {
+              spawnParticles(pb.x, pb.y, 16, ['#f97316', '#dc2626', '#fde047', '#64748b'], 44);
+            }
+          }
         } else if (!isGoalOutcome && (pb.x >= 93.2 || pb.x <= 6.8) && pb.y >= 38.8 && pb.y <= 61.2) {
           // Hard outside-goal boundary guard for missed/parried shots: steer wide, never ripple net
           pb.y = pb.y < 50 ? 34.5 : 65.5;
@@ -399,13 +503,18 @@ export function PitchCanvas({
         pb.netFlexLeft *= Math.pow(0.08, dt);
         pb.netFlexRight *= Math.pow(0.08, dt);
         pb.kickFlash = Math.max(0, pb.kickFlash - rawDt);
-        pb.shakePower = Math.max(0, pb.shakePower - rawDt * 10);
+        pb.shakePower = Math.max(0, pb.shakePower - rawDt * 11);
 
         const speed2d = Math.hypot(pb.vx, pb.vy);
         pb.rollAngle += speed2d * dt * 0.72;
-        if (speed2d > 22 || pb.z > 2) {
+        if (speed2d > 18 || pb.z > 2 || (isPlayOut && pb.elementalFx)) {
           pb.trail.push({ x: pb.x, y: pb.y, z: pb.z });
-          if (pb.trail.length > 9) pb.trail.shift();
+          if (pb.trail.length > (pb.elementalFx ? 13 : 9)) pb.trail.shift();
+          if (pb.elementalFx === 'FLAME_VOLLEY' && Math.random() < 0.55) {
+            spawnParticles(pb.x, pb.y, 2, ['#f97316', '#dc2626', '#fde047', '#475569'], 12);
+          } else if (pb.elementalFx === 'GOLDEN_THREAD' && Math.random() < 0.45) {
+            spawnParticles(pb.x, pb.y, 2, ['#fde047', '#ffffff', '#f59e0b'], 10);
+          }
         } else if (pb.trail.length > 0) {
           pb.trail.shift();
         }
@@ -467,20 +576,34 @@ export function PitchCanvas({
         }
       }
 
-      // Emit subtle turf dust particles beneath fast-sprinting / sliding players
-      if (!rm && !isPaused && sess.phase === 'playing') {
-        for (const ent of sess.entities) {
-          const cur = pMap.get(ent.id);
-          if (!cur) continue;
-          const spd = Math.hypot(cur.vx, cur.vy);
-          if ((ent.actionState === 'slide' || spd > 18) && Math.random() < 0.04) {
-            spawnParticles(cur.x, cur.y, 2, ['#4ade80', '#bbf7d0', '#854d0e'], 7);
+      // Emit subtle turf dust particles beneath fast-sprinting / sliding players + Lightning Dash afterimages
+      if (!rm && !isPaused && !isHitStopFrozen) {
+        if (sess.phase === 'playing') {
+          for (const ent of sess.entities) {
+            const cur = pMap.get(ent.id);
+            if (!cur) continue;
+            const spd = Math.hypot(cur.vx, cur.vy);
+            if ((ent.actionState === 'slide' || spd > 18) && Math.random() < 0.05) {
+              spawnParticles(cur.x, cur.y, 2, ['#4ade80', '#bbf7d0', '#854d0e'], 7);
+            }
+          }
+        }
+        if (isPlayOut && userEnt && userCur && pb.elementalFx === 'LIGHTNING_DASH') {
+          const ghosts = afterimagesRef.current;
+          if (ghosts.length < 3 && (ghosts.length === 0 || Math.hypot(ghosts[ghosts.length - 1]!.x - userCur.x, ghosts[ghosts.length - 1]!.y - userCur.y) > 2)) {
+            ghosts.push({
+              x: userCur.x,
+              y: userCur.y,
+              life: 0.42,
+              maxLife: 0.42,
+              color: ghosts.length % 2 === 0 ? '#22d3ee' : '#fde047',
+            });
           }
         }
       }
 
       // Tether ball gently ahead of carrier's footsteps during active dribbling
-      if (!rm && !isPaused && pb.activeKind === 'dribble' && sess.phase === 'playing' && !isPlayOut) {
+      if (!rm && !isPaused && !isHitStopFrozen && pb.activeKind === 'dribble' && sess.phase === 'playing' && !isPlayOut) {
         const carrier = sess.entities.find((e) => e.id === sess.carrierId);
         const cp = carrier ? pMap.get(carrier.id) : null;
         if (carrier && cp && Math.hypot(pb.x - cp.x, pb.y - cp.y) < 10) {
@@ -494,7 +617,7 @@ export function PitchCanvas({
         }
       }
 
-      // Update turf/spark particles
+      // Update turf/spark particles, shockwaves, and lightning afterimage ghosts
       if (!rm && !isPaused) {
         const plist = particlesRef.current;
         for (let i = plist.length - 1; i >= 0; i--) {
@@ -506,6 +629,16 @@ export function PitchCanvas({
           p.life -= rawDt;
           if (p.life <= 0) plist.splice(i, 1);
         }
+        const swList = shockwavesRef.current;
+        for (let i = swList.length - 1; i >= 0; i--) {
+          swList[i]!.life -= rawDt;
+          if (swList[i]!.life <= 0) swList.splice(i, 1);
+        }
+        const ghList = afterimagesRef.current;
+        for (let i = ghList.length - 1; i >= 0; i--) {
+          ghList[i]!.life -= rawDt;
+          if (ghList[i]!.life <= 0) ghList.splice(i, 1);
+        }
       }
 
       // Referee mirrors play from an unobstructed midfield/trailing offset
@@ -516,7 +649,7 @@ export function PitchCanvas({
       rp.x += (targetRefX - rp.x) * refAlpha;
       rp.y += (targetRefY - rp.y) * refAlpha;
 
-      // Dynamic Broadcast Camera Tracking & Tactical Final-Third Zoom
+      // Dynamic Broadcast Camera Tracking & Tactical Final-Third Zoom (with 1.0x -> 1.08x Penalty/1v1 pulse)
       const cam = camRef.current;
       let targetZoom = 1;
       let targetCx = W / 2;
@@ -525,21 +658,28 @@ export function PitchCanvas({
       if (camMode === 'broadcast') {
         let focusPitchX = pb.x;
         let focusPitchY = pb.y;
+        const sc = sess.activeHighlight?.scenario;
+        const isClutchZoomScenario =
+          sc === 'penalty_kick' ||
+          sc === 'gk_penalty_faceoff' ||
+          sc === 'one_on_one' ||
+          sc === 'gk_one_on_one';
         if (sess.phase === 'highlight' && userEnt) {
           const up = pMap.get(userEnt.id) ?? { x: userEnt.x, y: userEnt.y, vx: 0, vy: 0 };
           const goalLookX = sess.isHomeUser ? 92 : 8;
           focusPitchX = up.x * 0.65 + goalLookX * 0.35;
           focusPitchY = up.y * 0.72 + 50 * 0.28;
-          targetZoom = 1.92;
+          const zoomPulse = isClutchZoomScenario && !rm ? 1.04 + Math.sin(t * 4.5) * 0.04 : 1.0;
+          targetZoom = 1.92 * zoomPulse;
         } else if (isPlayOutGoalCelebrate && userEnt) {
           const up = pMap.get(userEnt.id) ?? { x: userEnt.x, y: userEnt.y, vx: 0, vy: 0 };
           focusPitchX = up.x * 0.65 + pb.x * 0.35;
           focusPitchY = up.y * 0.65 + pb.y * 0.35;
-          targetZoom = 1.98;
+          targetZoom = 2.02;
         } else if (isPlayOut) {
           focusPitchX = pb.x;
           focusPitchY = pb.y;
-          targetZoom = 1.88;
+          targetZoom = 1.94;
         } else {
           const inBoxZone = pb.x > 74 || pb.x < 26;
           const inFinalThird = pb.x > 63 || pb.x < 37;
@@ -941,7 +1081,7 @@ export function PitchCanvas({
       }
       ctx.globalAlpha = 1;
 
-      // Kick Impulse Ring
+      // Kick Impulse Ring + Hit-Stop Radial Shockwave Rings
       if (!rm && pb.kickFlash > 0) {
         const kx = Math.round(px + (pb.kickX / 100) * pw);
         const ky = Math.round(py + (pb.kickY / 100) * ph);
@@ -951,6 +1091,45 @@ export function PitchCanvas({
         ctx.beginPath();
         ctx.ellipse(kx, ky + 3, 4 + progress * 12, (4 + progress * 12) * 0.5, 0, 0, Math.PI * 2);
         ctx.stroke();
+      }
+      if (!rm && shockwavesRef.current.length > 0) {
+        for (const sw of shockwavesRef.current) {
+          const sx = Math.round(px + (sw.x / 100) * pw);
+          const sy = Math.round(py + (sw.y / 100) * ph);
+          const prog = 1 - sw.life / sw.maxLife;
+          const rad = 5 + prog * sw.maxRadius;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0.1, (1 - prog) * 0.9);
+          ctx.strokeStyle = sw.color;
+          ctx.lineWidth = prog < 0.4 ? 2.5 : 1.5;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy + 2, rad, rad * 0.56, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+      if (isHitStopFrozen) {
+        const hx = Math.round(px + (pb.x / 100) * pw);
+        const hy = Math.round(py + (pb.y / 100) * ph);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(hx - 10, hy - 1, 20, 2);
+        ctx.fillRect(hx - 1, hy - 10, 2, 20);
+      }
+
+      // 3 Fading Cyan/Gold Afterimage Ghosts for Lightning Dash
+      if (!rm && afterimagesRef.current.length > 0) {
+        for (const gh of afterimagesRef.current) {
+          const gx = Math.round(px + (gh.x / 100) * pw);
+          const gy = Math.round(py + (gh.y / 100) * ph);
+          ctx.save();
+          ctx.globalAlpha = Math.max(0.12, (gh.life / gh.maxLife) * 0.55);
+          ctx.fillStyle = gh.color;
+          ctx.fillRect(gx - 4, gy - 14, 8, 6);
+          ctx.fillRect(gx - 5, gy - 7, 10, 10);
+          ctx.fillRect(gx - 3, gy + 3, 2, 4);
+          ctx.fillRect(gx + 1, gy + 3, 2, 4);
+          ctx.restore();
+        }
       }
 
       // 4. Tactical Slow-Motion Highlight Spotlight & Directional Preview Lanes
@@ -1743,27 +1922,100 @@ export function PitchCanvas({
           ctx.fillRect(ex - 2 + leanX, pySprite + 5 + leftStrideY, 1, 1);
           ctx.fillRect(ex + 2 + leanX, pySprite + 5 + rightStrideY, 1, 1);
         }
+        if (actionState === 'celebrate' && !rm) {
+          // Floating 16-bit Pixel Musical Note / Heart Celebration Particle above Scorer/Teammate
+          const floatCycle = (t * 2.2 + ent.shirtNumber * 0.45) % 1;
+          const noteY = Math.round(pySprite - 19 - floatCycle * 11);
+          const noteX = ex + (ent.shirtNumber % 2 === 0 ? 5 : -6);
+          ctx.save();
+          ctx.globalAlpha = Math.max(0.2, 1 - floatCycle);
+          if (ent.isUser || ent.shirtNumber % 2 === 0) {
+            // Crisp Pixel Heart
+            ctx.fillStyle = '#fb7185';
+            ctx.fillRect(noteX - 2, noteY - 1, 2, 2);
+            ctx.fillRect(noteX + 1, noteY - 1, 2, 2);
+            ctx.fillRect(noteX - 2, noteY, 5, 2);
+            ctx.fillRect(noteX - 1, noteY + 2, 3, 1);
+            ctx.fillRect(noteX, noteY + 3, 1, 1);
+          } else {
+            // Crisp Pixel Eighth-Note
+            ctx.fillStyle = '#fde047';
+            ctx.fillRect(noteX, noteY - 2, 1, 5);
+            ctx.fillRect(noteX + 1, noteY - 2, 2, 1);
+            ctx.fillRect(noteX - 2, noteY + 2, 3, 2);
+          }
+          ctx.restore();
+        }
       }
 
-      // 6. Real-Time Physical Octagonal Telstar Football & Parabolic Altitude Shadow
+      // 6. Real-Time Physical Octagonal Telstar Football, Elemental Trails & Parabolic Altitude Shadow
       const bx = Math.round(px + (pb.x / 100) * pw);
       const by = Math.round(py + (pb.y / 100) * ph);
-      const ballPixelLift = Math.min(30, pb.z * 2.1);
+      const ballPixelLift = Math.min(34, pb.z * 2.2);
 
       if (!rm && pb.trail.length > 1) {
-        for (let i = 0; i < pb.trail.length; i++) {
-          const pt = pb.trail[i]!;
-          const frac = (i + 1) / pb.trail.length;
-          const tx = Math.round(px + (pt.x / 100) * pw);
-          const ty = Math.round(py + (pt.y / 100) * ph - Math.min(30, pt.z * 2.1));
-          ctx.fillStyle =
-            pb.activeKind === 'goal_net' || pb.activeKind === 'shot_power'
-              ? `rgba(250, 204, 21, ${frac * 0.45})`
-              : pb.activeKind === 'shot_finesse'
-                ? `rgba(56, 189, 248, ${frac * 0.42})`
-                : `rgba(248, 250, 252, ${frac * 0.32})`;
-          const sz = Math.max(2, Math.round(frac * 4));
-          ctx.fillRect(tx - Math.floor(sz / 2), ty - Math.floor(sz / 2), sz, sz);
+        if (pb.elementalFx === 'LIGHTNING_DASH') {
+          // Jagged cyan & yellow electric arc trails
+          ctx.save();
+          ctx.strokeStyle = '#22d3ee';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          for (let i = 0; i < pb.trail.length; i++) {
+            const pt = pb.trail[i]!;
+            const jitterY = i % 2 === 0 ? -3 : 3;
+            const tx = Math.round(px + (pt.x / 100) * pw);
+            const ty = Math.round(py + (pt.y / 100) * ph - Math.min(34, pt.z * 2.2)) + jitterY;
+            if (i === 0) ctx.moveTo(tx, ty);
+            else ctx.lineTo(tx, ty);
+          }
+          ctx.stroke();
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+          ctx.restore();
+        } else {
+          for (let i = 0; i < pb.trail.length; i++) {
+            const pt = pb.trail[i]!;
+            const frac = (i + 1) / pb.trail.length;
+            const tx = Math.round(px + (pt.x / 100) * pw);
+            const ty = Math.round(py + (pt.y / 100) * ph - Math.min(34, pt.z * 2.2));
+            if (pb.elementalFx === 'FLAME_VOLLEY') {
+              // Roaring pixel flame & smoke ribbon trail
+              ctx.fillStyle = `rgba(100, 116, 139, ${frac * 0.35})`;
+              ctx.fillRect(tx - 4, ty - 4, 8, 8);
+              ctx.fillStyle = i % 2 === 0 ? `rgba(249, 115, 22, ${frac * 0.85})` : `rgba(220, 38, 38, ${frac * 0.8})`;
+              const fSz = Math.max(3, Math.round(frac * 7));
+              ctx.fillRect(tx - Math.floor(fSz / 2), ty - Math.floor(fSz / 2), fSz, fSz);
+              ctx.fillStyle = `rgba(253, 224, 71, ${frac * 0.9})`;
+              ctx.fillRect(tx - 1, ty - 1, 2, 2);
+            } else if (pb.elementalFx === 'GOLDEN_THREAD') {
+              // Shimmering gold-and-starlight comet trail
+              ctx.fillStyle = `rgba(250, 204, 21, ${frac * 0.72})`;
+              const gSz = Math.max(2, Math.round(frac * 5));
+              ctx.fillRect(tx - Math.floor(gSz / 2), ty - Math.floor(gSz / 2), gSz, gSz);
+              if (i % 2 === 1) {
+                ctx.fillStyle = `rgba(255, 255, 255, ${frac * 0.95})`;
+                ctx.fillRect(tx - 3, ty, 7, 1);
+                ctx.fillRect(tx, ty - 3, 1, 7);
+              }
+            } else if (pb.elementalFx === 'IRON_WALL' || pb.elementalFx === 'METEOR_SAVE') {
+              ctx.fillStyle =
+                pb.elementalFx === 'IRON_WALL'
+                  ? `rgba(52, 211, 153, ${frac * 0.65})`
+                  : `rgba(196, 181, 253, ${frac * 0.65})`;
+              const sSz = Math.max(2, Math.round(frac * 5));
+              ctx.fillRect(tx - Math.floor(sSz / 2), ty - Math.floor(sSz / 2), sSz, sSz);
+            } else {
+              ctx.fillStyle =
+                pb.activeKind === 'goal_net' || pb.activeKind === 'shot_power'
+                  ? `rgba(250, 204, 21, ${frac * 0.45})`
+                  : pb.activeKind === 'shot_finesse'
+                    ? `rgba(56, 189, 248, ${frac * 0.42})`
+                    : `rgba(248, 250, 252, ${frac * 0.34})`;
+              const sz = Math.max(2, Math.round(frac * 4));
+              ctx.fillRect(tx - Math.floor(sz / 2), ty - Math.floor(sz / 2), sz, sz);
+            }
+          }
         }
       }
 

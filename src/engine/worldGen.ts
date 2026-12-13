@@ -9,6 +9,10 @@ import {
 import { GLOBAL_LEAGUE_CATALOG } from '../data/globalClubsCatalog';
 import { enforceThaiBilateralSpacing } from '../data/i18n';
 import { resolveCompetitionMetadata, resolveCompetitionTrophyId } from '../data/trophyCompendium';
+import {
+  getSignatureMoveById,
+  rollStartingSignatureMove,
+} from '../data/signatureMovesCatalog';
 import { AGENTS, NATIONS } from '../data/worldCatalog';
 import { buildInternationalCycleState } from './internationalCycleEngine';
 import { createDefaultOffPitchProfile } from './offPitchEngine';
@@ -533,7 +537,10 @@ const TACTICS: TacticalStyle[] = [
   'wing_play',
 ];
 
-export function rollBirthDestiny(seed: string): BirthDestiny {
+export function rollBirthDestiny(
+  seed: string,
+  preferredPosition: PositionGroup = 'FWD',
+): BirthDestiny {
   const rng = createRng(`BIRTH::${seed}`);
 
   // Weighted nation selection representing realistic global distribution ("1 in 8 billion")
@@ -653,6 +660,7 @@ export function rollBirthDestiny(seed: string): BirthDestiny {
     academyAccessBoost,
     narrativeTag,
     talents,
+    innateSignatureMoveId: rollStartingSignatureMove(seed, preferredPosition).id,
   };
 }
 
@@ -1570,11 +1578,28 @@ export function createInitialPlayerState(params: {
   birth: BirthDestiny;
   world: WorldState;
   difficultyMode?: DifficultyMode;
+  innateSignatureMoveId?: string;
 }): PlayerState {
-  const { name, gender, preferredPosition, appearance, birth, world, difficultyMode = 'normal' } = params;
+  const {
+    name,
+    gender,
+    preferredPosition,
+    appearance,
+    birth,
+    world,
+    difficultyMode = 'normal',
+    innateSignatureMoveId,
+  } = params;
   const primaryRole = GROUP_DEFAULT_ROLE[preferredPosition];
   const attributes = buildStartingAttributes(birth, preferredPosition, birth.seed);
   const ovr = calculateOvr(attributes, primaryRole);
+  const resolvedMove =
+    getSignatureMoveById(innateSignatureMoveId ?? birth.innateSignatureMoveId) ??
+    rollStartingSignatureMove(birth.seed, preferredPosition);
+  const resolvedBirth: BirthDestiny = {
+    ...birth,
+    innateSignatureMoveId: resolvedMove.id,
+  };
 
   const startingClubId = resolveStartingClubId(birth, world.leagues);
   const startingClub = world.clubs[startingClubId] ?? Object.values(world.clubs)[0]!;
@@ -1601,11 +1626,13 @@ export function createInitialPlayerState(params: {
     preferredPosition,
     primaryRole,
     appearance,
-    birth,
+    birth: resolvedBirth,
     difficultyMode,
     attributes,
     equippedTraits: [],
     unlockedTraits: [],
+    unlockedSignatureMoves: [resolvedMove.id],
+    equippedSignatureMoves: [resolvedMove.id],
     ovr,
     energy: 92,
     morale: 76,

@@ -5068,6 +5068,8 @@ export function resolveInteractiveLifeEvent(
     }
   }
 
+  const unlockedSignatureMoveId: string | undefined = undefined;
+
   // Record anti-repetition history on the player save
   const prevSeen = next.seenEventHistory![event.id];
   next.seenEventHistory![event.id] = {
@@ -5154,6 +5156,7 @@ export function resolveInteractiveLifeEvent(
     narrativeEn: replaceTokens(rawEn, false),
     narrativeTh: replaceTokens(rawTh, true),
     unlockedTrait,
+    unlockedSignatureMoveId,
     teammateName,
     teammateBondDelta,
     attributeDeltas: Object.keys(attributeDeltas).length > 0 ? attributeDeltas : undefined,

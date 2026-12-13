@@ -820,4 +820,36 @@ export const I18N = {
     en: 'BACKFIRED',
     th: 'เกิดผลกระทบพลิกผัน',
   },
+  signatureMoveBadge: {
+    en: 'SIGNATURE',
+    th: 'ท่าไม้ตาย',
+  },
+  signatureMovesTitle: {
+    en: 'Signature Moves Arsenal',
+    th: 'คลังท่าไม้ตายประจำตัว',
+  },
+  innateSignatureTitle: {
+    en: 'Innate Signature Move',
+    th: 'ท่าไม้ตายประจำตัวแรกเกิด',
+  },
+  rerollSignatureMove: {
+    en: 'Gacha Signature Roll',
+    th: 'สุ่มท่าไม้ตายใหม่',
+  },
+  staminaCostLabel: {
+    en: 'Stamina Cost',
+    th: 'ใช้พลังกาย',
+  },
+  cooldownLabel: {
+    en: 'Cooldown',
+    th: 'คูลดาวน์',
+  },
+  equippedMovesLabel: {
+    en: 'Equipped Signature Moves',
+    th: 'ท่าไม้ตายที่ติดตั้ง',
+  },
+  signatureUnlockedToast: {
+    en: 'NEW SIGNATURE MOVE UNLOCKED!',
+    th: 'ปลดล็อกท่าไม้ตายใหม่สำเร็จ!',
+  },
 } as const;

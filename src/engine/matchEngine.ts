@@ -1,6 +1,10 @@
 import { computeTalentModifiers } from '../data/birthTalentsCatalog';
 import { isDreamTeamClub, pickDreamTeamBanter } from '../data/dreamTeamCatalog';
 import { enforceThaiBilateralSpacing } from '../data/i18n';
+import {
+  buildHighlightSignatureOptions,
+  getSignatureMoveById,
+} from '../data/signatureMovesCatalog';
 import { getDifficultyProfile } from './difficultyConfig';
 import { createRng } from './prng';
 import type {
@@ -795,6 +799,8 @@ export function createMatchSession(params: {
       return list;
     })(),
     highlightsRemaining: highlightMinutes,
+    signatureMoveCooldowns: {},
+    signatureMovesUsed: 0,
   };
 }
 
@@ -817,6 +823,25 @@ function calcOptionOdds(
 }
 
 function createHighlightMoment(
+  session: MatchSession,
+  player: PlayerState,
+  minute: number,
+): HighlightMoment {
+  const base = createHighlightMomentBase(session, player, minute);
+  const signatureOptions = buildHighlightSignatureOptions({
+    player,
+    scenario: base.scenario,
+    minute,
+    playerStamina: session.playerStamina,
+    cooldowns: session.signatureMoveCooldowns,
+  });
+  return {
+    ...base,
+    signatureOptions,
+  };
+}
+
+function createHighlightMomentBase(
   session: MatchSession,
   player: PlayerState,
   minute: number,
@@ -3736,9 +3761,10 @@ export function stepMatchMinute(session: MatchSession, player: PlayerState): Mat
 
 export function resolveHighlightChoice(
   session: MatchSession,
-  action: HighlightActionType,
+  requestedAction: HighlightActionType,
   seed: string,
   timingCursor?: number,
+  signatureMoveId?: string,
 ): {
   nextSession: MatchSession;
   outcome: 'goal' | 'saved' | 'miss' | 'tackle_won' | 'foul_card' | 'pass_success';
@@ -3752,31 +3778,80 @@ export function resolveHighlightChoice(
       heroicCutIn: null,
     };
   }
-  const option = hl.options.find((o) => o.action === action) ?? hl.options[0];
-  if (!option) {
+
+  const sigOpt = signatureMoveId
+    ? hl.signatureOptions?.find((s) => s.moveId === signatureMoveId) ??
+      (() => {
+        const move = getSignatureMoveById(signatureMoveId);
+        return move
+          ? {
+              moveId: move.id,
+              nameEn: move.nameEn,
+              nameTh: move.nameTh,
+              category: move.category,
+              rarity: move.rarity,
+              staminaCost: move.staminaCost,
+              cooldownMinutes: move.cooldownMinutes,
+              descriptionEn: move.descriptionEn,
+              descriptionTh: move.descriptionTh,
+              cutInEffectType: move.cutInEffectType,
+              sfxProfile: move.sfxProfile,
+              baseAction: move.baseAction,
+              powerBonus: move.powerBonus,
+            }
+          : undefined;
+      })()
+    : undefined;
+
+  const action: HighlightActionType = sigOpt ? sigOpt.baseAction : requestedAction;
+  const baseOption = hl.options.find((o) => o.action === action) ?? hl.options[0];
+  if (!baseOption) {
     return {
       nextSession: { ...session, phase: 'playing', activeHighlight: null, pendingHeroicCutIn: null },
       outcome: 'pass_success',
       heroicCutIn: null,
     };
   }
+  const option: HighlightOption = sigOpt
+    ? {
+        ...baseOption,
+        action,
+        labelEn: sigOpt.nameEn,
+        labelTh: sigOpt.nameTh,
+      }
+    : baseOption;
+
   const timingResult = evaluatePrecisionTiming(timingCursor, session.difficultyMode);
+  const sigBonus = sigOpt ? sigOpt.powerBonus : 0;
   const effectiveOdds =
     option.successOdds >= 100
       ? 100
       : option.successOdds <= 0
         ? 0
-        : Math.min(98, Math.max(5, option.successOdds + timingResult.oddsDelta));
+        : Math.min(98, Math.max(5, option.successOdds + sigBonus + timingResult.oddsDelta));
 
-  const rng = createRng(`RES::${seed}::${hl.id}::${action}`);
+  const rng = createRng(`RES::${seed}::${hl.id}::${action}${sigOpt ? `::${sigOpt.moveId}` : ''}`);
   const roll = rng.int(1, 100);
   const success = roll <= effectiveOdds;
+
+  const nextStamina = sigOpt
+    ? Math.max(8, Number((session.playerStamina - sigOpt.staminaCost).toFixed(1)))
+    : session.playerStamina;
+  const nextCooldowns = sigOpt
+    ? {
+        ...(session.signatureMoveCooldowns ?? {}),
+        [sigOpt.moveId]: hl.minute + sigOpt.cooldownMinutes,
+      }
+    : session.signatureMoveCooldowns;
 
   const next: MatchSession = {
     ...session,
     phase: 'playing',
     activeHighlight: null,
     pendingHeroicCutIn: null,
+    playerStamina: nextStamina,
+    signatureMoveCooldowns: nextCooldowns,
+    signatureMovesUsed: (session.signatureMovesUsed ?? 0) + (sigOpt ? 1 : 0),
     lastTimingGrade: timingResult.grade,
     lastTimingScore: timingResult.score,
     playerRating: Number(
@@ -4947,6 +5022,75 @@ export function resolveHighlightChoice(
         textTh: enforceThaiBilateralSpacing(`[${bubble.speakerName}] ${bubble.textTh}`),
       });
     }
+  }
+
+  if (sigOpt) {
+    if (next.ballPhysics) {
+      next.ballPhysics = { ...next.ballPhysics, elementalFx: sigOpt.cutInEffectType };
+    }
+    if (next.lastAnimation) {
+      next.lastAnimation = { ...next.lastAnimation, elementalFx: sigOpt.cutInEffectType };
+    }
+    const sigSuccessOutcome =
+      outcome === 'goal' ||
+      outcome === 'tackle_won' ||
+      outcome === 'pass_success' ||
+      (outcome === 'saved' && isGkAction);
+    const sigBannerEn =
+      outcome === 'goal'
+        ? `${sigOpt.nameEn.toUpperCase()} — GOAL!`
+        : outcome === 'tackle_won'
+          ? `${sigOpt.nameEn.toUpperCase()} — STOLEN!`
+          : outcome === 'pass_success'
+            ? `${sigOpt.nameEn.toUpperCase()} — UNLOCKED!`
+            : outcome === 'saved' && isGkAction
+              ? `${sigOpt.nameEn.toUpperCase()} — DENIED!`
+              : `${sigOpt.nameEn.toUpperCase()} — SO CLOSE!`;
+    const sigBannerTh = enforceThaiBilateralSpacing(
+      outcome === 'goal'
+        ? `${sigOpt.nameTh} — เข้าประตู!`
+        : outcome === 'tackle_won'
+          ? `${sigOpt.nameTh} — แย่งบอลสำเร็จ!`
+          : outcome === 'pass_success'
+            ? `${sigOpt.nameTh} — ฉีกแนวรับ!`
+            : outcome === 'saved' && isGkAction
+              ? `${sigOpt.nameTh} — เซฟมหัศจรรย์!`
+              : `${sigOpt.nameTh} — หวุดหวิด!`,
+    );
+    const sigSubEn = sigSuccessOutcome
+      ? `Signature Move Unleashed! ${sigOpt.descriptionEn}`
+      : `Electric Signature Flash! ${sigOpt.nameEn} pushed the opponent to the edge!`;
+    const sigSubTh = enforceThaiBilateralSpacing(
+      sigSuccessOutcome
+        ? `ปลดปล่อยท่าไม้ตาย! ${sigOpt.descriptionTh}`
+        : `จังหวะท่าไม้ตายสุดระทึก! ${sigOpt.nameTh} บีบคู่แข่งจนแทบเอาไม่อยู่`,
+    );
+    heroicCutIn = {
+      id: `hero_sig_${hl.id}_${sigOpt.moveId}`,
+      kind: 'signature_move',
+      minute: hl.minute,
+      bannerEn: sigBannerEn,
+      bannerTh: sigBannerTh,
+      subtitleEn: sigSubEn,
+      subtitleTh: sigSubTh,
+      actionLabelEn: sigOpt.nameEn,
+      actionLabelTh: sigOpt.nameTh,
+      isUserHero: true,
+      durationMs: 1100,
+      cutInEffectType: sigOpt.cutInEffectType,
+      sfxProfile: sigOpt.sfxProfile,
+      signatureMoveId: sigOpt.moveId,
+      signatureOutcome: outcome,
+      rarity: sigOpt.rarity,
+    };
+    next.pendingHeroicCutIn = heroicCutIn;
+    next.commentary.unshift({
+      id: `c_sig_${hl.minute}_${sigOpt.moveId}`,
+      minute: hl.minute,
+      type: 'highlight',
+      textEn: `[SIGNATURE MOVE] ${sigOpt.nameEn}! ${sigSubEn}`,
+      textTh: enforceThaiBilateralSpacing(`[ท่าไม้ตาย] ${sigOpt.nameTh}! ${sigSubTh}`),
+    });
   }
 
   next.commentary = next.commentary.slice(0, 45);
